@@ -1,0 +1,241 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root,
+  .dark {
+    --background: 226 49% 8%;
+    --foreground: 210 40% 98%;
+
+    --sidebar: 224 44% 11%;
+    --sidebar-foreground: 210 40% 96%;
+    --sidebar-border: 220 32% 22%;
+
+    --card: 222 42% 14%;
+    --card-foreground: 210 40% 98%;
+
+    --popover: 222 44% 13%;
+    --popover-foreground: 210 40% 98%;
+
+    --primary: 252 90% 65%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 219 100% 65%;
+    --secondary-foreground: 0 0% 100%;
+
+    --muted: 222 33% 19%;
+    --muted-foreground: 215 20% 65%;
+
+    --accent: 188 86% 53%;
+    --accent-foreground: 226 49% 8%;
+
+    --destructive: 0 72% 58%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 220 32% 22%;
+    --input: 220 32% 22%;
+    --ring: 252 90% 65%;
+
+    --surface-subtle: 222 45% 11%;
+    --input-surface: 222 47% 11%;
+    --radius: 0.75rem;
+    color-scheme: dark;
+  }
+
+  .light {
+    /* Hand-crafted commercial SaaS Light Theme (cool pearl canvas, crisp white elevation, rich violet/indigo/teal contrast) */
+    --background: 222 42% 97%;
+    --foreground: 224 46% 12%;
+
+    --sidebar: 0 0% 100%;
+    --sidebar-foreground: 224 40% 14%;
+    --sidebar-border: 220 24% 88%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 224 46% 12%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 46% 12%;
+
+    --primary: 252 84% 58%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 219 90% 54%;
+    --secondary-foreground: 0 0% 100%;
+
+    --muted: 220 26% 93%;
+    --muted-foreground: 218 19% 40%;
+
+    --accent: 192 86% 36%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 72% 50%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 220 24% 86%;
+    --input: 220 24% 84%;
+    --ring: 252 84% 58%;
+
+    --surface-subtle: 220 33% 95%;
+    --input-surface: 0 0% 100%;
+    color-scheme: light;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow-x: hidden;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.24);
+  border-radius: 999px;
+}
+
+.light ::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.42);
+}
+
+/* Subtle hero/surface grid pattern */
+.bg-grid-subtle {
+  background-image: linear-gradient(to right, rgba(39, 51, 75, 0.35) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(39, 51, 75, 0.35) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.light .bg-grid-subtle {
+  background-image: linear-gradient(to right, rgba(148, 163, 184, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.22) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* ============================================================================
+ * Polished Light Mode Surface & Contrast Cohesion Layer
+ * Ensures every module (Aptitude, Core Subjects, Learning Hub, College Prep,
+ * DSA, System Design LLD/HLD, Mock Interviews, Pricing, Checkout, Modals)
+ * renders with crisp elevated surfaces and accessible contrast in Light Mode,
+ * while leaving Dark Mode and intentional `.keep-dark-surface` blocks untouched.
+ * ============================================================================ */
+
+.light .shadow-soft {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 26px -14px rgba(15, 23, 42, 0.12);
+}
+
+.light .shadow-glow {
+  box-shadow: 0 0 0 1px rgba(101, 69, 240, 0.24), 0 8px 22px -10px rgba(101, 69, 240, 0.28);
+}
+
+/* Map dark inset panel surfaces to clean soft-slate / elevated white surfaces in light mode */
+.light [class*="bg-[#0B1020]"]:not(.keep-dark-surface),
+.light [class*="bg-[#0A0F1E]"]:not(.keep-dark-surface),
+.light [class*="bg-[#0D1426]"]:not(.keep-dark-surface),
+.light [class*="bg-[#0E1629]"]:not(.keep-dark-surface),
+.light [class*="bg-[#0F172A]"]:not(.keep-dark-surface) {
+  background-color: #f3f6fb !important;
+}
+
+.light [class*="bg-[#10172A]"]:not(.keep-dark-surface),
+.light [class*="bg-[#121B31]"]:not(.keep-dark-surface),
+.light [class*="bg-[#131C31]"]:not(.keep-dark-surface),
+.light [class*="bg-[#151E33]"]:not(.keep-dark-surface),
+.light [class*="bg-[#131D35]"]:not(.keep-dark-surface),
+.light [class*="bg-[#17213B]"]:not(.keep-dark-surface) {
+  background-color: #ffffff !important;
+}
+
+.light [class*="bg-[#1A243C]"]:not(.keep-dark-surface) {
+  background-color: #e6ecf5 !important;
+}
+
+.light [class*="hover:bg-[#131D35]"]:hover:not(.keep-dark-surface),
+.light [class*="hover:bg-[#0F172A]"]:hover:not(.keep-dark-surface) {
+  background-color: #eef2fa !important;
+}
+
+/* Soft editorial hero & feature gradients in Light Mode */
+.light [class*="from-[#151E33]"]:not(.keep-dark-surface),
+.light [class*="from-[#1A1D3D]"]:not(.keep-dark-surface),
+.light [class*="from-[#17213B]"]:not(.keep-dark-surface),
+.light [class*="from-[#0E162B]"]:not(.keep-dark-surface) {
+  background-image: linear-gradient(
+    135deg,
+    rgba(118, 87, 246, 0.08) 0%,
+    rgba(255, 255, 255, 0.98) 52%,
+    rgba(34, 211, 238, 0.08) 100%
+  ) !important;
+}
+
+/* Accessible AA+ contrast for light-on-dark accent text utilities in Light Mode */
+.light [class*="text-[#C4B5FD]"]:not(.keep-dark-surface),
+.light [class*="text-[#B4A0FF]"]:not(.keep-dark-surface),
+.light [class*="text-[#A78BFA]"]:not(.keep-dark-surface) {
+  color: #5b3fd9 !important;
+}
+
+.light [class*="text-[#67E8F9]"]:not(.keep-dark-surface),
+.light [class*="text-[#22D3EE]"]:not(.keep-dark-surface) {
+  color: #0e7490 !important;
+}
+
+.light [class*="text-[#93B8FF]"]:not(.keep-dark-surface) {
+  color: #2563eb !important;
+}
+
+.light [class*="text-[#E2E8F0]"]:not(.keep-dark-surface) {
+  color: #1e293b !important;
+}
+
+.light .text-amber-200:not(.keep-dark-surface),
+.light .text-amber-300:not(.keep-dark-surface),
+.light .text-amber-400:not(.keep-dark-surface) {
+  color: #b45309 !important;
+}
+
+.light .text-emerald-200:not(.keep-dark-surface),
+.light .text-emerald-300:not(.keep-dark-surface),
+.light .text-emerald-400:not(.keep-dark-surface) {
+  color: #047857 !important;
+}
+
+.light .text-rose-200:not(.keep-dark-surface),
+.light .text-rose-300:not(.keep-dark-surface),
+.light .text-rose-400:not(.keep-dark-surface) {
+  color: #be123c !important;
+}
+
+.light .text-purple-300:not(.keep-dark-surface) {
+  color: #7e22ce !important;
+}
+
+/* Keep pre/code snippets readable and crisp in light mode */
+.light pre:not(.keep-dark-surface) {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
