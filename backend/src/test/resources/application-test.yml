@@ -1,0 +1,33 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:interviewpilot_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1;INIT=CREATE DOMAIN IF NOT EXISTS TIMESTAMPTZ AS TIMESTAMP WITH TIME ZONE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    database-platform: org.hibernate.dialect.H2Dialect
+  flyway:
+    enabled: true
+    clean-disabled: false
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+  cache:
+    type: simple
+
+app:
+  jwt:
+    secret: test-only-interviewpilot-256-bit-jwt-signing-secret-key-2026-verify!
+    access-token-ttl-seconds: 900
+    refresh-token-ttl-seconds: 604800
+  rate-limit:
+    enabled: false
+  payment:
+    razorpay-key-id: ""
+    razorpay-key-secret: ""
+    razorpay-webhook-secret: rzp_test_webhook_secret_hmac_2026
+  avatar:
+    tavus-webhook-secret: tavus_test_webhook_secret_2026

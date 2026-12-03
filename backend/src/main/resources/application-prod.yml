@@ -1,0 +1,19 @@
+# Production hardened profile (requires PostgreSQL, Redis, HTTPS reverse proxy, and real secrets)
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+  cache:
+    type: redis
+
+management:
+  endpoint:
+    health:
+      show-details: never
+
+app:
+  auth:
+    require-email-verification: true
+  rate-limit:
+    enabled: true

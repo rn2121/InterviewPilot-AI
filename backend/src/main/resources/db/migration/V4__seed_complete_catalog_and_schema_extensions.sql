@@ -1,0 +1,517 @@
+-- ============================================================================
+-- V4: Complete Database-Backed Platform Catalog & Production Schema Extensions
+--     (Additive only — preserves V1, V2, V3 and remains 100% H2 + PostgreSQL 16 compatible)
+-- ============================================================================
+
+-- 1. Schema Extensions for Bulk Import Reporting, Subscription Webhooks & Design Rubrics
+ALTER TABLE content_import_jobs ADD COLUMN IF NOT EXISTS items_skipped INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE content_import_jobs ADD COLUMN IF NOT EXISTS items_failed INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE content_import_jobs ADD COLUMN IF NOT EXISTS errors_json TEXT;
+
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS gateway_subscription_id VARCHAR(120);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_period_end ON subscriptions(status, current_period_end);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_gw_id ON subscriptions(gateway_subscription_id);
+
+ALTER TABLE system_design_submissions ADD COLUMN IF NOT EXISTS evaluation_rubric_json TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_apt_tests_cat_topic ON aptitude_tests(category_id, topic_id);
+CREATE INDEX IF NOT EXISTS idx_dsa_prob_diff ON dsa_problems(difficulty, active);
+
+-- 2. Annual Subscription Plan (alongside Free, Pro Monthly, Interview Pack & Aptitude Pass)
+INSERT INTO subscription_plans (id, entitlement_id, name, badge, kind, billing_cycle, duration_days, interview_pack_credits, price_inr, description, features_json, highlighted, active) VALUES
+  ('plan-pro-annual', 'pro-annual', 'InterviewPilot Pro Annual', 'Save 27%', 'plan', 'per year', 365, 999, 6999,
+   'Full annual SaaS membership with unlimited AI Mock Interviews, all paid assessments, and priority analytics.',
+   '["Everything in Pro Monthly for 12 full months","Save Rs.2,589/year vs monthly billing","Unlimited AI Mock Interviews & 8-dimension reports","All paid Aptitude, Core CS, DSA & System Design modules","Priority new problem & mock releases"]',
+   FALSE, TRUE);
+
+-- 3. Expanded Aptitude Categories, Topics, Tests, Questions & Options
+INSERT INTO aptitude_categories (id, name, short_name, description, icon, accent_color, sort_order) VALUES
+  ('data-interpretation', 'Data Interpretation', 'DI', 'Tables, bar charts, pie graphs, caselets and comparative business metrics.', 'BarChart3', '#EC4899', 5);
+
+INSERT INTO aptitude_topics (id, category_id, name, description, estimated_minutes, difficulty, focus_skills_json, sort_order) VALUES
+  ('quant-profit-loss', 'quantitative', 'Profit, Loss & Discount', 'Cost price, marked price, successive discounts and dishonest dealer tricks.', 15, 'Medium', '["Margin Ratios","Marked Price","Successive Discounts"]', 3),
+  ('quant-time-speed', 'quantitative', 'Time, Speed & Distance', 'Relative speed, trains, boats & streams, and circular races.', 18, 'Medium', '["Relative Speed","Average Speed","Unit Conversion"]', 4),
+  ('quant-probability', 'quantitative', 'Permutations & Probability', 'Combinatorics, conditional probability, dice, cards and Bayes intuition.', 20, 'Hard', '["Counting Principles","Conditional Probability"]', 5),
+  ('logical-blood-relations', 'logical', 'Blood Relations & Direction', 'Multi-generation family trees, coded relations and compass navigation.', 14, 'Easy', '["Family Trees","Direction Vectors"]', 2),
+  ('logical-series', 'logical', 'Number & Letter Series', 'Arithmetic/geometric differences, alternating series and pattern coding.', 15, 'Medium', '["Difference Tables","Pattern Recognition"]', 3),
+  ('verbal-reading', 'verbal', 'Reading Comprehension', 'Inference, main idea, tone analysis and logical strengthening.', 18, 'Medium', '["Inference","Author Tone","Critical Reading"]', 2),
+  ('di-tables-charts', 'data-interpretation', 'Tables & Bar Charts', 'Multi-year revenue tables, growth rates and ratio comparisons.', 16, 'Medium', '["Fast Approximation","CAGR","Ratio Comparison"]', 1),
+  ('di-pie-caselets', 'data-interpretation', 'Pie Charts & Caselets', 'Degree-to-percentage conversion and paragraph data extraction.', 18, 'Hard', '["Sector Angles","Caselet Tabulation"]', 2);
+
+INSERT INTO aptitude_tests (id, category_id, topic_id, module_kind, test_number, title, description, question_count, duration_minutes, marks_per_question, negative_marking, total_marks, difficulty, pricing_tier, is_free, price_inr, tags_json, instructions_json) VALUES
+  ('apt-quant-percentage-test-02', 'quantitative', 'quant-percentage', 'APTITUDE', 2, 'Percentages — Speed Drill 02', 'Intermediate percentage ratio and population growth problems.', 3, 10, 1.00, 0.25, 3.00, 'Easy', 'standard', TRUE, 0, '["Percentages","Free","Speed"]', '["3 MCQs.","+1 correct, -0.25 wrong."]'),
+  ('apt-quant-time-work-test-01', 'quantitative', 'quant-time-work', 'APTITUDE', 1, 'Time & Work — Foundation Drill 01', 'Combined work rates, efficiency ratios and pipes problems.', 3, 12, 1.00, 0.25, 3.00, 'Medium', 'standard', TRUE, 0, '["Time & Work","Free"]', '["3 MCQs.","Use LCM method for speed."]'),
+  ('apt-quant-profit-loss-test-01', 'quantitative', 'quant-profit-loss', 'APTITUDE', 1, 'Profit & Loss — Placement Drill 01', 'Discount chains, cost-price recovery and margin analysis.', 3, 12, 1.00, 0.25, 3.00, 'Medium', 'standard', TRUE, 0, '["Profit & Loss","Free"]', '["3 MCQs.","+1 correct, -0.25 wrong."]'),
+  ('apt-logical-blood-relations-test-01', 'logical', 'logical-blood-relations', 'APTITUDE', 1, 'Blood Relations — Foundation Drill 01', 'Family tree deduction and coded relation puzzles.', 3, 10, 1.00, 0.00, 3.00, 'Easy', 'standard', TRUE, 0, '["Blood Relations","Free"]', '["3 MCQs.","No negative marking."]'),
+  ('apt-verbal-grammar-test-01', 'verbal', 'verbal-grammar', 'APTITUDE', 1, 'Sentence Correction — Foundation Drill 01', 'Subject-verb agreement, modifiers and parallel structure.', 3, 10, 1.00, 0.00, 3.00, 'Easy', 'standard', TRUE, 0, '["Verbal","Grammar","Free"]', '["3 MCQs.","No negative marking."]'),
+  ('apt-di-tables-charts-test-01', 'data-interpretation', 'di-tables-charts', 'APTITUDE', 1, 'Tables & Charts — Foundation Drill 01', 'Fast approximation on quarterly revenue and growth tables.', 3, 12, 1.00, 0.25, 3.00, 'Medium', 'standard', TRUE, 0, '["Data Interpretation","Free"]', '["3 DI MCQs.","+1 correct, -0.25 wrong."]'),
+  ('apt-di-tables-charts-test-03', 'data-interpretation', 'di-tables-charts', 'APTITUDE', 3, 'Tables & Charts — Pro Placement Test 03', 'High-precision corporate analytics & ratio DI set.', 3, 15, 1.00, 0.25, 3.00, 'Hard', 'standard', FALSE, 29, '["Data Interpretation","Paid"]', '["3 Hard DI MCQs.","Requires single unlock, Aptitude Pass, or Pro."]'),
+  ('apt-puzzles-seating-test-01', 'puzzles', 'puzzles-seating', 'APTITUDE', 1, 'Seating Arrangement — Foundation Drill 01', 'Circular and linear constraint deduction set.', 2, 12, 1.00, 0.00, 2.00, 'Hard', 'standard', TRUE, 0, '["Puzzles","Seating","Free"]', '["2 puzzle MCQs.","Sketch positions carefully."]'),
+  ('apt-full-placement-mock-01', 'quantitative', 'quant-percentage', 'FULL_MOCK', 1, 'Full Campus Placement Mock #01 (Free)', 'Cross-topic mixed placement mock spanning Quant, Logical, Verbal & DI.', 6, 20, 1.00, 0.25, 6.00, 'Medium', 'mock', TRUE, 0, '["Full Mock","Free","Mixed"]', '["6 mixed placement questions.","Server-enforced 20-minute timer."]'),
+  ('apt-full-placement-mock-02', 'quantitative', 'quant-profit-loss', 'FULL_MOCK', 2, 'Full Campus Placement Mock #02 (Pro)', 'Timed pro placement mock across Quant, DI, Logical & Verbal.', 6, 20, 1.00, 0.25, 6.00, 'Hard', 'mock', FALSE, 49, '["Full Mock","Paid","Pro"]', '["6 pro placement questions.","Requires unlock, Aptitude Pass, or Pro."]');
+
+INSERT INTO aptitude_questions (id, topic_id, topic_name, question_text, correct_index, explanation, difficulty, shortcut_tip) VALUES
+  ('q-pct-07', 'quant-percentage', 'Percentages', 'A town population grows by 10% every year. If it is 10,000 today, what will it be after 2 years?', 2, '10000 * 1.1 * 1.1 = 12,100.', 'Easy', '10% twice = +21% net.'),
+  ('q-pct-08', 'quant-percentage', 'Percentages', 'If 35% of a number is 140, what is 60% of the same number?', 1, 'Number = 140 / 0.35 = 400. 60% of 400 = 240.', 'Easy', '140 * (60/35) = 240.'),
+  ('q-pct-09', 'quant-percentage', 'Percentages', 'Milk price rises by 25%. By what percentage should consumption drop to keep expenditure constant?', 0, 'Drop = 25/(100+25) = 25/125 = 20%.', 'Medium', '1/4 up => 1/5 (20%) down.'),
+  ('q-tw-01', 'quant-time-work', 'Time & Work', 'A finishes a job in 12 days and B in 18 days. Together how many days will they take?', 1, 'Combined rate = 1/12 + 1/18 = 5/36 => 36/5 = 7.2 days.', 'Easy', 'Use ab/(a+b) = 216/30 = 7.2.'),
+  ('q-tw-02', 'quant-time-work', 'Time & Work', 'Pipe A fills a tank in 6 hours and leak B empties it in 12 hours. With both open, time to fill?', 2, 'Net rate = 1/6 - 1/12 = 1/12 => 12 hours.', 'Easy', 'ab/(b-a) = 72/6 = 12.'),
+  ('q-tw-03', 'quant-time-work', 'Time & Work', '15 engineers finish a sprint in 8 days. How many engineers are needed to finish it in 6 days?', 3, 'Total work = 15 * 8 = 120 engineer-days => 120 / 6 = 20 engineers.', 'Medium', 'M1*D1 = M2*D2.'),
+  ('q-pl-01', 'quant-profit-loss', 'Profit, Loss & Discount', 'An item bought for Rs.800 is sold at a 15% profit. What is the selling price?', 0, 'SP = 800 * 1.15 = Rs.920.', 'Easy', '10% is 80 + 5% is 40 => +120.'),
+  ('q-pl-02', 'quant-profit-loss', 'Profit, Loss & Discount', 'Two successive discounts of 20% and 10% are equivalent to what single discount?', 2, 'Net discount = 20 + 10 - (20*10)/100 = 28%.', 'Easy', 'a + b - ab/100.'),
+  ('q-pl-03', 'quant-profit-loss', 'Profit, Loss & Discount', 'Selling an article for Rs.450 yields a 10% loss. What price gives a 20% profit?', 1, 'CP = 450 / 0.9 = 500. Target SP = 500 * 1.2 = Rs.600.', 'Medium', '450 * (120/90) = 600.'),
+  ('q-br-01', 'logical-blood-relations', 'Blood Relations & Direction', 'Pointing to a photo, Riya says: "He is the only son of my mother''s father." How is he related to Riya?', 1, 'Mother''s father is maternal grandfather; his only son is Riya''s maternal uncle.', 'Easy', 'Trace backwards from "my".'),
+  ('q-br-02', 'logical-blood-relations', 'Blood Relations & Direction', 'A walks 3 km North, then turns right and walks 4 km East. Shortest distance from start?', 0, 'By Pythagoras: sqrt(3^2 + 4^2) = 5 km.', 'Easy', '3-4-5 right triangle.'),
+  ('q-br-03', 'logical-blood-relations', 'Blood Relations & Direction', 'If P is the sister of Q, Q is the brother of R, and R is the father of S, how is P related to S?', 2, 'P is the sister of S''s father R, so P is S''s paternal aunt.', 'Easy', 'Keep generations aligned.'),
+  ('q-vg-01', 'verbal-grammar', 'Sentence Correction', 'Choose the grammatically correct sentence:', 1, 'With "Neither ... nor", the verb agrees with the nearer subject ("the manager", singular -> "was").', 'Easy', 'Proximity rule for neither/nor.'),
+  ('q-vg-02', 'verbal-grammar', 'Sentence Correction', 'Each of the microservices ___ independently deployable.', 0, '"Each" is always singular, so it takes the singular verb "is".', 'Easy', 'Ignore prepositional phrases after Each/Every.'),
+  ('q-vg-03', 'verbal-grammar', 'Sentence Correction', 'Identify the sentence with correct parallel structure:', 2, 'All three items use matching gerund/noun forms: "designing, testing, and deploying".', 'Medium', 'Match verb forms across lists.'),
+  ('q-di-01', 'di-tables-charts', 'Tables & Bar Charts', 'Quarterly revenue (Rs.Cr): Q1=40, Q2=50, Q3=60, Q4=50. What is the percentage growth from Q1 to Q3?', 2, '(60 - 40) / 40 * 100 = 50%.', 'Easy', 'Delta / Base * 100.'),
+  ('q-di-02', 'di-tables-charts', 'Tables & Bar Charts', 'In the same table (Q1=40, Q2=50, Q3=60, Q4=50), what is the average quarterly revenue?', 1, '(40 + 50 + 60 + 50) / 4 = 200 / 4 = 50 Cr.', 'Easy', 'Balance deviations around 50.'),
+  ('q-di-03', 'di-tables-charts', 'Tables & Bar Charts', 'If Engineering gets 90 degrees in a company budget pie chart of Rs.400 Cr, what is Engineering''s budget?', 0, '(90/360) * 400 = 1/4 * 400 = Rs.100 Cr.', 'Easy', '90 degrees = 25%.'),
+  ('q-di-04', 'di-tables-charts', 'Tables & Bar Charts', 'A SaaS product grew ARR from Rs.80 Cr to Rs.125 Cr in 2 years. What is the approximate CAGR?', 1, 'sqrt(125/80) - 1 = sqrt(1.5625) - 1 = 1.25 - 1 = 25%.', 'Hard', '1.25^2 = 1.5625.'),
+  ('q-di-05', 'di-tables-charts', 'Tables & Bar Charts', 'Product A sells 240 units at Rs.500 and Product B sells 160 units at Rs.750. Ratio of A revenue to B revenue?', 0, 'A = 120,000; B = 120,000 => Ratio = 1:1.', 'Medium', 'Cancel common factors first: (240*500)/(160*750) = (3*2)/(2*3) = 1:1.'),
+  ('q-di-06', 'di-tables-charts', 'Tables & Bar Charts', 'If cloud spend fell from Rs.64L to Rs.48L while traffic doubled, cost per request dropped by what percent?', 3, 'New cost/req = (48/2)/(64/1) = 24/64 = 37.5% of old => 62.5% drop.', 'Hard', 'Ratio = (3/4)/2 = 3/8 => drop 5/8 = 62.5%.'),
+  ('q-pz-01', 'puzzles-seating', 'Seating & Deduction', 'Five friends A, B, C, D, E sit in a row. A is left of B, C is right of B, D is extreme left, E is extreme right. Who is in the exact middle?', 1, 'Order: D - A - B - C - E. B sits in position 3 (exact middle).', 'Medium', 'Anchor extremes D and E first.'),
+  ('q-pz-02', 'puzzles-seating', 'Seating & Deduction', 'In a circular table of 4 people facing inward, P is opposite R and Q is to the immediate right of P. Who is to the immediate left of R?', 0, 'Clockwise: P -> S -> R -> Q (since right of P facing center is counter-clockwise Q). Immediate left of R is Q.', 'Hard', 'Draw N/S/E/W compass seats.');
+
+INSERT INTO aptitude_options (id, question_id, option_index, option_text) VALUES
+  ('44444444-4444-4444-4444-444444440101', 'q-pct-07', 0, '12,000'),
+  ('44444444-4444-4444-4444-444444440102', 'q-pct-07', 1, '11,900'),
+  ('44444444-4444-4444-4444-444444440103', 'q-pct-07', 2, '12,100'),
+  ('44444444-4444-4444-4444-444444440104', 'q-pct-07', 3, '12,200'),
+  ('44444444-4444-4444-4444-444444440201', 'q-pct-08', 0, '210'),
+  ('44444444-4444-4444-4444-444444440202', 'q-pct-08', 1, '240'),
+  ('44444444-4444-4444-4444-444444440203', 'q-pct-08', 2, '260'),
+  ('44444444-4444-4444-4444-444444440204', 'q-pct-08', 3, '280'),
+  ('44444444-4444-4444-4444-444444440301', 'q-pct-09', 0, '20%'),
+  ('44444444-4444-4444-4444-444444440302', 'q-pct-09', 1, '25%'),
+  ('44444444-4444-4444-4444-444444440303', 'q-pct-09', 2, '16.67%'),
+  ('44444444-4444-4444-4444-444444440304', 'q-pct-09', 3, '15%'),
+  ('44444444-4444-4444-4444-444444440401', 'q-tw-01', 0, '6.5 days'),
+  ('44444444-4444-4444-4444-444444440402', 'q-tw-01', 1, '7.2 days'),
+  ('44444444-4444-4444-4444-444444440403', 'q-tw-01', 2, '8.0 days'),
+  ('44444444-4444-4444-4444-444444440404', 'q-tw-01', 3, '9.0 days'),
+  ('44444444-4444-4444-4444-444444440501', 'q-tw-02', 0, '8 hours'),
+  ('44444444-4444-4444-4444-444444440502', 'q-tw-02', 1, '10 hours'),
+  ('44444444-4444-4444-4444-444444440503', 'q-tw-02', 2, '12 hours'),
+  ('44444444-4444-4444-4444-444444440504', 'q-tw-02', 3, '18 hours'),
+  ('44444444-4444-4444-4444-444444440601', 'q-tw-03', 0, '16'),
+  ('44444444-4444-4444-4444-444444440602', 'q-tw-03', 1, '18'),
+  ('44444444-4444-4444-4444-444444440603', 'q-tw-03', 2, '19'),
+  ('44444444-4444-4444-4444-444444440604', 'q-tw-03', 3, '20'),
+  ('44444444-4444-4444-4444-444444440701', 'q-pl-01', 0, 'Rs.920'),
+  ('44444444-4444-4444-4444-444444440702', 'q-pl-01', 1, 'Rs.900'),
+  ('44444444-4444-4444-4444-444444440703', 'q-pl-01', 2, 'Rs.940'),
+  ('44444444-4444-4444-4444-444444440704', 'q-pl-01', 3, 'Rs.960'),
+  ('44444444-4444-4444-4444-444444440801', 'q-pl-02', 0, '30%'),
+  ('44444444-4444-4444-4444-444444440802', 'q-pl-02', 1, '26%'),
+  ('44444444-4444-4444-4444-444444440803', 'q-pl-02', 2, '28%'),
+  ('44444444-4444-4444-4444-444444440804', 'q-pl-02', 3, '25%'),
+  ('44444444-4444-4444-4444-444444440901', 'q-pl-03', 0, 'Rs.540'),
+  ('44444444-4444-4444-4444-444444440902', 'q-pl-03', 1, 'Rs.600'),
+  ('44444444-4444-4444-4444-444444440903', 'q-pl-03', 2, 'Rs.580'),
+  ('44444444-4444-4444-4444-444444440904', 'q-pl-03', 3, 'Rs.620'),
+  ('44444444-4444-4444-4444-444444441001', 'q-br-01', 0, 'Brother'),
+  ('44444444-4444-4444-4444-444444441002', 'q-br-01', 1, 'Maternal Uncle'),
+  ('44444444-4444-4444-4444-444444441003', 'q-br-01', 2, 'Father'),
+  ('44444444-4444-4444-4444-444444441004', 'q-br-01', 3, 'Cousin'),
+  ('44444444-4444-4444-4444-444444441101', 'q-br-02', 0, '5 km'),
+  ('44444444-4444-4444-4444-444444441102', 'q-br-02', 1, '7 km'),
+  ('44444444-4444-4444-4444-444444441103', 'q-br-02', 2, '6 km'),
+  ('44444444-4444-4444-4444-444444441104', 'q-br-02', 3, '4.5 km'),
+  ('44444444-4444-4444-4444-444444441201', 'q-br-03', 0, 'Mother'),
+  ('44444444-4444-4444-4444-444444441202', 'q-br-03', 1, 'Sister'),
+  ('44444444-4444-4444-4444-444444441203', 'q-br-03', 2, 'Paternal Aunt'),
+  ('44444444-4444-4444-4444-444444441204', 'q-br-03', 3, 'Grandmother'),
+  ('44444444-4444-4444-4444-444444441301', 'q-vg-01', 0, 'Neither the engineers nor the manager were available.'),
+  ('44444444-4444-4444-4444-444444441302', 'q-vg-01', 1, 'Neither the engineers nor the manager was available.'),
+  ('44444444-4444-4444-4444-444444441303', 'q-vg-01', 2, 'Neither the engineers or the manager was available.'),
+  ('44444444-4444-4444-4444-444444441304', 'q-vg-01', 3, 'Neither the engineers nor the manager are available.'),
+  ('44444444-4444-4444-4444-444444441401', 'q-vg-02', 0, 'is'),
+  ('44444444-4444-4444-4444-444444441402', 'q-vg-02', 1, 'are'),
+  ('44444444-4444-4444-4444-444444441403', 'q-vg-02', 2, 'were'),
+  ('44444444-4444-4444-4444-444444441404', 'q-vg-02', 3, 'have been'),
+  ('44444444-4444-4444-4444-444444441501', 'q-vg-03', 0, 'The team enjoys designing, to test, and deploying APIs.'),
+  ('44444444-4444-4444-4444-444444441502', 'q-vg-03', 1, 'The team enjoys design, testing, and to deploy APIs.'),
+  ('44444444-4444-4444-4444-444444441503', 'q-vg-03', 2, 'The team enjoys designing, testing, and deploying APIs.'),
+  ('44444444-4444-4444-4444-444444441504', 'q-vg-03', 3, 'The team enjoys designing, tested, and deploying APIs.'),
+  ('44444444-4444-4444-4444-444444441601', 'q-di-01', 0, '40%'),
+  ('44444444-4444-4444-4444-444444441602', 'q-di-01', 1, '33.3%'),
+  ('44444444-4444-4444-4444-444444441603', 'q-di-01', 2, '50%'),
+  ('44444444-4444-4444-4444-444444441604', 'q-di-01', 3, '60%'),
+  ('44444444-4444-4444-4444-444444441701', 'q-di-02', 0, '48 Cr'),
+  ('44444444-4444-4444-4444-444444441702', 'q-di-02', 1, '50 Cr'),
+  ('44444444-4444-4444-4444-444444441703', 'q-di-02', 2, '52 Cr'),
+  ('44444444-4444-4444-4444-444444441704', 'q-di-02', 3, '55 Cr'),
+  ('44444444-4444-4444-4444-444444441801', 'q-di-03', 0, 'Rs.100 Cr'),
+  ('44444444-4444-4444-4444-444444441802', 'q-di-03', 1, 'Rs.90 Cr'),
+  ('44444444-4444-4444-4444-444444441803', 'q-di-03', 2, 'Rs.120 Cr'),
+  ('44444444-4444-4444-4444-444444441804', 'q-di-03', 3, 'Rs.80 Cr'),
+  ('44444444-4444-4444-4444-444444441901', 'q-di-04', 0, '20%'),
+  ('44444444-4444-4444-4444-444444441902', 'q-di-04', 1, '25%'),
+  ('44444444-4444-4444-4444-444444441903', 'q-di-04', 2, '28%'),
+  ('44444444-4444-4444-4444-444444441904', 'q-di-04', 3, '30%'),
+  ('44444444-4444-4444-4444-444444442001', 'q-di-05', 0, '1:1'),
+  ('44444444-4444-4444-4444-444444442002', 'q-di-05', 1, '3:2'),
+  ('44444444-4444-4444-4444-444444442003', 'q-di-05', 2, '2:3'),
+  ('44444444-4444-4444-4444-444444442004', 'q-di-05', 3, '4:3'),
+  ('44444444-4444-4444-4444-444444442101', 'q-di-06', 0, '25%'),
+  ('44444444-4444-4444-4444-444444442102', 'q-di-06', 1, '50%'),
+  ('44444444-4444-4444-4444-444444442103', 'q-di-06', 2, '58%'),
+  ('44444444-4444-4444-4444-444444442104', 'q-di-06', 3, '62.5%'),
+  ('44444444-4444-4444-4444-444444442201', 'q-pz-01', 0, 'A'),
+  ('44444444-4444-4444-4444-444444442202', 'q-pz-01', 1, 'B'),
+  ('44444444-4444-4444-4444-444444442203', 'q-pz-01', 2, 'C'),
+  ('44444444-4444-4444-4444-444444442204', 'q-pz-01', 3, 'D'),
+  ('44444444-4444-4444-4444-444444442301', 'q-pz-02', 0, 'Q'),
+  ('44444444-4444-4444-4444-444444442302', 'q-pz-02', 1, 'S'),
+  ('44444444-4444-4444-4444-444444442303', 'q-pz-02', 2, 'P'),
+  ('44444444-4444-4444-4444-444444442304', 'q-pz-02', 3, 'Cannot be determined');
+
+INSERT INTO aptitude_test_questions (test_id, question_id, question_order) VALUES
+  ('apt-quant-percentage-test-02', 'q-pct-07', 1),
+  ('apt-quant-percentage-test-02', 'q-pct-08', 2),
+  ('apt-quant-percentage-test-02', 'q-pct-09', 3),
+  ('apt-quant-time-work-test-01', 'q-tw-01', 1),
+  ('apt-quant-time-work-test-01', 'q-tw-02', 2),
+  ('apt-quant-time-work-test-01', 'q-tw-03', 3),
+  ('apt-quant-profit-loss-test-01', 'q-pl-01', 1),
+  ('apt-quant-profit-loss-test-01', 'q-pl-02', 2),
+  ('apt-quant-profit-loss-test-01', 'q-pl-03', 3),
+  ('apt-logical-blood-relations-test-01', 'q-br-01', 1),
+  ('apt-logical-blood-relations-test-01', 'q-br-02', 2),
+  ('apt-logical-blood-relations-test-01', 'q-br-03', 3),
+  ('apt-verbal-grammar-test-01', 'q-vg-01', 1),
+  ('apt-verbal-grammar-test-01', 'q-vg-02', 2),
+  ('apt-verbal-grammar-test-01', 'q-vg-03', 3),
+  ('apt-di-tables-charts-test-01', 'q-di-01', 1),
+  ('apt-di-tables-charts-test-01', 'q-di-02', 2),
+  ('apt-di-tables-charts-test-01', 'q-di-03', 3),
+  ('apt-di-tables-charts-test-03', 'q-di-04', 1),
+  ('apt-di-tables-charts-test-03', 'q-di-05', 2),
+  ('apt-di-tables-charts-test-03', 'q-di-06', 3),
+  ('apt-puzzles-seating-test-01', 'q-pz-01', 1),
+  ('apt-puzzles-seating-test-01', 'q-pz-02', 2),
+  ('apt-full-placement-mock-01', 'q-pct-07', 1),
+  ('apt-full-placement-mock-01', 'q-tw-01', 2),
+  ('apt-full-placement-mock-01', 'q-br-01', 3),
+  ('apt-full-placement-mock-01', 'q-vg-01', 4),
+  ('apt-full-placement-mock-01', 'q-di-01', 5),
+  ('apt-full-placement-mock-01', 'q-pz-01', 6),
+  ('apt-full-placement-mock-02', 'q-pl-03', 1),
+  ('apt-full-placement-mock-02', 'q-tw-03', 2),
+  ('apt-full-placement-mock-02', 'q-br-03', 3),
+  ('apt-full-placement-mock-02', 'q-vg-03', 4),
+  ('apt-full-placement-mock-02', 'q-di-04', 5),
+  ('apt-full-placement-mock-02', 'q-di-06', 6);
+
+-- 4. Complete Core Subjects & Rich Topics (adds COA + Software Engineering + Topics across all 9 subjects)
+INSERT INTO subjects (id, name, short_name, tagline, description, icon, is_free, price_inr, sort_order) VALUES
+  ('coa', 'Computer Organization & Architecture', 'COA', 'Pipelining, caches, ISA, memory hierarchy & branch prediction', 'Understand CPU pipelines, L1/L2/L3 cache coherence and memory locality.', 'Cpu', TRUE, 0, 8),
+  ('se', 'Software Engineering & Testing', 'SE', 'SDLC, CI/CD, testing pyramid, observability & code quality', 'Production software delivery, Agile tradeoffs, testing and SRE practices.', 'ShieldCheck', TRUE, 0, 9);
+
+INSERT INTO subject_topics (id, subject_id, title, summary, read_minutes, difficulty, is_free, price_inr, theory_sections_json, interview_qas_json, sort_order) VALUES
+  ('dbms-indexing-btree', 'dbms', 'B+Tree Indexing & Query Plans', 'Clustered vs secondary indexes, covering indexes, selectivity and EXPLAIN ANALYZE.', 14, 'Medium', TRUE, 0,
+   '[{"heading":"B+Tree Structure","content":"All data pointers live in linked leaf nodes enabling O(log N) lookups and fast sequential range scans."},{"heading":"Composite Index Order","content":"Leftmost prefix rule governs which predicates can leverage a multi-column B+Tree index."}]',
+   '[{"question":"Why do databases prefer B+Trees over Hash indexes for general queries?","answer":"B+Trees support equality, range scans, ORDER BY, and prefix matching, whereas hash indexes only support equality."},{"question":"What is a covering index?","answer":"An index containing all columns referenced by a query so the engine performs an Index-Only Scan without heap fetches."}]', 3),
+  ('os-deadlocks', 'os', 'Deadlocks, Semaphores & Mutexes', 'Coffman conditions, Banker''s algorithm, lock ordering and starvation prevention.', 13, 'Medium', TRUE, 0,
+   '[{"heading":"4 Coffman Conditions","content":"Mutual exclusion, Hold and Wait, No Preemption, and Circular Wait must all hold simultaneously for deadlock."}]',
+   '[{"question":"How do production systems avoid deadlocks?","answer":"Enforce strict global lock acquisition ordering and bounded lock timeouts."}]', 2),
+  ('os-virtual-memory', 'os', 'Virtual Memory, Paging & TLB', 'Page tables, TLB hits/misses, thrashing and copy-on-write fork().', 14, 'Hard', TRUE, 0,
+   '[{"heading":"Demand Paging","content":"Only active working-set pages stay in RAM; page faults load pages lazily from swap/disk."}]',
+   '[{"question":"What causes thrashing?","answer":"When the sum of active working sets exceeds physical RAM, causing continuous page faults."}]', 3),
+  ('cn-http-tls', 'cn', 'HTTPS, TLS 1.3 Handshake & HTTP/2', 'Asymmetric key exchange, ECDHE forward secrecy, ALPN and multiplexed streams.', 15, 'Medium', TRUE, 0,
+   '[{"heading":"TLS 1.3 1-RTT Handshake","content":"Combines key-share exchange in ClientHello with server certificate verification and symmetric AES-GCM session encryption."}]',
+   '[{"question":"How does HTTP/2 solve head-of-line blocking?","answer":"HTTP/2 multiplexes streams at the HTTP layer over one TCP connection, though TCP packet loss still stalls all streams (solved by QUIC/HTTP/3)."}]', 2),
+  ('oops-solid', 'oops', 'Polymorphism, Composition & SOLID', 'Runtime dispatch, Liskov substitution and favoring composition over inheritance.', 12, 'Easy', TRUE, 0,
+   '[{"heading":"Composition Over Inheritance","content":"Delegate varying behaviors to injected interfaces rather than creating brittle deep inheritance hierarchies."}]',
+   '[{"question":"Difference between compile-time and runtime polymorphism?","answer":"Overloading resolves at compile time; method overriding resolves dynamically via vtable/invokevirtual at runtime."}]', 1),
+  ('java-jvm-gc', 'java', 'JVM Memory Model, G1GC & ZGC', 'Heap generations, safepoints, happens-before guarantees and volatile semantics.', 16, 'Hard', TRUE, 0,
+   '[{"heading":"Java Memory Model","content":"volatile establishes a happens-before edge guaranteeing cross-thread visibility and preventing instruction reordering."}]',
+   '[{"question":"When would you choose ZGC over G1GC?","answer":"For ultra-low tail-latency services requiring sub-millisecond GC pauses on multi-GB heaps."}]', 1),
+  ('sql-window-cte', 'sql', 'Window Functions, CTEs & EXPLAIN ANALYZE', 'ROW_NUMBER, RANK, DENSE_RANK, LAG/LEAD, index scans vs sequential scans.', 15, 'Medium', TRUE, 0,
+   '[{"heading":"Window Functions vs GROUP BY","content":"Window functions compute aggregates across partitions without collapsing rows."}]',
+   '[{"question":"Difference between RANK() and DENSE_RANK()?","answer":"RANK leaves gaps after ties (1,1,3); DENSE_RANK keeps consecutive ranks (1,1,2)."}]', 1),
+  ('spring-transactions', 'spring-boot', 'Spring @Transactional & Proxy Pitfalls', 'Propagation levels, rollback rules, self-invocation traps and connection pooling.', 15, 'Hard', FALSE, 49,
+   '[{"heading":"Proxy Self-Invocation","content":"Calling a @Transactional method from within the same class bypasses the Spring AOP proxy unless extracted into a separate bean."}]',
+   '[{"question":"Why do checked exceptions not trigger rollback by default?","answer":"Spring rolls back on unchecked RuntimeException/Error by default unless rollbackFor is configured."}]', 1),
+  ('coa-cache-hierarchy', 'coa', 'CPU Pipelining & Cache Locality', 'Spatial/temporal locality, L1/L2/L3 caches, false sharing and branch prediction.', 14, 'Medium', TRUE, 0,
+   '[{"heading":"Cache Lines & False Sharing","content":"Two threads mutating adjacent variables on the same 64-byte cache line force continuous MESI invalidations."}]',
+   '[{"question":"Why is iterating row-major faster than column-major in C/Java?","answer":"Row-major access hits contiguous cache lines sequentially, maximizing spatial locality."}]', 1),
+  ('se-testing-pyramid', 'se', 'Testing Pyramid, CI/CD & Observability', 'Unit, integration, contract and E2E testing plus structured logs, metrics and traces.', 12, 'Easy', TRUE, 0,
+   '[{"heading":"Testing Pyramid","content":"Build a wide base of fast unit tests, targeted Testcontainers integration tests, and focused E2E browser journeys."}]',
+   '[{"question":"What are the three pillars of observability?","answer":"Structured logs, time-series metrics, and distributed traces linked by correlation IDs."}]', 1);
+
+-- 5. Complete Learning Hub Courses, Modules & Lessons
+INSERT INTO learning_courses (id, title, subtitle, category, level, estimated_hours, is_free, price_inr, sort_order) VALUES
+  ('backend-development', 'Backend Systems Engineering', 'REST APIs, caching, queues, idempotency & production resilience', 'Backend', 'Intermediate', 20, TRUE, 0, 3),
+  ('frontend-development', 'Modern Frontend Engineering', 'Web vitals, accessibility, state architecture & rendering performance', 'Frontend', 'Intermediate', 16, TRUE, 0, 4),
+  ('reactjs', 'React & TypeScript Mastery', 'Hooks, Suspense, React Query, state machines & testing', 'Frontend', 'Intermediate', 18, TRUE, 0, 5),
+  ('database-engineering', 'PostgreSQL & Database Internals', 'Zero-downtime migrations, indexing, partitioning & query tuning', 'Databases', 'Advanced', 15, FALSE, 99, 6),
+  ('dsa-track', 'Coding Interview Patterns', 'Sliding window, two pointers, trees, graphs & DP blueprints', 'Algorithms', 'Intermediate', 25, TRUE, 0, 7),
+  ('system-design-track', 'Distributed System Design Blueprint', 'Scalable HLD & maintainable LLD for SDE-2 and Senior loops', 'Architecture', 'Advanced', 22, FALSE, 149, 8);
+
+INSERT INTO learning_modules (id, course_id, title, sort_order) VALUES
+  ('mod-be-resilience', 'backend-development', 'Caching, Queues & Idempotency', 1),
+  ('mod-fe-perf', 'frontend-development', 'Core Web Vitals & Browser Rendering', 1),
+  ('mod-react-state', 'reactjs', 'Server vs Client State Architecture', 1),
+  ('mod-db-mig', 'database-engineering', 'Safe Migrations & Index Design', 1),
+  ('mod-dsa-patterns', 'dsa-track', 'Sliding Window & Graph Traversal', 1),
+  ('mod-sd-blueprints', 'system-design-track', 'High-Throughput Distributed Patterns', 1);
+
+INSERT INTO learning_lessons (id, course_id, module_id, title, summary, read_minutes, difficulty, is_free, price_inr, sections_json, key_takeaways_json, sort_order) VALUES
+  ('be-caching-patterns', 'backend-development', 'mod-be-resilience', 'Cache-Aside, Write-Through & Stampede Protection', 'Design low-latency Redis caching with TTL jitter and safe invalidation.', 14, 'Medium', TRUE, 0,
+   '[{"heading":"Cache-Aside Pattern","content":"Check Redis first; on miss load from PostgreSQL, populate Redis with bounded TTL + random jitter, and evict explicitly on write."},{"heading":"External Reference","content":"Official Redis Caching Patterns Docs: https://redis.io/docs/latest/develop/use/patterns/"}]',
+   '["Always add TTL jitter to prevent synchronized cache stampedes","Invalidate keys deterministically after DB commit"]', 1),
+  ('fe-rendering-vitals', 'frontend-development', 'mod-fe-perf', 'Eliminating Layout Shift & Optimizing LCP', 'Measure and optimize LCP, INP, CLS, code splitting and bundle budgets.', 12, 'Medium', TRUE, 0,
+   '[{"heading":"Critical Rendering Path","content":"Lazy-load heavy route chunks, pre-size image containers, and avoid synchronous layout thrashing."},{"heading":"External Reference","content":"web.dev Core Web Vitals Guide: https://web.dev/articles/vitals"}]',
+   '["Reserve explicit dimensions for media to keep CLS near 0","Code-split heavy chart and editor chunks"]', 1),
+  ('react-server-client-state', 'reactjs', 'mod-react-state', 'Separating Server Cache from Client UI State', 'Use TanStack Query for async server state and Zustand strictly for client workflow state.', 13, 'Medium', TRUE, 0,
+   '[{"heading":"Single Source of Truth","content":"Never duplicate mutable backend entities in ad-hoc localStorage; hydrate authoritatively from REST endpoints."}]',
+   '["Keep server cache in React Query with clear invalidation keys","Use Zustand for ephemeral UI state and session stores"]', 1),
+  ('db-zero-downtime', 'database-engineering', 'mod-db-mig', 'Expand-and-Contract Zero-Downtime Migrations', 'Roll out schema changes with Flyway without locking production tables.', 16, 'Hard', FALSE, 99,
+   '[{"heading":"Expand, Backfill, Switch, Contract","content":"Add nullable columns first, deploy dual-write app code, backfill in batches, add NOT NULL constraints, then drop legacy columns."}]',
+   '["Use CREATE INDEX CONCURRENTLY on large tables","Never rename columns in a single destructive deploy"]', 1),
+  ('dsa-sliding-window', 'dsa-track', 'mod-dsa-patterns', 'Variable & Fixed Sliding Window Template', 'Reduce O(N^2) subarray/substring scans to O(N) using two monotonic pointers.', 14, 'Medium', TRUE, 0,
+   '[{"heading":"Invariant Maintenance","content":"Expand right pointer to include elements, shrink left pointer while the window constraint is violated, and update the optimal answer."}]',
+   '["Each element enters and leaves the window at most once => O(N)","Track frequencies in a fixed array or HashMap"]', 1),
+  ('sd-idempotent-payments', 'system-design-track', 'mod-sd-blueprints', 'Idempotent Payment & Webhook Ledgers', 'Guarantee exact-once entitlement grants across retries and concurrent webhooks.', 18, 'Hard', FALSE, 149,
+   '[{"heading":"Unique Idempotency Keys","content":"Enforce UNIQUE constraints on idempotency_key and gateway_event_id in PostgreSQL so concurrent retries never double-charge or double-grant."}]',
+   '["Verify HMAC signatures in constant time","Separate ledger state machine transitions cleanly"]', 1);
+
+-- 6. Complete College & Company Preparation Catalog
+INSERT INTO colleges (id, name, full_name, duration_years) VALUES
+  ('bca', 'BCA', 'Bachelor of Computer Applications', 3),
+  ('company-prep', 'Company Prep', 'Product & FAANG Company Placement Tracks', 1);
+
+INSERT INTO college_preparation_tracks (id, college_id, name, short_name, is_free, price_inr) VALUES
+  ('btech-it', 'btech', 'Information Technology', 'IT', TRUE, 0),
+  ('bca-core', 'bca', 'Core Computer Applications (BCA)', 'BCA', TRUE, 0),
+  ('company-product-sde', 'company-prep', 'Product & FAANG SDE Placement Track', 'Product SDE', TRUE, 0);
+
+INSERT INTO college_preparation_modules (id, track_id, semester_number, subject_code, subject_name, unit_number, title, syllabus_topics_json, notes_json, practicals_json, viva_questions_json, pyq_json) VALUES
+  ('btech-cse-sem4-os-u1', 'btech-cse', 4, 'CS402', 'Operating Systems', 1, 'Process Scheduling & Synchronization',
+   '["Process States","CPU Scheduling (SJF, RR, MLFQ)","Critical Section","Semaphores & Monitors"]',
+   '[{"heading":"Preemptive Scheduling","content":"Round Robin guarantees bounded response time using a time quantum; smaller quantums increase context-switch overhead."}]',
+   '[{"title":"Producer-Consumer Lab","objective":"Implement bounded buffer using mutex and counting semaphores.","steps":["Initialize empty/full semaphores","Protect ring buffer with mutex","Test under 4 concurrent threads"]}]',
+   '[{"question":"Difference between process and thread?","answer":"Threads share address space and heap while keeping private stack and registers."}]',
+   '[{"year":"2025","university":"Engineering Univ","examType":"End-Sem","highlights":["Compare RR vs SRTF turnaround time on a Gantt chart"]}]'),
+  ('btech-cse-sem5-cn-u1', 'btech-cse', 5, 'CS501', 'Computer Networks', 1, 'Transport Layer: TCP Reliability & Congestion Control',
+   '["3-Way Handshake","Sliding Window Flow Control","AIMD Congestion Control","UDP vs TCP"]',
+   '[{"heading":"Congestion Control","content":"TCP starts with Slow Start (exponential cwnd growth) until ssthresh, then switches to Congestion Avoidance (linear growth)."}]',
+   '[{"title":"Packet Capture Lab","objective":"Inspect TCP SYN/SYN-ACK/ACK and TLS handshake in Wireshark.","steps":["Capture HTTPS request","Verify sequence/ack numbers","Observe window scaling"]}]',
+   '[{"question":"Why does TCP need TIME_WAIT?","answer":"To ensure delayed duplicate packets expire before the port tuple is reused and to let the final ACK reach the peer."}]',
+   '[{"year":"2025","university":"Engineering Univ","examType":"End-Sem","highlights":["Explain Slow Start vs Fast Recovery with cwnd graph"]}]'),
+  ('mca-sem2-java-u1', 'mca-core', 2, 'MCA201', 'Enterprise Java & Spring', 1, 'Spring Boot REST Architecture & JPA',
+   '["Dependency Injection","Spring MVC","Spring Data JPA","JWT Auth"]',
+   '[{"heading":"Layered Architecture","content":"Separate Controller (HTTP validation), Service (business rules & transactions), and Repository (persistence)."}]',
+   '[{"title":"REST CRUD Lab","objective":"Build paginated REST API with Flyway migrations and Bean Validation.","steps":["Create SQL migration","Add DTO validation","Write MockMvc tests"]}]',
+   '[{"question":"Why disable open-in-view in Spring Boot?","answer":"Keeping DB sessions open during JSON view rendering risks N+1 lazy queries and connection pool exhaustion."}]',
+   '[{"year":"2025","university":"MCA Board","examType":"End-Sem","highlights":["Design JWT refresh-token rotation architecture"]}]'),
+  ('bca-sem3-dsa-u1', 'bca-core', 3, 'BCA301', 'Data Structures & Algorithms', 1, 'Trees, Heaps & Graph Traversals',
+   '["Binary Search Trees","Balanced AVL/RB Trees","BFS & DFS","Dijkstra Shortest Path"]',
+   '[{"heading":"BFS vs DFS","content":"BFS uses a queue to find unweighted shortest paths; DFS uses recursion/stack for topological sort and cycle detection."}]',
+   '[{"title":"Graph Lab","objective":"Implement BFS shortest path and cycle detection in adjacency list.","steps":["Build adjacency list","Track visited states","Print shortest hop path"]}]',
+   '[{"question":"When does Dijkstra fail?","answer":"When the graph contains negative edge weights (use Bellman-Ford instead)."}]',
+   '[{"year":"2025","university":"BCA Univ","examType":"End-Sem","highlights":["Trace BFS and DFS on a directed graph"]}]'),
+  ('company-sde-prep-u1', 'company-product-sde', 1, 'COMP101', 'Product SDE Interview Loop', 1, 'Online Assessment, DSA, LLD/HLD & Behavioral Strategy',
+   '["Timed OA Pacing","Communicating Big-O Tradeoffs","Clarifying System Requirements","STAR Behavioral Stories"]',
+   '[{"heading":"Interview Loop Blueprint","content":"Spend the first 3 minutes clarifying constraints and edge cases before coding; always state brute force and optimal complexity."}]',
+   '[{"title":"Full Mock Drill","objective":"Complete 1 timed Aptitude mock, 2 Medium DSA problems, and 1 AI Mock Interview.","steps":["Complete Percentages Drill","Solve Two Sum & Merge Intervals","Run 30-min AI Mock & review 8-dimension scorecard"]}]',
+   '[{"question":"How do you structure a System Design answer in 45 minutes?","answer":"Requirements (5m) -> Capacity Estimation (5m) -> High-Level API & Architecture (15m) -> Deep Dive & Bottlenecks (15m) -> Tradeoffs (5m)."}]',
+   '[{"year":"2026","university":"Product Companies","examType":"SDE-1 / SDE-2","highlights":["Rate limiter HLD, LRU Cache LLD, Sliding Window DSA"]}]');
+
+-- 7. Complete DSA Topics, 9 Additional Problems (dsa-4 through dsa-12) & Public + Hidden Test Cases
+INSERT INTO dsa_topics (id, name) VALUES
+  ('strings', 'Strings'),
+  ('linked-lists', 'Linked Lists'),
+  ('stacks', 'Stacks'),
+  ('queues', 'Queues'),
+  ('dynamic-programming', 'Dynamic Programming'),
+  ('greedy', 'Greedy'),
+  ('backtracking', 'Backtracking'),
+  ('heaps', 'Heaps'),
+  ('binary-search', 'Binary Search'),
+  ('two-pointers', 'Two Pointers');
+
+INSERT INTO dsa_problems (id, problem_number, title, slug, difficulty, topics_json, companies_json, acceptance_rate, time_complexity_hint, space_complexity_hint, description, constraints_json, examples_json, hints_json, starter_code_json, approach_summary, is_free, price_inr) VALUES
+  ('dsa-4', 4, 'Longest Substring Without Repeating Characters', 'longest-substring-without-repeating-characters', 'Medium', '["Strings","Sliding Window","Hash Map"]', '["Amazon","Google","Meta","Bloomberg"]', 35.40, 'O(N)', 'O(min(N, charset))',
+   'Given a string s, find the length of the longest substring without repeating characters.',
+   '["0 <= s.length <= 5 * 10^4","s consists of English letters, digits, symbols and spaces."]',
+   '[{"input":"s = \"abcabcbb\"","output":"3","explanation":"The answer is \"abc\", with length 3."}]',
+   '["Maintain a sliding window storing the last seen index of each character."]',
+   '{"Java":"class Solution {\n    public int lengthOfLongestSubstring(String s) {\n        return 0;\n    }\n}","Python":"def length_of_longest_substring(s: str) -> int:\n    return 0","JavaScript":"function lengthOfLongestSubstring(s) {\n  return 0;\n}","C++":"#include <string>\nusing namespace std;\nint lengthOfLongestSubstring(string s) {\n    return 0;\n}"}',
+   'Track last seen character positions in a map/array and advance the left window boundary monotonically.', TRUE, 0),
+
+  ('dsa-5', 5, 'Merge Intervals', 'merge-intervals', 'Medium', '["Arrays","Greedy"]', '["Google","Meta","Uber","Salesforce"]', 47.80, 'O(N log N)', 'O(N)',
+   'Given an array of intervals where intervals[i] = [start_i, end_i], merge all overlapping intervals and return an array of the non-overlapping intervals sorted by start.',
+   '["1 <= intervals.length <= 10^4","0 <= start_i <= end_i <= 10^4"]',
+   '[{"input":"[[1,3],[2,6],[8,10],[15,18]]","output":"[[1,6],[8,10],[15,18]]","explanation":"Intervals [1,3] and [2,6] overlap and merge into [1,6]."}]',
+   '["Sort intervals by start time first, then merge greedily with the last interval in the output list."]',
+   '{"Java":"class Solution {\n    public int[][] merge(int[][] intervals) {\n        return new int[0][0];\n    }\n}","Python":"def merge(intervals):\n    return []","JavaScript":"function merge(intervals) {\n  return [];\n}","C++":"#include <vector>\nusing namespace std;\nvector<vector<int>> mergeIntervals(vector<vector<int>>& intervals) {\n    return {};\n}"}',
+   'Sort by start coordinate and extend the active interval end whenever next.start <= current.end.', TRUE, 0),
+
+  ('dsa-6', 6, 'Maximum Subarray', 'maximum-subarray', 'Medium', '["Arrays","Dynamic Programming","Greedy"]', '["Amazon","Microsoft","Apple","LinkedIn"]', 51.10, 'O(N)', 'O(1)',
+   'Given an integer array nums, find the contiguous subarray with the largest sum and return its sum.',
+   '["1 <= nums.length <= 10^5","-10^4 <= nums[i] <= 10^4"]',
+   '[{"input":"nums = [-2,1,-3,4,-1,2,1,-5,4]","output":"6","explanation":"Subarray [4,-1,2,1] has the largest sum 6."}]',
+   '["Use Kadane''s algorithm: either extend the running subarray or restart at nums[i]."]',
+   '{"Java":"class Solution {\n    public int maxSubArray(int[] nums) {\n        return 0;\n    }\n}","Python":"def max_sub_array(nums):\n    return 0","JavaScript":"function maxSubArray(nums) {\n  return 0;\n}","C++":"#include <vector>\nusing namespace std;\nint maxSubArray(vector<int>& nums) {\n    return 0;\n}"}',
+   'Kadane''s algorithm tracks currentMax = max(nums[i], currentMax + nums[i]) and globalMax in O(N) time and O(1) space.', TRUE, 0),
+
+  ('dsa-7', 7, 'Search in Rotated Sorted Array', 'search-in-rotated-sorted-array', 'Medium', '["Arrays","Binary Search"]', '["Meta","Amazon","Microsoft","Adobe"]', 41.60, 'O(log N)', 'O(1)',
+   'Given a rotated sorted array nums of distinct integers and an integer target, return the index of target if it is in nums, or -1 if it is not.',
+   '["1 <= nums.length <= 5000","All values of nums are unique."]',
+   '[{"input":"nums = [4,5,6,7,0,1,2], target = 0","output":"4","explanation":"0 is located at index 4."}]',
+   '["At every midpoint, at least one half (left..mid or mid..right) is strictly sorted."]',
+   '{"Java":"class Solution {\n    public int search(int[] nums, int target) {\n        return -1;\n    }\n}","Python":"def search(nums, target):\n    return -1","JavaScript":"function search(nums, target) {\n  return -1;\n}","C++":"#include <vector>\nusing namespace std;\nint search(vector<int>& nums, int target) {\n    return -1;\n}"}',
+   'Modified binary search identifies which half is sorted and checks whether target lies within that sorted range.', TRUE, 0),
+
+  ('dsa-8', 8, 'Climbing Stairs', 'climbing-stairs', 'Easy', '["Dynamic Programming"]', '["Amazon","Google","Adobe"]', 53.20, 'O(N)', 'O(1)',
+   'You are climbing a staircase that takes n steps to reach the top. Each time you can climb 1 or 2 steps. In how many distinct ways can you climb to the top?',
+   '["1 <= n <= 45"]',
+   '[{"input":"n = 3","output":"3","explanation":"1+1+1, 1+2, 2+1."}]',
+   '["ways(n) = ways(n-1) + ways(n-2) with base cases ways(1)=1, ways(2)=2."]',
+   '{"Java":"class Solution {\n    public int climbStairs(int n) {\n        return 0;\n    }\n}","Python":"def climb_stairs(n: int) -> int:\n    return 0","JavaScript":"function climbStairs(n) {\n  return 0;\n}","C++":"int climbStairs(int n) {\n    return 0;\n}"}',
+   'Bottom-up Fibonacci recurrence using two rolling integers achieves O(N) time and O(1) space.', TRUE, 0),
+
+  ('dsa-9', 9, 'Coin Change', 'coin-change', 'Medium', '["Dynamic Programming"]', '["Amazon","Google","Uber","Flipkart"]', 44.50, 'O(amount * coins)', 'O(amount)',
+   'Given coin denominations coins and a total amount, return the fewest number of coins needed to make up that amount, or -1 if impossible.',
+   '["1 <= coins.length <= 12","0 <= amount <= 10^4"]',
+   '[{"input":"coins = [1,2,5], amount = 11","output":"3","explanation":"11 = 5 + 5 + 1."}]',
+   '["Initialize dp[0] = 0 and dp[1..amount] = INF, then relax for each coin."]',
+   '{"Java":"class Solution {\n    public int coinChange(int[] coins, int amount) {\n        return -1;\n    }\n}","Python":"def coin_change(coins, amount):\n    return -1","JavaScript":"function coinChange(coins, amount) {\n  return -1;\n}","C++":"#include <vector>\nusing namespace std;\nint coinChange(vector<int>& coins, int amount) {\n    return -1;\n}"}',
+   'Unbounded knapsack 1D DP computes min coins for every amount from 1 to target.', FALSE, 29),
+
+  ('dsa-10', 10, 'Kth Largest Element in an Array', 'kth-largest-element-in-an-array', 'Medium', '["Arrays","Heaps"]', '["Meta","Amazon","Google","Spotify"]', 67.10, 'O(N log k)', 'O(k)',
+   'Given an integer array nums and an integer k, return the kth largest element in the array.',
+   '["1 <= k <= nums.length <= 10^5"]',
+   '[{"input":"nums = [3,2,1,5,6,4], k = 2","output":"5","explanation":"Sorted descending: 6, 5, 4, 3, 2, 1."}]',
+   '["Maintain a min-heap of size k so the root is always the kth largest element."]',
+   '{"Java":"class Solution {\n    public int findKthLargest(int[] nums, int k) {\n        return 0;\n    }\n}","Python":"def find_kth_largest(nums, k):\n    return 0","JavaScript":"function findKthLargest(nums, k) {\n  return 0;\n}","C++":"#include <vector>\nusing namespace std;\nint findKthLargest(vector<int>& nums, int k) {\n    return 0;\n}"}',
+   'Min-heap of size k gives guaranteed O(N log k) worst-case time; Quickselect gives O(N) average.', TRUE, 0),
+
+  ('dsa-11', 11, 'Course Schedule', 'course-schedule', 'Medium', '["Graphs","Queues"]', '["Amazon","Google","Meta","Netflix"]', 47.40, 'O(V + E)', 'O(V + E)',
+   'There are numCourses courses labeled 0 to numCourses - 1 with prerequisite pairs [a, b] meaning you must take b before a. Return true if you can finish all courses, otherwise false.',
+   '["1 <= numCourses <= 2000","0 <= prerequisites.length <= 5000"]',
+   '[{"input":"numCourses = 2, prerequisites = [[1,0]]","output":"true","explanation":"Take 0 then 1."}]',
+   '["Use Kahn''s BFS topological sort with in-degree counts to detect directed cycles."]',
+   '{"Java":"class Solution {\n    public boolean canFinish(int numCourses, int[][] prerequisites) {\n        return false;\n    }\n}","Python":"def can_finish(num_courses, prerequisites):\n    return False","JavaScript":"function canFinish(numCourses, prerequisites) {\n  return false;\n}","C++":"#include <vector>\nusing namespace std;\nbool canFinish(int numCourses, vector<vector<int>>& prerequisites) {\n    return false;\n}"}',
+   'Build adjacency list and in-degree array; enqueue nodes with in-degree 0 and confirm visited count == numCourses.', FALSE, 39),
+
+  ('dsa-12', 12, 'Trapping Rain Water', 'trapping-rain-water', 'Hard', '["Arrays","Two Pointers","Stacks"]', '["Google","Amazon","Goldman Sachs","Meta"]', 62.90, 'O(N)', 'O(1)',
+   'Given n non-negative integers representing an elevation map where the width of each bar is 1, compute how much water it can trap after raining.',
+   '["1 <= height.length <= 2 * 10^4","0 <= height[i] <= 10^5"]',
+   '[{"input":"height = [0,1,0,2,1,0,1,3,2,1,2,1]","output":"6","explanation":"6 units of rain water are trapped between bars."}]',
+   '["Two pointers moving inward while maintaining leftMax and rightMax achieves O(1) space."]',
+   '{"Java":"class Solution {\n    public int trap(int[] height) {\n        return 0;\n    }\n}","Python":"def trap(height):\n    return 0","JavaScript":"function trap(height) {\n  return 0;\n}","C++":"#include <vector>\nusing namespace std;\nint trap(vector<int>& height) {\n    return 0;\n}"}',
+   'At each step, water above the smaller boundary pointer is bounded by its side''s running max.', FALSE, 49);
+
+INSERT INTO dsa_test_cases (id, problem_id, input_data, expected_output, explanation, is_hidden, sort_order) VALUES
+  ('dsa-4-tc-1', 'dsa-4', 'abcabcbb', '3', 'Longest unique substring is abc', FALSE, 1),
+  ('dsa-4-tc-2', 'dsa-4', 'bbbbb', '1', 'All identical characters', FALSE, 2),
+  ('dsa-4-tc-3', 'dsa-4', 'pwwkew', '3', 'Hidden non-prefix window wke', TRUE, 3),
+  ('dsa-5-tc-1', 'dsa-5', '4\n1 3\n2 6\n8 10\n15 18', '1 6\n8 10\n15 18', 'Standard overlap merge', FALSE, 1),
+  ('dsa-5-tc-2', 'dsa-5', '2\n1 4\n4 5', '1 5', 'Touching endpoints merge', FALSE, 2),
+  ('dsa-5-tc-3', 'dsa-5', '3\n1 4\n0 2\n3 5', '0 5', 'Hidden unsorted full merge', TRUE, 3),
+  ('dsa-6-tc-1', 'dsa-6', '9\n-2 1 -3 4 -1 2 1 -5 4', '6', 'Classic Kadane case', FALSE, 1),
+  ('dsa-6-tc-2', 'dsa-6', '1\n5', '5', 'Single element', FALSE, 2),
+  ('dsa-6-tc-3', 'dsa-6', '3\n-3 -1 -2', '-1', 'Hidden all-negative array', TRUE, 3),
+  ('dsa-7-tc-1', 'dsa-7', '7\n4 5 6 7 0 1 2\n0', '4', 'Target in right rotated half', FALSE, 1),
+  ('dsa-7-tc-2', 'dsa-7', '7\n4 5 6 7 0 1 2\n3', '-1', 'Target absent', FALSE, 2),
+  ('dsa-7-tc-3', 'dsa-7', '2\n3 1\n1', '1', 'Hidden two-element pivot', TRUE, 3),
+  ('dsa-8-tc-1', 'dsa-8', '3', '3', '3 distinct ways', FALSE, 1),
+  ('dsa-8-tc-2', 'dsa-8', '5', '8', '5 stairs => 8 ways', FALSE, 2),
+  ('dsa-8-tc-3', 'dsa-8', '10', '89', 'Hidden larger n', TRUE, 3),
+  ('dsa-9-tc-1', 'dsa-9', '3\n1 2 5\n11', '3', '5 + 5 + 1', FALSE, 1),
+  ('dsa-9-tc-2', 'dsa-9', '1\n2\n3', '-1', 'Impossible amount', FALSE, 2),
+  ('dsa-9-tc-3', 'dsa-9', '3\n1 3 4\n6', '2', 'Hidden greedy-trap case (3+3=2, not 4+1+1=3)', TRUE, 3),
+  ('dsa-10-tc-1', 'dsa-10', '6\n3 2 1 5 6 4\n2', '5', '2nd largest is 5', FALSE, 1),
+  ('dsa-10-tc-2', 'dsa-10', '9\n3 2 3 1 2 4 5 5 6\n4', '4', 'Duplicates handled', FALSE, 2),
+  ('dsa-10-tc-3', 'dsa-10', '4\n-1 2 0 5\n1', '5', 'Hidden negative elements', TRUE, 3),
+  ('dsa-11-tc-1', 'dsa-11', '2 1\n1 0', 'true', 'Valid acyclic prerequisite', FALSE, 1),
+  ('dsa-11-tc-2', 'dsa-11', '2 2\n1 0\n0 1', 'false', 'Direct 2-node cycle', FALSE, 2),
+  ('dsa-11-tc-3', 'dsa-11', '4 3\n1 0\n2 1\n3 2', 'true', 'Hidden 4-node DAG chain', TRUE, 3),
+  ('dsa-12-tc-1', 'dsa-12', '12\n0 1 0 2 1 0 1 3 2 1 2 1', '6', 'Standard elevation map', FALSE, 1),
+  ('dsa-12-tc-2', 'dsa-12', '6\n4 2 0 3 2 5', '9', 'Deep central basin', FALSE, 2),
+  ('dsa-12-tc-3', 'dsa-12', '3\n3 0 3', '3', 'Hidden simple V-basin', TRUE, 3);
+
+-- 8. Complete System Design (LLD & HLD) Topics & Real-World Problems
+INSERT INTO system_design_topics (id, category_id, title, short_description, difficulty, read_minutes, tags_json, concept_json, diagram_json, interview_qas_json, how_to_explain_json, red_flags_json, is_free, price_inr, sort_order) VALUES
+  ('lld-design-patterns', 'LLD', 'Essential Design Patterns in Production', 'Strategy, Factory, Observer, Decorator, Builder and State Machine patterns.', 'Medium', 16,
+   '["Design Patterns","Strategy","Factory","State"]',
+   '{"conceptExplanation":["Choose patterns to isolate change axes rather than forcing boilerplate abstractions."],"commonMistakes":["Overusing Singleton for global mutable state"]}',
+   '{"title":"Strategy Pattern","nodes":[{"id":"ctx","label":"PricingEngine","layer":"Core","details":"Delegates discount policy"},{"id":"s1","label":"PercentageCoupon","layer":"Strategy","details":"Implements DiscountStrategy"},{"id":"s2","label":"FlatCoupon","layer":"Strategy","details":"Implements DiscountStrategy"}]}',
+   '[{"id":"qa-dp-1","question":"When do you choose State over Strategy?","difficulty":"Medium","focusTag":"Behavioral","modelAnswer":"Use State when transitions between states are governed by internal lifecycle rules (e.g. PaymentStatus)."}]',
+   '[{"stepNumber":1,"title":"Identify the axis of variation","guidance":"Name what changes frequently (e.g., payment gateways or pricing rules)."}]',
+   '["Introducing 6 interfaces for a single unchanging class"]', TRUE, 0, 2),
+
+  ('lld-concurrency-locking', 'LLD', 'Concurrency, Thread Safety & Optimistic Locking', 'CAS, ReentrantLock, ReadWriteLock, idempotency and deadlock-free state transitions.', 'Hard', 18,
+   '["Concurrency","Locking","Thread Safety"]',
+   '{"conceptExplanation":["Prevent double-booking and race conditions using optimistic @Version checks or row-level locks."],"commonMistakes":["Using HashMap across concurrent HTTP requests"]}',
+   '{"title":"Optimistic Locking","nodes":[{"id":"t1","label":"Request A (v=1)","layer":"Client","details":"UPDATE ... WHERE version=1"},{"id":"db","label":"PostgreSQL Row","layer":"Data","details":"Increments version to 2"},{"id":"t2","label":"Request B (v=1)","layer":"Client","details":"0 rows updated -> Retry/409"}]}',
+   '[{"id":"qa-cc-1","question":"Pessimistic vs Optimistic locking?","difficulty":"Hard","focusTag":"Locking","modelAnswer":"Use optimistic locking for low-contention reads/writes and pessimistic SELECT FOR UPDATE for high-contention inventory/wallet rows."}]',
+   '[{"stepNumber":1,"title":"Bound contention scope","guidance":"Lock only the specific resource key rather than global tables."}]',
+   '["Ignoring concurrent webhook retries"]', FALSE, 49, 3),
+
+  ('hld-caching-strategies', 'HLD', 'Distributed Caching & Eviction Strategies', 'Redis clusters, Cache-Aside, Write-Through, Bloom filters and hotkey mitigation.', 'Medium', 16,
+   '["Redis","Caching","Latency"]',
+   '{"conceptExplanation":["Protect primary relational databases from read spikes with multi-tier CDN + Redis caching."],"commonMistakes":["Unbounded keys without TTL or eviction policy"]}',
+   '{"title":"Multi-Tier Cache","nodes":[{"id":"cdn","label":"Edge CDN","layer":"Edge","details":"Static assets"},{"id":"api","label":"API Tier","layer":"Compute","details":"Cache-aside lookup"},{"id":"redis","label":"Redis Cluster","layer":"Cache","details":"Sub-ms reads"},{"id":"pg","label":"PostgreSQL","layer":"Data","details":"Source of truth"}]}',
+   '[{"id":"qa-hc-1","question":"How do you mitigate cache penetration on nonexistent keys?","difficulty":"Hard","focusTag":"Resilience","modelAnswer":"Cache short-TTL null sentinels or place a Bloom filter in front of the database."}]',
+   '[{"stepNumber":1,"title":"Define read:write ratio","guidance":"Quantify cache hit rate and staleness tolerance first."}]',
+   '["Claiming Redis replaces durable ACID storage"]', TRUE, 0, 2),
+
+  ('hld-sharding-load-balancing', 'HLD', 'Load Balancing, Consistent Hashing & Sharding', 'L4/L7 load balancers, virtual nodes, shard key selection and read replicas.', 'Hard', 20,
+   '["Load Balancing","Sharding","Consistent Hashing"]',
+   '{"conceptExplanation":["Consistent hashing minimizes key remapping to K/N when adding or removing storage nodes."],"commonMistakes":["Choosing monotonically increasing timestamp as shard key causing write hotspots"]}',
+   '{"title":"Sharded Storage","nodes":[{"id":"lb","label":"L7 Load Balancer","layer":"Edge","details":"Health-checked routing"},{"id":"router","label":"Shard Router","layer":"Core","details":"Consistent hash ring"},{"id":"s1","label":"Shard 1 (PG)","layer":"Data","details":"Partition A-M"},{"id":"s2","label":"Shard 2 (PG)","layer":"Data","details":"Partition N-Z"}]}',
+   '[{"id":"qa-sh-1","question":"Why add virtual nodes to a consistent hash ring?","difficulty":"Medium","focusTag":"Distribution","modelAnswer":"Virtual nodes reduce key variance and evenly distribute traffic across heterogeneous hardware."}]',
+   '[{"stepNumber":1,"title":"Start vertical before sharding","guidance":"Exhaust indexing, pooling, caching, and read replicas before horizontal sharding."}]',
+   '["Sharding on day one for 10k users"]', TRUE, 0, 3),
+
+  ('hld-queues-microservices', 'HLD', 'Message Queues, Outbox Pattern & Microservices', 'Kafka/RabbitMQ decoupling, dead-letter queues, transactional outbox and circuit breakers.', 'Hard', 18,
+   '["Kafka","Microservices","Outbox","Resilience"]',
+   '{"conceptExplanation":["Use the transactional outbox pattern to atomically persist DB changes and emit events without dual-write inconsistencies."],"commonMistakes":["Publishing to Kafka inside a DB transaction before commit"]}',
+   '{"title":"Transactional Outbox","nodes":[{"id":"svc","label":"Order Service","layer":"Compute","details":"Writes order + outbox in 1 TX"},{"id":"pg","label":"PostgreSQL","layer":"Data","details":"ACID commit"},{"id":"relay","label":"CDC / Relay","layer":"Async","details":"Publishes to Kafka"},{"id":"cons","label":"Email/Analytics","layer":"Consumer","details":"Idempotent consumers"}]}',
+   '[{"id":"qa-mq-1","question":"How do consumers handle at-least-once delivery?","difficulty":"Hard","focusTag":"Idempotency","modelAnswer":"Store processed event_id with a UNIQUE index so duplicate deliveries become safe no-ops."}]',
+   '[{"stepNumber":1,"title":"Separate sync vs async paths","guidance":"Keep payment verification sync; move emails and analytics to async queues."}]',
+   '["Assuming message brokers guarantee exact-once without idempotent consumers"]', FALSE, 49, 4);
+
+INSERT INTO system_design_problems (id, category_id, title, subtitle, difficulty, estimated_minutes, tags_json, problem_statement, details_json, is_free, price_inr, sort_order) VALUES
+  ('lld-elevator-system', 'LLD', 'Design an Elevator Dispatch System', 'Multi-elevator scheduling, direction states, safety overrides & extensible dispatch algorithms', 'Medium', 45,
+   '["LLD","State Machine","Strategy","Concurrency"]',
+   'Design an object-oriented elevator controller supporting N elevators, M floors, up/down hall calls, internal panel buttons, overload sensors, and pluggable scheduling strategies (SCAN / LOOK).',
+   '{"evaluationCriteria":["Clear entity separation (ElevatorCar, HallPanel, DispatchController, SchedulingStrategy)","Explicit state transitions (IDLE, MOVING_UP, MOVING_DOWN, MAINTENANCE)","Thread-safe request queue handling","Extensibility for VIP/emergency overrides"]}',
+   TRUE, 0, 2),
+
+  ('lld-splitwise', 'LLD', 'Design Splitwise Expense Sharing', 'Exact/percentage splits, ledger balances, debt simplification & audit trail', 'Medium', 45,
+   '["LLD","Strategy","Ledger","OOP"]',
+   'Design an expense-sharing system supporting groups, equal/exact/percentage split strategies, net balance tracking, and minimum-transaction settlement.',
+   '{"evaluationCriteria":["Immutable Expense & Split ledger entries","Strategy pattern for Equal/Exact/Percentage split validation","Precision handling (integer minor units / BigDecimal)","Settlement graph simplification algorithm"]}',
+   TRUE, 0, 3),
+
+  ('lld-rate-limiter-sdk', 'LLD', 'Design an In-Process & Distributed Rate Limiter Library', 'Token bucket, sliding window log/counter, pluggable storage backend & concurrency', 'Hard', 45,
+   '["LLD","Concurrency","Strategy","Resilience"]',
+   'Design a reusable RateLimiter SDK supporting Token Bucket and Sliding Window algorithms with pluggable LocalMemoryStore and RedisStore backends.',
+   '{"evaluationCriteria":["Clean RateLimitStrategy and CounterStore interfaces","Atomic check-and-increment without race conditions","Graceful fail-open/fail-closed policy on store outage","Memory eviction for expired keys"]}',
+   FALSE, 49, 4),
+
+  ('hld-chat-system', 'HLD', 'Design a Real-Time Chat Platform (WhatsApp / Slack)', 'WebSocket gateways, presence, message ordering, fan-out & offline delivery', 'Hard', 50,
+   '["HLD","WebSockets","Messaging","Distributed Systems"]',
+   'Design a globally scalable 1:1 and group messaging platform supporting 50M DAU, real-time delivery, read receipts, offline push notifications, and message history search.',
+   '{"evaluationCriteria":["Stateful WebSocket gateway + session registry in Redis","Monotonic per-conversation sequence IDs (Snowflake/ULID)","Durable message storage partitioning by conversation_id","Group fan-out strategy & delivery receipts (sent/delivered/read)"]}',
+   TRUE, 0, 2),
+
+  ('hld-notification-platform', 'HLD', 'Design a Multi-Channel Notification System', 'Email, SMS & push routing, priority queues, retries, deduplication & rate throttling', 'Medium', 45,
+   '["HLD","Queues","Idempotency","Reliability"]',
+   'Design a high-throughput notification service supporting transactional OTPs, payment receipts, and promotional digests across Email, SMS, and Push with user preference enforcement.',
+   '{"evaluationCriteria":["Priority lanes separating OTP/transactional from bulk marketing","Idempotent deduplication key per notification","Provider abstraction with exponential backoff & DLQ","User opt-out preferences & per-channel throttling"]}',
+   TRUE, 0, 3),
+
+  ('hld-distributed-rate-limiter', 'HLD', 'Design a Global Distributed API Rate Limiter', 'Edge enforcement, Redis Lua scripts, multi-region synchronization & observability', 'Hard', 50,
+   '["HLD","Redis","API Gateway","Resilience"]',
+   'Design a globally distributed API rate limiter handling 1M req/sec across multiple regions with <5ms p99 overhead, per-tenant quotas, and graceful degradation.',
+   '{"evaluationCriteria":["Atomic Redis Lua token bucket / sliding window script","Edge gateway placement and low-latency rule caching","Fail-open local fallback when Redis cluster degrades","Clear 429 headers (X-RateLimit-Limit, Remaining, Retry-After)"]}',
+   FALSE, 49, 4);
