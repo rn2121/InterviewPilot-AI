@@ -1,0 +1,29 @@
+node_modules
+dist
+dist-ssr
+*.local
+.DS_Store
+
+# Environment & Secret Files (NEVER commit)
+.env
+.env.*
+!.env.example
+!.env.production.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Backend Build & Local Data
+backend/target/
+backend/data/
+data/
+
+# Deployment Certs & Database Dumps
+deploy/certs/*.pem
+deploy/certs/*.key
+deploy/backups/*.dump
+deploy/backups/*.sha256
+
+# Playwright Artifacts
+playwright-report/
+test-results/

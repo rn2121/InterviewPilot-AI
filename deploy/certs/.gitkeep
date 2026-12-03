@@ -1,0 +1,1 @@
+# Mount TLS fullchain.pem and privkey.pem here on staging/production hosts (never commit keys)

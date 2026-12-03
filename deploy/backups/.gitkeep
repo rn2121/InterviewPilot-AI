@@ -1,0 +1,1 @@
+# Automated PostgreSQL compressed backups (.dump + .sha256) are written here (gitignored)

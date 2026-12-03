@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-ssr
+backend
+deploy/backups
+deploy/certs/*.pem
+deploy/certs/*.key
+playwright-report
+test-results
+.env
+.env.*
+.DS_Store
