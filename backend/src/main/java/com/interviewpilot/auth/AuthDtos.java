@@ -4,6 +4,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -65,6 +66,8 @@ public final class AuthDtos {
             int interviewCredits,
             String avatarUrl,
             Set<String> roles,
+            Set<String> permissions,
+            List<String> availablePortals,
             Instant joinedAt
     ) {}
 
@@ -82,5 +85,44 @@ public final class AuthDtos {
             String message,
             String emailDeliveryMode,
             String devTokenHint
+    ) {}
+
+    public record AdminMfaVerifyRequest(
+            @NotBlank String challengeToken,
+            String code,
+            String recoveryCode
+    ) {}
+
+    public record MfaCodeRequest(
+            String code,
+            String recoveryCode
+    ) {}
+
+    public record MfaEnrollmentSetupView(
+            String secret,
+            String otpauthUri,
+            String issuer,
+            String accountName
+    ) {}
+
+    public record MfaStatusView(
+            boolean enabled,
+            boolean policyRequired,
+            Instant enrolledAt,
+            int remainingRecoveryCodes
+    ) {}
+
+    public record MfaRecoveryCodesView(
+            List<String> recoveryCodes
+    ) {}
+
+    public record AdminLoginResponse(
+            boolean mfaRequired,
+            boolean mfaSetupRequired,
+            String challengeToken,
+            long challengeExpiresInSeconds,
+            MfaEnrollmentSetupView enrollment,
+            AuthTokenResponse auth,
+            List<String> recoveryCodes
     ) {}
 }

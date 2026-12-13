@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -33,6 +34,8 @@ public final class UserDtos {
             String authProvider,
             int interviewCredits,
             Set<String> roles,
+            Set<String> permissions,
+            List<String> availablePortals,
             Instant joinedAt
     ) {}
 

@@ -8,6 +8,7 @@ import com.interviewpilot.payment.PaymentDtos.PaymentOrderResponse;
 import com.interviewpilot.payment.PaymentDtos.PaymentStatusResponse;
 import com.interviewpilot.payment.PaymentDtos.RefundRequest;
 import com.interviewpilot.payment.PaymentDtos.RefundResponse;
+import com.interviewpilot.payment.PaymentDtos.TestPaymentConfirmRequest;
 import com.interviewpilot.payment.PaymentDtos.ValidateCouponRequest;
 import com.interviewpilot.payment.PaymentDtos.VerifyPaymentRequest;
 import com.interviewpilot.payment.PaymentDtos.WebhookProcessResult;
@@ -71,6 +72,17 @@ public class PaymentController {
     ) {
         return ResponseEntity.ok(ApiResponse.ok(
                 paymentService.verifyClientPayment(SecurityUtils.currentUserId(), orderId, req),
+                CryptoAndJsonUtils.correlationId()
+        ));
+    }
+
+    @PostMapping("/orders/{orderId}/test-confirm")
+    public ResponseEntity<ApiResponse<PaymentStatusResponse>> confirmLocalTestPayment(
+            @PathVariable UUID orderId,
+            @Valid @RequestBody TestPaymentConfirmRequest req
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                paymentService.confirmLocalTestPayment(SecurityUtils.currentUserId(), orderId, req),
                 CryptoAndJsonUtils.correlationId()
         ));
     }

@@ -1,0 +1,1148 @@
+[
+  {
+    "id": "ex-parking-lot",
+    "problemId": "lld-prob-parking-lot",
+    "slug": "parking-lot-system",
+    "title": "Parking Lot System",
+    "subtitle": "Multi-floor vehicle allocation, concurrent entry/exit gates, dynamic tariffs & live display boards",
+    "difficulty": "Medium",
+    "estimatedMinutes": 45,
+    "conceptsCovered": [
+      "Facade",
+      "Strategy",
+      "Observer",
+      "Composition",
+      "CAS Concurrency"
+    ],
+    "sortOrder": 1,
+    "walkthrough": {
+      "step1Requirements": {
+        "functional": [
+          "Support multiple floors, each containing typed bays: MOTORCYCLE, COMPACT, LARGE, and EV_CHARGING.",
+          "Issue a ParkingTicket at any entry gate after allocating the optimal compatible spot.",
+          "Support multiple pricing tariffs (Hourly, Weekend Flat, EV Charging surcharge) calculated on exit.",
+          "Update floor DisplayBoards automatically whenever a spot is occupied or vacated."
+        ],
+        "nonFunctional": [
+          "Thread-safe spot reservation so simultaneous entry gates never double-assign one bay.",
+          "O(log N) nearest-spot allocation per gate and O(1) spot vacation.",
+          "Open for new vehicle types, allocation policies, and pricing tariffs without editing core gate flows."
+        ],
+        "assumptions": [
+          "Each vehicle has a unique license plate; one active ticket per parked vehicle.",
+          "Payment capture happens through an external PaymentGateway interface before opening exit barrier."
+        ]
+      },
+      "step2Entities": [
+        {
+          "name": "ParkingLot",
+          "kind": "Class (Facade)",
+          "attributes": [
+            "floors: List<ParkingFloor>",
+            "allocationStrategy",
+            "pricingStrategy"
+          ],
+          "methods": [
+            "enterVehicle(vehicle, gateId)",
+            "exitVehicle(ticketId, payment)"
+          ],
+          "responsibility": "Coordinates floors, gates, and active tickets cleanly."
+        },
+        {
+          "name": "ParkingFloor",
+          "kind": "Class",
+          "attributes": [
+            "floorNumber",
+            "spots: Map<String, ParkingSpot>",
+            "displayBoard"
+          ],
+          "methods": [
+            "getAvailableCount(type)",
+            "notifyBoard()"
+          ],
+          "responsibility": "Owns spots on one floor and updates its display board."
+        },
+        {
+          "name": "ParkingSpot",
+          "kind": "Class",
+          "attributes": [
+            "spotId",
+            "spotType",
+            "occupied: AtomicBoolean",
+            "parkedPlate"
+          ],
+          "methods": [
+            "tryOccupy(vehicle)",
+            "vacate()"
+          ],
+          "responsibility": "Enforces lock-free atomic occupancy for one physical bay."
+        },
+        {
+          "name": "ParkingTicket",
+          "kind": "Entity",
+          "attributes": [
+            "ticketId",
+            "vehiclePlate",
+            "spotId",
+            "entryTime",
+            "status"
+          ],
+          "methods": [
+            "markPaid(feePaise, exitTime)"
+          ],
+          "responsibility": "Tracks active parking session from entry to settlement."
+        },
+        {
+          "name": "SpotAllocationStrategy",
+          "kind": "Interface",
+          "attributes": [],
+          "methods": [
+            "allocate(floors, vehicleType, gateId)"
+          ],
+          "responsibility": "Pluggable spot search algorithm (NearestGate, LeastLoadedFloor)."
+        },
+        {
+          "name": "PricingStrategy",
+          "kind": "Interface",
+          "attributes": [],
+          "methods": [
+            "calculateFeePaise(ticket, exitTime)"
+          ],
+          "responsibility": "Encapsulates hourly, progressive, and EV charging pricing rules."
+        }
+      ],
+      "step3Relationships": [
+        {
+          "from": "ParkingLot",
+          "to": "ParkingFloor",
+          "type": "Composition (*--)",
+          "cardinality": "1 → 1..*",
+          "note": "Floors belong exclusively to the ParkingLot."
+        },
+        {
+          "from": "ParkingFloor",
+          "to": "ParkingSpot",
+          "type": "Composition (*--)",
+          "cardinality": "1 → 1..*",
+          "note": "Spots exist only within their floor."
+        },
+        {
+          "from": "ParkingTicket",
+          "to": "ParkingSpot",
+          "type": "Association (-->)",
+          "cardinality": "0..* → 1",
+          "note": "Ticket references the assigned spot."
+        },
+        {
+          "from": "ParkingLot",
+          "to": "SpotAllocationStrategy",
+          "type": "Aggregation (o--)",
+          "cardinality": "1 → 1",
+          "note": "Swappable allocation policy injected via constructor."
+        }
+      ],
+      "step4Solid": [
+        {
+          "principle": "SRP",
+          "application": "Spot locking (ParkingSpot), fee math (PricingStrategy), spot search (SpotAllocationStrategy), and board display (DisplayBoard) live in separate classes."
+        },
+        {
+          "principle": "OCP",
+          "application": "Adding MonthlyPassPricing or EvChargingPricing requires one new PricingStrategy class with zero changes to ExitGate."
+        },
+        {
+          "principle": "DIP",
+          "application": "ParkingLot depends on PricingStrategy, SpotAllocationStrategy, and PaymentGateway interfaces injected through its constructor."
+        }
+      ],
+      "step5Patterns": [
+        {
+          "pattern": "Facade",
+          "why": "ParkingLot hides multi-floor lookup, ticketing, payment, and display updates behind simple enterVehicle/exitVehicle calls."
+        },
+        {
+          "pattern": "Strategy",
+          "why": "Both spot allocation (NearestGate vs LeastLoaded) and fee computation (Hourly vs Weekend) vary independently at runtime."
+        },
+        {
+          "pattern": "Observer",
+          "why": "Floor DisplayBoards subscribe to spot occupy/vacate events without coupling ParkingSpot to UI rendering."
+        }
+      ],
+      "step6ClassDiagram": "classDiagram\n    class ParkingLot {\n        -List~ParkingFloor~ floors\n        -SpotAllocationStrategy allocator\n        -PricingStrategy pricer\n        +enterVehicle(Vehicle v, String gateId) ParkingTicket\n        +exitVehicle(String ticketId) long\n    }\n    class ParkingFloor {\n        -int floorNumber\n        -List~ParkingSpot~ spots\n        +freeCount(SpotType t) int\n    }\n    class ParkingSpot {\n        -String spotId\n        -SpotType type\n        -AtomicBoolean occupied\n        +tryOccupy(Vehicle v) boolean\n        +vacate() void\n    }\n    class SpotAllocationStrategy {\n        <<interface>>\n        +allocate(List~ParkingFloor~ floors, SpotType t) ParkingSpot\n    }\n    class PricingStrategy {\n        <<interface>>\n        +computeFeePaise(ParkingTicket ticket, Instant exit) long\n    }\n    ParkingLot *-- ParkingFloor\n    ParkingFloor *-- ParkingSpot\n    ParkingLot o-- SpotAllocationStrategy\n    ParkingLot o-- PricingStrategy",
+      "step7SequenceDescription": "Entry gate allocates the nearest available spot atomically via CAS, creates a ticket, and emits a board update without holding any global lot lock.",
+      "step7SequenceDiagram": "sequenceDiagram\n    participant Gate as EntryGate\n    participant Lot as ParkingLot\n    participant Alloc as NearestGateStrategy\n    participant Spot as ParkingSpot\n    participant Board as DisplayBoard\n    Gate->>Lot: enterVehicle(car, \"GATE-1\")\n    Lot->>Alloc: allocate(floors, COMPACT)\n    Alloc->>Spot: tryOccupy(car) [Atomic CAS]\n    Spot-->>Alloc: true\n    Alloc-->>Lot: spot(F1-04)\n    Lot->>Board: onSpotOccupied(floor=1, COMPACT)\n    Lot-->>Gate: ParkingTicket(T-904)",
+      "step8JavaCode": "import java.time.Duration;\nimport java.time.Instant;\nimport java.util.concurrent.atomic.AtomicBoolean;\n\npublic final class ParkingSpot {\n    private final String spotId;\n    private final String spotType;\n    private final AtomicBoolean occupied = new AtomicBoolean(false);\n    private volatile String parkedPlate;\n\n    public ParkingSpot(String spotId, String spotType) {\n        this.spotId = spotId;\n        this.spotType = spotType;\n    }\n\n    public boolean tryOccupy(String plate, String requiredType) {\n        if (!spotType.equals(requiredType)) return false;\n        if (occupied.compareAndSet(false, true)) {\n            this.parkedPlate = plate;\n            return true;\n        }\n        return false;\n    }\n\n    public void vacate() {\n        this.parkedPlate = null;\n        occupied.set(false);\n    }\n\n    public String getSpotId() { return spotId; }\n}\n\npublic interface PricingStrategy {\n    long computeFeePaise(Instant entryTime, Instant exitTime);\n}\n\npublic final class HourlyPricingStrategy implements PricingStrategy {\n    private final long ratePerHourPaise;\n    public HourlyPricingStrategy(long ratePerHourPaise) { this.ratePerHourPaise = ratePerHourPaise; }\n\n    @Override\n    public long computeFeePaise(Instant entryTime, Instant exitTime) {\n        long minutes = Math.max(1, Duration.between(entryTime, exitTime).toMinutes());\n        long hours = (minutes + 59) / 60; // Round up partial hour\n        return hours * ratePerHourPaise;\n    }\n}",
+      "step9Tradeoffs": [
+        {
+          "decision": "Per-spot AtomicBoolean CAS vs Global Synchronized Lot",
+          "rationale": "CAS eliminates single-lock contention across 4+ entry gates while keeping single-spot reservation wait-free."
+        },
+        {
+          "decision": "Per-Gate Min-Heaps vs Linear Floor Scan",
+          "rationale": "Min-Heaps trade minor O(G × N) pointer memory for O(log N) nearest-spot lookup at busy malls."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        "Follow-up: How do you handle a motorcycle parking in a Compact car spot when all motorcycle spots are full? (Model compatible fallback order per VehicleType inside SpotAllocationStrategy.)",
+        "Follow-up: What if a driver loses their physical ticket? (Index active tickets by `plateNumber` + plug in `LostTicketPricingStrategy`.)",
+        "Challenge: How do you guarantee `DisplayBoard` never drifts out of sync? (Compute counts via `AtomicInteger` per floor/type updated inside `tryOccupy`/`vacate`.)"
+      ]
+    }
+  },
+  {
+    "id": "ex-elevator-system",
+    "problemId": "lld-elevator-system",
+    "slug": "elevator-system",
+    "title": "Elevator Dispatch System",
+    "subtitle": "Multi-car elevator scheduling (LOOK/SCAN), finite car states, weight safety & hall/cabin panels",
+    "difficulty": "Medium",
+    "estimatedMinutes": 45,
+    "conceptsCovered": [
+      "State Pattern",
+      "Strategy (LOOK/SCAN)",
+      "Mediator",
+      "Observer",
+      "TreeSet Queues"
+    ],
+    "sortOrder": 2,
+    "walkthrough": {
+      "step1Requirements": {
+        "functional": [
+          "Manage M floors and N elevator cars with external Hall Panels (UP/DOWN) and internal Cabin Panels (floor buttons).",
+          "Dispatch hall requests to the optimal elevator car using pluggable scheduling strategies.",
+          "Serve stops smoothly in one direction before reversing (LOOK algorithm), supporting door open/close & weight overload alarms.",
+          "Support Emergency Stop and Maintenance out-of-service states."
+        ],
+        "nonFunctional": [
+          "Bound worst-case passenger wait time (no starvation of top/bottom floors).",
+          "Thread-safe request addition while simulation/hardware ticks execute."
+        ],
+        "assumptions": [
+          "Each car has a maximum weight capacity (e.g., 800 kg) enforced by a LoadSensor before closing doors."
+        ]
+      },
+      "step2Entities": [
+        {
+          "name": "DispatchController",
+          "kind": "Class (Mediator)",
+          "attributes": [
+            "cars: List<ElevatorCar>",
+            "strategy: DispatchStrategy"
+          ],
+          "methods": [
+            "submitHallCall(floor, dir)",
+            "stepAllCars()"
+          ],
+          "responsibility": "Central hub routing hall calls to optimal cars."
+        },
+        {
+          "name": "ElevatorCar",
+          "kind": "Class",
+          "attributes": [
+            "carId",
+            "currentFloor",
+            "state: CarState",
+            "upStops: TreeSet",
+            "downStops: TreeSet"
+          ],
+          "methods": [
+            "addStop(floor)",
+            "moveNext()",
+            "setMaintenance()"
+          ],
+          "responsibility": "Maintains dual directional stop queues and physical door/load state."
+        },
+        {
+          "name": "DispatchStrategy",
+          "kind": "Interface",
+          "attributes": [],
+          "methods": [
+            "selectCar(cars, floor, direction)"
+          ],
+          "responsibility": "Pluggable assignment policy (NearestSameDirection, ZoneRushHour)."
+        },
+        {
+          "name": "CarState",
+          "kind": "Enum / State",
+          "attributes": [
+            "IDLE",
+            "MOVING_UP",
+            "MOVING_DOWN",
+            "MAINTENANCE"
+          ],
+          "methods": [
+            "canAcceptCall()"
+          ],
+          "responsibility": "Explicit finite car lifecycle."
+        }
+      ],
+      "step3Relationships": [
+        {
+          "from": "DispatchController",
+          "to": "ElevatorCar",
+          "type": "Composition (*--)",
+          "cardinality": "1 → 1..*",
+          "note": "Controller coordinates the building fleet."
+        },
+        {
+          "from": "DispatchController",
+          "to": "DispatchStrategy",
+          "type": "Aggregation (o--)",
+          "cardinality": "1 → 1",
+          "note": "Swappable at runtime (e.g. morning rush vs night)."
+        },
+        {
+          "from": "ElevatorCar",
+          "to": "Door",
+          "type": "Composition (*--)",
+          "cardinality": "1 → 1",
+          "note": "Each car owns its cabin door & overload sensor."
+        }
+      ],
+      "step4Solid": [
+        {
+          "principle": "SRP",
+          "application": "Car assignment (DispatchStrategy) is completely separated from per-car floor traversal (ElevatorCar)."
+        },
+        {
+          "principle": "OCP",
+          "application": "Swap NearestSameDirectionStrategy for MorningRushZoneStrategy without touching ElevatorCar."
+        },
+        {
+          "principle": "LSP",
+          "application": "Every DispatchStrategy honors returning an available non-maintenance car or Optional.empty()."
+        }
+      ],
+      "step5Patterns": [
+        {
+          "pattern": "State Pattern",
+          "why": "ElevatorCar behaves differently in IDLE, MOVING_UP, MOVING_DOWN, and MAINTENANCE states."
+        },
+        {
+          "pattern": "Strategy Pattern",
+          "why": "Dispatch policies differ by building type and time of day (LOOK, Zone-based, Energy-saving)."
+        },
+        {
+          "pattern": "Mediator Pattern",
+          "why": "Hall panels never know about individual cars; all hall calls route cleanly through DispatchController."
+        }
+      ],
+      "step6ClassDiagram": "classDiagram\n    class DispatchController {\n        -List~ElevatorCar~ cars\n        -DispatchStrategy strategy\n        +requestElevator(int floor, Direction dir) ElevatorCar\n    }\n    class DispatchStrategy {\n        <<interface>>\n        +chooseCar(List~ElevatorCar~ cars, int floor, Direction dir) ElevatorCar\n    }\n    class NearestSameDirectionStrategy {\n        +chooseCar(List~ElevatorCar~ cars, int floor, Direction dir) ElevatorCar\n    }\n    class ElevatorCar {\n        -String carId\n        -int currentFloor\n        -CarState state\n        -TreeSet~Integer~ upStops\n        -TreeSet~Integer~ downStops\n        +addStop(int floor) void\n        +step() void\n    }\n    DispatchController *-- ElevatorCar\n    DispatchController o-- DispatchStrategy\n    DispatchStrategy <|.. NearestSameDirectionStrategy",
+      "step7SequenceDescription": "A passenger presses UP on Floor 6; DispatchController consults NearestSameDirectionStrategy, adds Floor 6 to the best car’s sorted upStops set, and the car stops smoothly on its upward sweep.",
+      "step7SequenceDiagram": "sequenceDiagram\n    participant Hall as HallPanel(Floor 6)\n    participant Ctrl as DispatchController\n    participant Strat as NearestSameDirectionStrategy\n    participant Car as ElevatorCar(#2 at Floor 3 UP)\n    Hall->>Ctrl: requestElevator(floor=6, UP)\n    Ctrl->>Strat: chooseCar(cars, 6, UP)\n    Strat-->>Ctrl: Car #2 (distance=3, same direction)\n    Ctrl->>Car: addStop(6)\n    Car-->>Hall: ETA updated on floor display",
+      "step8JavaCode": "import java.util.Comparator;\nimport java.util.TreeSet;\n\npublic final class ElevatorCar {\n    private final String carId;\n    private int currentFloor = 0;\n    private String state = \"IDLE\";\n    private final TreeSet<Integer> upStops = new TreeSet<>();\n    private final TreeSet<Integer> downStops = new TreeSet<>(Comparator.reverseOrder());\n\n    public ElevatorCar(String carId) { this.carId = carId; }\n\n    public synchronized void addStop(int targetFloor) {\n        if (\"MAINTENANCE\".equals(state)) throw new IllegalStateException(\"Car in maintenance\");\n        if (targetFloor > currentFloor) upStops.add(targetFloor);\n        else if (targetFloor < currentFloor) downStops.add(targetFloor);\n        if (\"IDLE\".equals(state)) state = !upStops.isEmpty() ? \"MOVING_UP\" : (!downStops.isEmpty() ? \"MOVING_DOWN\" : \"IDLE\");\n    }\n\n    public synchronized int step() {\n        if (\"MOVING_UP\".equals(state)) {\n            if (!upStops.isEmpty()) currentFloor = upStops.pollFirst();\n            if (upStops.isEmpty()) state = downStops.isEmpty() ? \"IDLE\" : \"MOVING_DOWN\";\n        } else if (\"MOVING_DOWN\".equals(state)) {\n            if (!downStops.isEmpty()) currentFloor = downStops.pollFirst();\n            if (downStops.isEmpty()) state = upStops.isEmpty() ? \"IDLE\" : \"MOVING_UP\";\n        }\n        return currentFloor;\n    }\n\n    public String getCarId() { return carId; }\n}",
+      "step9Tradeoffs": [
+        {
+          "decision": "Dual TreeSets (LOOK) vs Single FIFO Queue",
+          "rationale": "Dual sorted sets give O(log F) next-stop ordering with zero thrashing across building extremes."
+        },
+        {
+          "decision": "Centralized Controller vs Decentralized Car Bidding",
+          "rationale": "Centralized controller simplifies tie-breaking and global rush-hour zone policies in a single building."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        "Follow-up: How do you handle peak 9 AM lobby traffic? (Swap in `LobbyZoneDispatchStrategy` that parks idle cars at Floor 0 and assigns floor ranges 1–10, 11–20, 21–30.)",
+        "Challenge: What happens if a car is full (weight >= maxKg)? (Mark `overloaded=true` so `DispatchStrategy` skips it for external hall calls while it still finishes internal cabin drop-offs.)"
+      ]
+    }
+  },
+  {
+    "id": "ex-library-management",
+    "problemId": "lld-library-management",
+    "slug": "library-management-system",
+    "title": "Library Management System",
+    "subtitle": "Book vs physical BookItem barcodes, member quotas, waitlist reservations & overdue fine policies",
+    "difficulty": "Easy",
+    "estimatedMinutes": 40,
+    "conceptsCovered": [
+      "Repository Pattern",
+      "Strategy",
+      "Observer",
+      "Metadata vs Physical Copy Separation"
+    ],
+    "sortOrder": 3,
+    "walkthrough": {
+      "step1Requirements": {
+        "functional": [
+          "Search catalog by title, author, subject, or ISBN.",
+          "Track multiple physical copies (`BookItem`) of the same `Book` title with unique barcodes and rack locations.",
+          "Enforce member borrowing quotas (e.g., max 5 books, 14-day loan period) and compute overdue fines.",
+          "Allow members to reserve checked-out titles and receive notifications when a copy returns."
+        ],
+        "nonFunctional": [
+          "Prevent two members from simultaneously checking out the exact same physical barcode.",
+          "Extensible fine calculation rules (Student vs Public Member vs Reference Book)."
+        ],
+        "assumptions": [
+          "Reference-only copies cannot be checked out; overdue fines accrue per calendar day."
+        ]
+      },
+      "step2Entities": [
+        {
+          "name": "Book",
+          "kind": "Entity (Catalog)",
+          "attributes": [
+            "isbn",
+            "title",
+            "authors",
+            "subject"
+          ],
+          "methods": [
+            "matchesQuery(q)"
+          ],
+          "responsibility": "Stores shared bibliographic metadata once per title."
+        },
+        {
+          "name": "BookItem",
+          "kind": "Entity (Physical Copy)",
+          "attributes": [
+            "barcode",
+            "isbn",
+            "rackLocation",
+            "status",
+            "referenceOnly"
+          ],
+          "methods": [
+            "checkout()",
+            "markReturned()"
+          ],
+          "responsibility": "Tracks physical copy availability and condition."
+        },
+        {
+          "name": "LoanRecord",
+          "kind": "Entity",
+          "attributes": [
+            "loanId",
+            "barcode",
+            "memberId",
+            "borrowedAt",
+            "dueAt",
+            "returnedAt"
+          ],
+          "methods": [
+            "overdueDays(now)"
+          ],
+          "responsibility": "Immutable audit record of one borrowing lifecycle."
+        },
+        {
+          "name": "FinePolicy",
+          "kind": "Interface (Strategy)",
+          "attributes": [],
+          "methods": [
+            "calculateFinePaise(overdueDays)"
+          ],
+          "responsibility": "Computes overdue penalties per membership tier."
+        },
+        {
+          "name": "ReservationQueue",
+          "kind": "Class (Observer)",
+          "attributes": [
+            "isbn",
+            "waitingMembers: Deque<String>"
+          ],
+          "methods": [
+            "enqueue(memberId)",
+            "notifyNextOnReturn()"
+          ],
+          "responsibility": "Manages FIFO holds and alerts waiting members."
+        }
+      ],
+      "step3Relationships": [
+        {
+          "from": "Book",
+          "to": "BookItem",
+          "type": "Composition (*--)",
+          "cardinality": "1 → 0..*",
+          "note": "Physical copies represent instances of a catalog Book."
+        },
+        {
+          "from": "Member",
+          "to": "LoanRecord",
+          "type": "Association (-->)",
+          "cardinality": "1 → 0..*",
+          "note": "Tracks active and historical loans."
+        },
+        {
+          "from": "LendingService",
+          "to": "FinePolicy",
+          "type": "Aggregation (o--)",
+          "cardinality": "1 → 1",
+          "note": "Injected fine calculation rule."
+        }
+      ],
+      "step4Solid": [
+        {
+          "principle": "SRP",
+          "application": "Catalog search (`CatalogIndex`), lending workflow (`LendingService`), and fine math (`FinePolicy`) are cleanly isolated."
+        },
+        {
+          "principle": "OCP",
+          "application": "Add `ProgressiveFinePolicy` (higher fine after 7 days) without changing `LendingService.returnBook()`."
+        },
+        {
+          "principle": "ISP",
+          "application": "Separate `MemberPortalService` (search/reserve) from `LibrarianAdminService` (add copy/waive fine)."
+        }
+      ],
+      "step5Patterns": [
+        {
+          "pattern": "Repository Pattern",
+          "why": "Abstracts catalog indexing and loan persistence cleanly from lending rules."
+        },
+        {
+          "pattern": "Strategy Pattern",
+          "why": "Overdue fine policies vary by member tier (Student vs Faculty vs Public)."
+        },
+        {
+          "pattern": "Observer Pattern",
+          "why": "Members on the waitlist receive automatic notifications when a reserved copy is scanned back in."
+        }
+      ],
+      "step6ClassDiagram": "classDiagram\n    class Book {\n        -String isbn\n        -String title\n        -String author\n    }\n    class BookItem {\n        -String barcode\n        -CopyStatus status\n        +tryCheckout() boolean\n        +markReturned() void\n    }\n    class LoanRecord {\n        -String loanId\n        -String memberId\n        -LocalDate dueDate\n        +overdueDays(LocalDate today) long\n    }\n    class LendingService {\n        -FinePolicy finePolicy\n        +checkout(String memberId, String barcode) LoanRecord\n        +returnCopy(String barcode) long\n    }\n    class FinePolicy {\n        <<interface>>\n        +calculatePaise(long overdueDays) long\n    }\n    Book *-- BookItem\n    LendingService --> BookItem\n    LendingService --> LoanRecord\n    LendingService o-- FinePolicy",
+      "step7SequenceDescription": "Returning an overdue physical copy marks the BookItem available (or reserved for the next member in waitlist), computes fine via FinePolicy, and notifies the next waiting member.",
+      "step7SequenceDiagram": "sequenceDiagram\n    participant Lib as Librarian\n    participant Svc as LendingService\n    participant Copy as BookItem\n    participant Fine as FinePolicy\n    participant Wait as ReservationQueue\n    Lib->>Svc: returnCopy(barcode)\n    Svc->>Copy: markReturned()\n    Svc->>Fine: calculatePaise(overdueDays)\n    Fine-->>Svc: 1500 paise\n    Svc->>Wait: notifyNextWaitingMember(isbn)\n    Svc-->>Lib: ReturnReceipt(fine=INR 15)",
+      "step8JavaCode": "import java.time.LocalDate;\nimport java.time.temporal.ChronoUnit;\n\npublic final class LoanRecord {\n    private final String loanId;\n    private final String barcode;\n    private final String memberId;\n    private final LocalDate dueDate;\n    private LocalDate returnedDate;\n\n    public LoanRecord(String loanId, String barcode, String memberId, LocalDate dueDate) {\n        this.loanId = loanId;\n        this.barcode = barcode;\n        this.memberId = memberId;\n        this.dueDate = dueDate;\n    }\n\n    public long markReturnedAndGetOverdueDays(LocalDate today) {\n        this.returnedDate = today;\n        return Math.max(0L, ChronoUnit.DAYS.between(dueDate, today));\n    }\n\n    public String getBarcode() { return barcode; }\n    public String getMemberId() { return memberId; }\n}",
+      "step9Tradeoffs": [
+        {
+          "decision": "Separate Book vs BookItem Entities",
+          "rationale": "Eliminates repeating author/ISBN across 50 physical copies while enabling per-barcode lending & lost/damaged tracking."
+        },
+        {
+          "decision": "FIFO Reservation Hold with 48h Expiry",
+          "rationale": "Prevents an unresponsive reserver from indefinitely blocking a returned popular book."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        "Follow-up: How do you prevent a member with unpaid fines > ₹500 from borrowing more books? (Add a `BorrowEligibilityRule` chain checked inside `LendingService.checkout()`.)",
+        "Challenge: How do you search 500,000 titles quickly by author and prefix? (Maintain inverted indexes `Map<String, Set<String>>` in `CatalogRepository`.)"
+      ]
+    }
+  },
+  {
+    "id": "ex-splitwise",
+    "problemId": "lld-splitwise",
+    "slug": "splitwise",
+    "title": "Splitwise Expense Sharing",
+    "subtitle": "Group expenses, Equal/Exact/Percentage split strategies, minor-unit ledger math & debt simplification",
+    "difficulty": "Medium",
+    "estimatedMinutes": 45,
+    "conceptsCovered": [
+      "Strategy Pattern",
+      "Factory",
+      "Immutable Ledger",
+      "Minor-Unit Math",
+      "Min/Max Heap Settlement"
+    ],
+    "sortOrder": 4,
+    "walkthrough": {
+      "step1Requirements": {
+        "functional": [
+          "Create users and groups; add expenses paid by one user and shared among a subset of members.",
+          "Support Equal, Exact, and Percentage split types with strict validation that shares sum exactly to total.",
+          "Query per-user balances and group net balances.",
+          "Compute simplified minimum-transfer settlement suggestions across a group."
+        ],
+        "nonFunctional": [
+          "Zero floating-point rounding drift (store integer minor units: paise/cents).",
+          "Immutable expense ledger for full auditability and clean reversal/edits."
+        ],
+        "assumptions": [
+          "Single base currency per group (extensible via FX rate snapshots on Expense)."
+        ]
+      },
+      "step2Entities": [
+        {
+          "name": "Expense",
+          "kind": "Entity (Immutable)",
+          "attributes": [
+            "expenseId",
+            "groupId",
+            "paidByUserId",
+            "totalPaise",
+            "splits: List<Split>"
+          ],
+          "methods": [
+            "validateInvariant()"
+          ],
+          "responsibility": "Immutable financial ledger entry."
+        },
+        {
+          "name": "Split",
+          "kind": "Value Object",
+          "attributes": [
+            "userId",
+            "owedPaise"
+          ],
+          "methods": [],
+          "responsibility": "Represents exact integer share owed by one participant."
+        },
+        {
+          "name": "SplitStrategy",
+          "kind": "Interface",
+          "attributes": [],
+          "methods": [
+            "computeSplits(totalPaise, inputs): List<Split>"
+          ],
+          "responsibility": "Validates and calculates Equal, Exact, or Percentage splits."
+        },
+        {
+          "name": "BalanceSheet",
+          "kind": "Class",
+          "attributes": [
+            "netBalances: Map<String, Long>"
+          ],
+          "methods": [
+            "recordExpense(expense)",
+            "getBalance(userId)"
+          ],
+          "responsibility": "Maintains running net balances per group/user."
+        },
+        {
+          "name": "DebtSimplifier",
+          "kind": "Class (Algorithm)",
+          "attributes": [],
+          "methods": [
+            "simplify(netBalances): List<Settlement>"
+          ],
+          "responsibility": "Matches max creditor with max debtor using heaps."
+        }
+      ],
+      "step3Relationships": [
+        {
+          "from": "Group",
+          "to": "Expense",
+          "type": "Composition (*--)",
+          "cardinality": "1 → 0..*",
+          "note": "Group owns its expense ledger."
+        },
+        {
+          "from": "Expense",
+          "to": "Split",
+          "type": "Composition (*--)",
+          "cardinality": "1 → 1..*",
+          "note": "Splits belong strictly to one Expense."
+        },
+        {
+          "from": "ExpenseService",
+          "to": "SplitStrategy",
+          "type": "Dependency (..>)",
+          "cardinality": "uses",
+          "note": "Resolved via SplitStrategyFactory per request."
+        }
+      ],
+      "step4Solid": [
+        {
+          "principle": "SRP",
+          "application": "Split calculation (SplitStrategy), ledger recording (BalanceSheet), and graph simplification (DebtSimplifier) are cleanly decoupled."
+        },
+        {
+          "principle": "OCP",
+          "application": "Adding `SharesSplitStrategy` (e.g., 2:1:1 shares) requires zero edits to `ExpenseService` or `BalanceSheet`."
+        }
+      ],
+      "step5Patterns": [
+        {
+          "pattern": "Strategy Pattern",
+          "why": "Equal, Exact, Percentage, and Share splits have completely distinct validation and math rules."
+        },
+        {
+          "pattern": "Factory Method",
+          "why": "`SplitStrategyFactory.forType(SplitType)` decouples service orchestration from concrete strategy construction."
+        }
+      ],
+      "step6ClassDiagram": "classDiagram\n    class ExpenseService {\n        -SplitStrategyFactory factory\n        -BalanceSheet balanceSheet\n        +addExpense(ExpenseReq req) Expense\n        +simplifyGroup(String groupId) List~Settlement~\n    }\n    class SplitStrategy {\n        <<interface>>\n        +calculate(long totalPaise, List~SplitInput~ inputs) List~Split~\n    }\n    class EqualSplitStrategy\n    class ExactSplitStrategy\n    class PercentSplitStrategy\n    class Expense {\n        -String id\n        -long totalPaise\n        -List~Split~ splits\n    }\n    ExpenseService --> SplitStrategy\n    ExpenseService --> Expense\n    SplitStrategy <|.. EqualSplitStrategy\n    SplitStrategy <|.. ExactSplitStrategy\n    SplitStrategy <|.. PercentSplitStrategy",
+      "step7SequenceDescription": "Adding an expense validates shares via the chosen SplitStrategy, persists the immutable Expense, and updates net balances atomically.",
+      "step7SequenceDiagram": "sequenceDiagram\n    participant User\n    participant Svc as ExpenseService\n    participant Strat as PercentSplitStrategy\n    participant Sheet as BalanceSheet\n    User->>Svc: addExpense(total=10000, PERCENT, [50%, 30%, 20%])\n    Svc->>Strat: calculate(10000, inputs)\n    Strat-->>Svc: [5000, 3000, 2000] (sum verified!)\n    Svc->>Sheet: applyLedger(payer, splits)\n    Svc-->>User: ExpenseReceipt(created)",
+      "step8JavaCode": "import java.util.*;\n\npublic record Settlement(String fromUser, String toUser, long amountPaise) {}\n\npublic final class DebtSimplifier {\n    record Node(String userId, long amount) {}\n\n    public List<Settlement> simplify(Map<String, Long> netBalances) {\n        PriorityQueue<Node> creditors = new PriorityQueue<>((a, b) -> Long.compare(b.amount, a.amount));\n        PriorityQueue<Node> debtors = new PriorityQueue<>((a, b) -> Long.compare(b.amount, a.amount));\n\n        for (var e : netBalances.entrySet()) {\n            if (e.getValue() > 0) creditors.add(new Node(e.getKey(), e.getValue()));\n            else if (e.getValue() < 0) debtors.add(new Node(e.getKey(), -e.getValue()));\n        }\n\n        List<Settlement> plan = new ArrayList<>();\n        while (!creditors.isEmpty() && !debtors.isEmpty()) {\n            Node cred = creditors.poll();\n            Node debt = debtors.poll();\n            long transfer = Math.min(cred.amount, debt.amount);\n            plan.add(new Settlement(debt.userId, cred.userId, transfer));\n            if (cred.amount > transfer) creditors.add(new Node(cred.userId, cred.amount - transfer));\n            if (debt.amount > transfer) debtors.add(new Node(debt.userId, debt.amount - transfer));\n        }\n        return plan;\n    }\n}",
+      "step9Tradeoffs": [
+        {
+          "decision": "Greedy Heap Simplification O(N log N) vs Exact NP-Complete Subset-Sum Backtracking",
+          "rationale": "Heap greedy settles N members in <= N-1 transfers instantaneously; backtracking is exponential for groups > 15 people."
+        },
+        {
+          "decision": "Integer Paise Math vs BigDecimal",
+          "rationale": "Integer minor units with deterministic remainder assignment guarantee exact conservation of money with zero rounding drift."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        "Follow-up: How do you handle editing or deleting a past expense? (Append a compensating reversal ledger entry rather than mutating historical rows.)",
+        "Challenge: How do you support multiple payers on a single bill? (Change `paidByUserId` to `Map<String, Long> paidSharesPaise` validated against `totalPaise`.)"
+      ]
+    }
+  },
+  {
+    "id": "ex-movie-booking",
+    "problemId": "lld-movie-booking",
+    "slug": "movie-ticket-booking-system",
+    "title": "Movie Ticket Booking System",
+    "subtitle": "Theaters, screens, shows, ShowSeat TTL locks, tiered pricing & atomic checkout confirmation",
+    "difficulty": "Hard",
+    "estimatedMinutes": 50,
+    "conceptsCovered": [
+      "Association Entity (ShowSeat)",
+      "TTL Locking",
+      "State Pattern",
+      "Strategy",
+      "Deadlock Prevention"
+    ],
+    "sortOrder": 5,
+    "walkthrough": {
+      "step1Requirements": {
+        "functional": [
+          "Browse movies by city, theater, and showtime; view interactive seat map per show.",
+          "Hold selected seats temporarily (10-minute TTL) while the user completes payment.",
+          "Calculate prices by seat category (Silver, Gold, Recliner) and show timing (Morning vs Prime Weekend).",
+          "Confirm booking atomically on payment success or release seats immediately on failure/timeout."
+        ],
+        "nonFunctional": [
+          "Strictly prevent double-booking under high concurrent demand (blockbuster releases).",
+          "Zero deadlocks when two users select overlapping seats in opposite orders."
+        ],
+        "assumptions": [
+          "Physical seat layout belongs to Screen; bookable inventory belongs to ShowSeat."
+        ]
+      },
+      "step2Entities": [
+        {
+          "name": "Show",
+          "kind": "Entity",
+          "attributes": [
+            "showId",
+            "movieId",
+            "screenId",
+            "startTime",
+            "showSeats"
+          ],
+          "methods": [
+            "getAvailableSeats()"
+          ],
+          "responsibility": "Represents one scheduled screening of a movie."
+        },
+        {
+          "name": "ShowSeat",
+          "kind": "Association Entity",
+          "attributes": [
+            "showSeatId",
+            "seatCategory",
+            "status",
+            "lockedBy",
+            "lockExpiresAt"
+          ],
+          "methods": [
+            "isAvailableAt(now)",
+            "lock(userId, until)",
+            "confirm()"
+          ],
+          "responsibility": "Owns per-show booking state and TTL lock metadata."
+        },
+        {
+          "name": "SeatLockManager",
+          "kind": "Class",
+          "attributes": [
+            "seatLocks: ConcurrentHashMap<String, ReentrantLock>"
+          ],
+          "methods": [
+            "acquireHolds(userId, seats, ttl)",
+            "releaseHolds(userId, seats)"
+          ],
+          "responsibility": "Executes sorted-ID multi-seat locking to prevent races and deadlocks."
+        },
+        {
+          "name": "Booking",
+          "kind": "Entity",
+          "attributes": [
+            "bookingId",
+            "userId",
+            "showId",
+            "seatIds",
+            "status",
+            "totalPaise"
+          ],
+          "methods": [
+            "confirm(paymentRef)",
+            "expire()"
+          ],
+          "responsibility": "Tracks booking lifecycle (`PENDING -> CONFIRMED / EXPIRED`)."
+        }
+      ],
+      "step3Relationships": [
+        {
+          "from": "Show",
+          "to": "ShowSeat",
+          "type": "Composition (*--)",
+          "cardinality": "1 → 1..*",
+          "note": "Each Show creates its own bookable ShowSeat inventory."
+        },
+        {
+          "from": "Booking",
+          "to": "ShowSeat",
+          "type": "Association (-->)",
+          "cardinality": "0..* → 1..*",
+          "note": "Booking references the locked/booked seats."
+        },
+        {
+          "from": "BookingService",
+          "to": "SeatLockManager",
+          "type": "Aggregation (o--)",
+          "cardinality": "1 → 1",
+          "note": "Injected concurrency coordinator."
+        }
+      ],
+      "step4Solid": [
+        {
+          "principle": "SRP",
+          "application": "Concurrency lock management (`SeatLockManager`), pricing (`SeatPricingStrategy`), and payment capture (`PaymentGateway`) are cleanly separated."
+        },
+        {
+          "principle": "OCP",
+          "application": "New Dynamic Surge or Matinee pricing rules plug into `SeatPricingStrategy` without editing `BookingService`."
+        }
+      ],
+      "step5Patterns": [
+        {
+          "pattern": "State Pattern",
+          "why": "Both ShowSeat (`AVAILABLE -> LOCKED -> BOOKED`) and Booking (`PENDING -> CONFIRMED / CANCELLED`) enforce strict lifecycle transitions."
+        },
+        {
+          "pattern": "Strategy Pattern",
+          "why": "Ticket pricing varies by seat tier, weekend prime time, and promotional rules."
+        },
+        {
+          "pattern": "Proxy / Lock Manager",
+          "why": "SeatLockManager gates all seat state mutations behind deterministic lock ordering."
+        }
+      ],
+      "step6ClassDiagram": "classDiagram\n    class BookingService {\n        -SeatLockManager lockManager\n        -SeatPricingStrategy pricer\n        -PaymentGateway paymentGateway\n        +holdSeats(String userId, String showId, List~String~ seatIds) Booking\n        +confirmBooking(String bookingId, String token) Booking\n    }\n    class SeatLockManager {\n        +tryLockSeats(String userId, List~ShowSeat~ seats, Duration ttl) boolean\n        +releaseSeats(String userId, List~ShowSeat~ seats) void\n    }\n    class ShowSeat {\n        -String id\n        -SeatStatus status\n        -String lockedBy\n        -Instant lockExpiresAt\n        +isAvailable(Instant now) boolean\n    }\n    class Booking {\n        -String bookingId\n        -BookingStatus status\n        +confirm() void\n        +cancel() void\n    }\n    BookingService o-- SeatLockManager\n    BookingService --> Booking\n    Booking --> ShowSeat",
+      "step7SequenceDescription": "User selects [A2, A1]; SeatLockManager sorts IDs to [A1, A2], locks atomically, checks availability, stamps 10m TTL, and unlocks in-memory mutexes BEFORE payment.",
+      "step7SequenceDiagram": "sequenceDiagram\n    participant User\n    participant Svc as BookingService\n    participant Lock as SeatLockManager\n    participant Pay as PaymentGateway\n    User->>Svc: holdSeats([A2, A1])\n    Svc->>Lock: tryLockSorted([A1, A2], TTL=10m)\n    Lock-->>Svc: LOCKED\n    Svc-->>User: Booking(PENDING, expiresIn=10m)\n    User->>Svc: confirmBooking(bookingId, cardToken)\n    Svc->>Pay: charge(totalPaise)\n    Pay-->>Svc: SUCCESS\n    Svc->>Lock: markBooked([A1, A2])\n    Svc-->>User: Booking(CONFIRMED)",
+      "step8JavaCode": "import java.time.Duration;\nimport java.time.Instant;\nimport java.util.*;\nimport java.util.concurrent.ConcurrentHashMap;\nimport java.util.concurrent.locks.ReentrantLock;\n\npublic final class SeatLockManager {\n    private final ConcurrentHashMap<String, ReentrantLock> locks = new ConcurrentHashMap<>();\n\n    public boolean tryHoldSeats(String userId, List<ShowSeat> requested, Duration ttl, Instant now) {\n        // Canonical sorting prevents deadlocks when users select overlapping seats in opposite order\n        List<ShowSeat> sorted = requested.stream()\n                .sorted(Comparator.comparing(ShowSeat::getId))\n                .toList();\n        List<ReentrantLock> acquired = new ArrayList<>();\n        try {\n            for (ShowSeat seat : sorted) {\n                ReentrantLock lock = locks.computeIfAbsent(seat.getId(), k -> new ReentrantLock());\n                lock.lock();\n                acquired.add(lock);\n            }\n            for (ShowSeat seat : sorted) {\n                if (!seat.isAvailableAt(now)) return false;\n            }\n            Instant expiresAt = now.plus(ttl);\n            for (ShowSeat seat : sorted) {\n                seat.markLocked(userId, expiresAt);\n            }\n            return true;\n        } finally {\n            for (int i = acquired.size() - 1; i >= 0; i--) acquired.get(i).unlock();\n        }\n    }\n}",
+      "step9Tradeoffs": [
+        {
+          "decision": "Release In-Memory Locks Before Payment HTTP Call",
+          "rationale": "Holding JVM locks across 3-second payment API calls would freeze threads; TTL stamps preserve safety without thread starvation."
+        },
+        {
+          "decision": "Lazy Expiry Check + Sweeper Job",
+          "rationale": "Checking `now.isAfter(lockExpiresAt)` on read guarantees instant accuracy even if the background cleanup thread lags by 30 seconds."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        "Follow-up: What if payment succeeds 1 second AFTER the 10-minute TTL expired and User B already took the seat? (Re-verify `lockedBy == userId && now <= lockExpiresAt` under lock; if expired, trigger automatic refund & clear error.)"
+      ]
+    }
+  },
+  {
+    "id": "ex-food-delivery",
+    "problemId": "lld-food-delivery",
+    "slug": "food-delivery-application",
+    "title": "Food Delivery Application (Swiggy / DoorDash LLD)",
+    "subtitle": "Restaurant menus, cart validation, strict order state machine, courier matching & live tracking",
+    "difficulty": "Medium",
+    "estimatedMinutes": 45,
+    "conceptsCovered": [
+      "State Machine",
+      "Strategy Pattern",
+      "Observer Pattern",
+      "Builder",
+      "Aggregate Root"
+    ],
+    "sortOrder": 6,
+    "walkthrough": {
+      "step1Requirements": {
+        "functional": [
+          "Browse restaurants and menus; build a single-restaurant Cart with item quantities and customizations.",
+          "Validate item availability and restaurant open status at checkout; create an Order.",
+          "Enforce strict order lifecycle (`CREATED -> ACCEPTED -> PREPARING -> PICKED_UP -> DELIVERED / CANCELLED`).",
+          "Assign an available DeliveryPartner using pluggable matching strategies and broadcast live status updates."
+        ],
+        "nonFunctional": [
+          "Immutable price snapshot inside `OrderItem` so future restaurant menu edits never alter historical orders.",
+          "Prevent illegal cancellations after `PICKED_UP` without supervisor escalation."
+        ],
+        "assumptions": [
+          "One order maps to one restaurant and one assigned delivery partner."
+        ]
+      },
+      "step2Entities": [
+        {
+          "name": "Restaurant",
+          "kind": "Entity",
+          "attributes": [
+            "restaurantId",
+            "location",
+            "menuItems",
+            "open"
+          ],
+          "methods": [
+            "isItemAvailable(itemId)"
+          ],
+          "responsibility": "Owns restaurant catalog and operating status."
+        },
+        {
+          "name": "Order",
+          "kind": "Aggregate Root",
+          "attributes": [
+            "orderId",
+            "customerId",
+            "restaurantId",
+            "items",
+            "status",
+            "courierId"
+          ],
+          "methods": [
+            "accept()",
+            "markPreparing()",
+            "assignCourier(id)",
+            "markDelivered()",
+            "cancel()"
+          ],
+          "responsibility": "Guards order state transitions and immutable item price snapshots."
+        },
+        {
+          "name": "DeliveryPartner",
+          "kind": "Entity",
+          "attributes": [
+            "partnerId",
+            "currentLocation",
+            "available: AtomicBoolean",
+            "rating"
+          ],
+          "methods": [
+            "tryAssignOrder(orderId)"
+          ],
+          "responsibility": "Tracks courier availability and GPS coordinates."
+        },
+        {
+          "name": "CourierMatchingStrategy",
+          "kind": "Interface",
+          "attributes": [],
+          "methods": [
+            "findBestCourier(restaurantLoc, partners)"
+          ],
+          "responsibility": "Pluggable dispatch policy (NearestCourier, BatchedRoute)."
+        }
+      ],
+      "step3Relationships": [
+        {
+          "from": "Order",
+          "to": "OrderItem",
+          "type": "Composition (*--)",
+          "cardinality": "1 → 1..*",
+          "note": "Order owns immutable price-snapshotted line items."
+        },
+        {
+          "from": "DispatchService",
+          "to": "CourierMatchingStrategy",
+          "type": "Aggregation (o--)",
+          "cardinality": "1 → 1",
+          "note": "Swappable dispatch algorithm."
+        },
+        {
+          "from": "OrderService",
+          "to": "OrderEventListener",
+          "type": "Aggregation (o--)",
+          "cardinality": "1 → 0..*",
+          "note": "Notifies customer, restaurant, and analytics."
+        }
+      ],
+      "step4Solid": [
+        {
+          "principle": "SRP",
+          "application": "Order state transitions live inside `Order`, courier dispatch inside `CourierMatchingStrategy`, and customer alerts inside `OrderEventListener`."
+        },
+        {
+          "principle": "OCP",
+          "application": "Add `WeatherSurgeDeliveryFeeStrategy` or `MultiOrderBatchingStrategy` without modifying `OrderService`."
+        }
+      ],
+      "step5Patterns": [
+        {
+          "pattern": "State Machine",
+          "why": "Guarantees an order cannot jump from CREATED directly to DELIVERED or cancel after pickup."
+        },
+        {
+          "pattern": "Strategy Pattern",
+          "why": "Both courier matching and delivery fee calculation vary dynamically by city, traffic, and surge."
+        },
+        {
+          "pattern": "Observer Pattern",
+          "why": "Every state change pushes real-time notifications to customer app, restaurant tablet, and courier app."
+        }
+      ],
+      "step6ClassDiagram": "classDiagram\n    class Order {\n        -String orderId\n        -OrderStatus status\n        -List~OrderItem~ items\n        +accept() void\n        +markPreparing() void\n        +markPickedUp() void\n        +markDelivered() void\n        +cancel() void\n    }\n    class OrderItem {\n        -String menuItemId\n        -int qty\n        -long snapshottedPricePaise\n    }\n    class DeliveryDispatcher {\n        -CourierMatchingStrategy strategy\n        +assignCourier(Order order) DeliveryPartner\n    }\n    class CourierMatchingStrategy {\n        <<interface>>\n        +select(Location pickup, List~DeliveryPartner~ pool) DeliveryPartner\n    }\n    Order *-- OrderItem\n    DeliveryDispatcher o-- CourierMatchingStrategy\n    DeliveryDispatcher --> Order",
+      "step7SequenceDescription": "When a restaurant accepts an order, OrderService transitions status, triggers DeliveryDispatcher to atomically reserve the nearest courier, and notifies subscribed observers.",
+      "step7SequenceDiagram": "sequenceDiagram\n    participant Rest as RestaurantTablet\n    participant Svc as OrderService\n    participant Ord as Order\n    participant Disp as DeliveryDispatcher\n    participant Obs as CustomerPushObserver\n    Rest->>Svc: acceptOrder(orderId)\n    Svc->>Ord: transitionTo(ACCEPTED)\n    Svc->>Disp: assignCourier(order)\n    Disp-->>Svc: Courier(C-42)\n    Svc->>Obs: onOrderEvent(ACCEPTED, courier=C-42)\n    Svc-->>Rest: OrderAccepted",
+      "step8JavaCode": "public enum OrderStatus {\n    CREATED, ACCEPTED, PREPARING, PICKED_UP, DELIVERED, CANCELLED;\n\n    public boolean canMoveTo(OrderStatus target) {\n        return switch (this) {\n            case CREATED -> target == ACCEPTED || target == CANCELLED;\n            case ACCEPTED -> target == PREPARING || target == CANCELLED;\n            case PREPARING -> target == PICKED_UP;\n            case PICKED_UP -> target == DELIVERED;\n            case DELIVERED, CANCELLED -> false;\n        };\n    }\n}\n\npublic final class FoodOrder {\n    private final String orderId;\n    private OrderStatus status = OrderStatus.CREATED;\n\n    public FoodOrder(String orderId) { this.orderId = orderId; }\n\n    public synchronized void transitionTo(OrderStatus next) {\n        if (!status.canMoveTo(next)) {\n            throw new IllegalStateException(\"Illegal order transition: \" + status + \" -> \" + next);\n        }\n        this.status = next;\n    }\n\n    public synchronized OrderStatus getStatus() { return status; }\n}",
+      "step9Tradeoffs": [
+        {
+          "decision": "Snapshot Menu Prices on OrderItem",
+          "rationale": "Prevents historical receipts from silently changing when restaurants raise prices next week."
+        },
+        {
+          "decision": "Dedicated OrderStatus Enum Guard vs Full GoF State Subclasses",
+          "rationale": "When states mainly guard transitions rather than implementing 10 divergent behaviors, a self-validating enum avoids unnecessary class sprawl."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        "Follow-up: How do you handle restaurant rejection after payment was already captured? (Trigger compensating `RefundCommand` on `ACCEPTED/CREATED -> CANCELLED`.)",
+        "Challenge: How would you support one courier batching two nearby orders? (Replace `AtomicBoolean available` with `int activeOrdersCount < maxBatchSize` inside `DeliveryPartner`.)"
+      ]
+    }
+  },
+  {
+    "id": "ex-atm-machine",
+    "problemId": "lld-atm-system",
+    "slug": "atm-machine",
+    "title": "ATM Machine Controller",
+    "subtitle": "Card/PIN state machine, Chain of Responsibility multi-denomination cash dispenser & Bank Adapter",
+    "difficulty": "Medium",
+    "estimatedMinutes": 40,
+    "conceptsCovered": [
+      "State Pattern",
+      "Chain of Responsibility",
+      "Adapter Pattern",
+      "Atomic Rollback"
+    ],
+    "sortOrder": 7,
+    "walkthrough": {
+      "step1Requirements": {
+        "functional": [
+          "Insert ATM card, authenticate PIN (max 3 attempts before card lock), check balance, withdraw cash, or deposit.",
+          "Dispense exact requested amount using available note cassettes (₹2000, ₹500, ₹200, ₹100).",
+          "Communicate with external banking networks (Visa/RuPay/Core Banking) to verify balance and debit accounts.",
+          "Eject card cleanly and print receipt upon completion or cancellation."
+        ],
+        "nonFunctional": [
+          "Atomicity: NEVER debit the bank account if the ATM cannot form exact change, and reverse debit if physical dispenser hardware jams.",
+          "Prevent illegal operations (e.g., requesting withdrawal before PIN authentication)."
+        ],
+        "assumptions": [
+          "Single active physical customer session per ATM machine at a time."
+        ]
+      },
+      "step2Entities": [
+        {
+          "name": "AtmContext",
+          "kind": "Class (State Context)",
+          "attributes": [
+            "state: AtmState",
+            "insertedCard",
+            "dispenserChain",
+            "bankAdapter"
+          ],
+          "methods": [
+            "insertCard(card)",
+            "enterPin(pin)",
+            "withdraw(amount)",
+            "ejectCard()"
+          ],
+          "responsibility": "Delegates all physical interactions to current AtmState."
+        },
+        {
+          "name": "AtmState",
+          "kind": "Interface (State)",
+          "attributes": [],
+          "methods": [
+            "insertCard",
+            "authenticatePin",
+            "withdraw",
+            "ejectCard"
+          ],
+          "responsibility": "Enforces strict ATM workflow transitions."
+        },
+        {
+          "name": "CashDispenserHandler",
+          "kind": "Abstract Class (Chain)",
+          "attributes": [
+            "denomination",
+            "noteCount",
+            "next"
+          ],
+          "methods": [
+            "canDispense(amt)",
+            "dispense(amt, plan)"
+          ],
+          "responsibility": "Computes exact denomination breakdown across cassettes."
+        },
+        {
+          "name": "BankNetworkAdapter",
+          "kind": "Interface (Adapter)",
+          "attributes": [],
+          "methods": [
+            "verifyPin",
+            "getBalance",
+            "debit",
+            "reverseDebit"
+          ],
+          "responsibility": "Translates domain calls into external banking ISO-8583 / REST protocols."
+        }
+      ],
+      "step3Relationships": [
+        {
+          "from": "AtmContext",
+          "to": "AtmState",
+          "type": "Aggregation (o--)",
+          "cardinality": "1 → 1",
+          "note": "Active state swaps across Idle -> HasCard -> Authenticated -> Dispensing."
+        },
+        {
+          "from": "AtmContext",
+          "to": "CashDispenserHandler",
+          "type": "Composition (*--)",
+          "cardinality": "1 → 1..*",
+          "note": "ATM owns its physical cash cassettes."
+        },
+        {
+          "from": "AtmContext",
+          "to": "BankNetworkAdapter",
+          "type": "Aggregation (o--)",
+          "cardinality": "1 → 1",
+          "note": "Pluggable bank integration adapter."
+        }
+      ],
+      "step4Solid": [
+        {
+          "principle": "SRP",
+          "application": "Workflow gating (AtmState), cash denomination math (CashDispenserHandler), and remote banking I/O (BankNetworkAdapter) are cleanly separated."
+        },
+        {
+          "principle": "OCP",
+          "application": "Adding a ₹50 note cassette adds one link to the dispenser chain with zero edits to withdrawal orchestration."
+        }
+      ],
+      "step5Patterns": [
+        {
+          "pattern": "State Pattern",
+          "why": "ATM hardware buttons behave completely differently in Idle, HasCard, Authenticated, and OutOfCash states."
+        },
+        {
+          "pattern": "Chain of Responsibility",
+          "why": "Cascades withdrawal amounts cleanly from ₹2000 -> ₹500 -> ₹200 -> ₹100 note cassettes."
+        },
+        {
+          "pattern": "Adapter Pattern",
+          "why": "Isolates legacy bank network protocols behind a clean `BankNetworkAdapter` interface."
+        }
+      ],
+      "step6ClassDiagram": "classDiagram\n    class AtmContext {\n        -AtmState state\n        -CashDispenserHandler dispenserHead\n        -BankNetworkAdapter bankAdapter\n        +insertCard(Card c) void\n        +enterPin(String pin) void\n        +withdraw(int amount) Map~Integer,Integer~\n    }\n    class AtmState {\n        <<interface>>\n        +insertCard(AtmContext ctx, Card c) void\n        +enterPin(AtmContext ctx, String pin) void\n        +withdraw(AtmContext ctx, int amount) void\n    }\n    class IdleState\n    class HasCardState\n    class AuthenticatedState\n    class CashDispenserHandler {\n        -int denomination\n        -int availableNotes\n        -CashDispenserHandler next\n        +planDispense(int amount, Map~Integer,Integer~ plan) boolean\n    }\n    AtmContext o-- AtmState\n    AtmState <|.. IdleState\n    AtmState <|.. HasCardState\n    AtmState <|.. AuthenticatedState\n    AtmContext *-- CashDispenserHandler",
+      "step7SequenceDescription": "Two-phase safe withdrawal: pre-plan exact notes FIRST, then debit bank, then commit physical dispense (reversing bank debit automatically on mechanical jam!).",
+      "step7SequenceDiagram": "sequenceDiagram\n    participant User\n    participant ATM as AtmContext (Authenticated)\n    participant Chain as DispenserChain\n    participant Bank as BankNetworkAdapter\n    User->>ATM: withdraw(2700)\n    ATM->>Chain: planDispense(2700) [dry-run check]\n    Chain-->>ATM: OK {2000:1, 500:1, 200:1}\n    ATM->>Bank: debit(cardNo, 2700)\n    Bank-->>ATM: DEBIT_OK(txnId)\n    ATM->>Chain: commitPhysicalDispense(plan)\n    ATM-->>User: Dispense Cash & Eject Card",
+      "step8JavaCode": "import java.util.LinkedHashMap;\nimport java.util.Map;\n\npublic final class AtmCashVault {\n    private final Map<Integer, Integer> cassettes = new LinkedHashMap<>();\n\n    public AtmCashVault(int count2000, int count500, int count200, int count100) {\n        cassettes.put(2000, count2000);\n        cassettes.put(500, count500);\n        cassettes.put(200, count200);\n        cassettes.put(100, count100);\n    }\n\n    // Two-phase: compute plan without mutating cassettes until bank debit succeeds\n    public Map<Integer, Integer> planExactDispense(int amount) {\n        if (amount <= 0 || amount % 100 != 0) throw new IllegalArgumentException(\"Must be multiple of 100\");\n        Map<Integer, Integer> plan = new LinkedHashMap<>();\n        int remaining = amount;\n        for (var entry : cassettes.entrySet()) {\n            int denom = entry.getKey();\n            int use = Math.min(remaining / denom, entry.getValue());\n            if (use > 0) {\n                plan.put(denom, use);\n                remaining -= use * denom;\n            }\n        }\n        if (remaining != 0) throw new IllegalStateException(\"ATM cannot form exact denominations for \" + amount);\n        return plan;\n    }\n\n    public synchronized void commitDispense(Map<Integer, Integer> plan) {\n        plan.forEach((denom, qty) -> cassettes.merge(denom, -qty, Integer::sum));\n    }\n}",
+      "step9Tradeoffs": [
+        {
+          "decision": "Two-Phase Plan-Then-Commit Dispenser vs Mutate-On-The-Fly",
+          "rationale": "Pre-planning guarantees we never partially deduct cassettes or debit a bank account for an undispensable amount."
+        },
+        {
+          "decision": "Greedy Denomination Chain vs Dynamic Programming",
+          "rationale": "Standard Indian/US currency denominations are canonical (greedy is optimal), except rare edge cases when a cassette runs dry — mention DP fallback for ₹600 when only ₹500 and ₹200 exist!"
+        }
+      ],
+      "step10InterviewDiscussion": [
+        "Challenge: Suppose the ATM has one ₹500 note and three ₹200 notes, and the user asks for ₹600! Greedy picks ₹500 and fails on ₹100 remaining, whereas DP picks 3 × ₹200. Explaining that edge case delights interviewers!"
+      ]
+    }
+  }
+]

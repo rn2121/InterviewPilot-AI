@@ -94,6 +94,29 @@ public final class DashboardDtos {
             int practiceMinutes
     ) {}
 
+    public record SelectedRoadmapSnapshot(
+            String roadmapId,
+            String title,
+            String profileType,
+            String experienceLevel,
+            int completedStages,
+            int totalStages,
+            int progressPercent,
+            String nextStageId,
+            String nextStageTitle
+    ) {}
+
+    public record UpcomingContestSnapshot(
+            String id,
+            String title,
+            String status,
+            Instant startAt,
+            Instant endAt,
+            String timezone,
+            boolean registered,
+            long participantCount
+    ) {}
+
     public record DashboardOverviewResponse(
             ProfileSnapshot profile,
             DashboardStats stats,
@@ -105,6 +128,8 @@ public final class DashboardDtos {
             List<String> completedLessonIds,
             List<String> completedCoreTopicIds,
             List<String> completedSystemDesignIds,
-            List<String> completedCollegeUnitIds
+            List<String> completedCollegeUnitIds,
+            SelectedRoadmapSnapshot selectedRoadmap,
+            UpcomingContestSnapshot upcomingContest
     ) {}
 }

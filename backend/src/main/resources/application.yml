@@ -8,9 +8,9 @@ spring:
   application:
     name: interviewpilot-backend
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/interviewpilot}
-    username: ${SPRING_DATASOURCE_USERNAME:interviewpilot}
-    password: ${SPRING_DATASOURCE_PASSWORD:interviewpilot_dev}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:${POSTGRES_DB:interviewpilot}}}
+    username: ${SPRING_DATASOURCE_USERNAME:${DB_USERNAME:${POSTGRES_USER:interviewpilot}}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:${POSTGRES_PASSWORD:interviewpilot_dev}}}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 20
@@ -50,6 +50,9 @@ management:
   endpoint:
     health:
       show-details: when_authorized
+  health:
+    redis:
+      enabled: ${APP_REDIS_ENABLED:true}
 
 springdoc:
   api-docs:
@@ -83,17 +86,21 @@ app:
     enabled: ${APP_RATE_LIMIT_ENABLED:true}
     default-requests-per-minute: 120
     auth-requests-per-minute: 25
+    admin-auth-requests-per-minute: ${APP_ADMIN_AUTH_RATE_LIMIT:15}
     code-exec-requests-per-minute: 20
     payment-requests-per-minute: 20
+  redis:
+    enabled: ${APP_REDIS_ENABLED:true}
   payment:
-    provider: ${PAYMENT_PROVIDER:razorpay}
+    provider: ${PAYMENT_PROVIDER:local-test}
+    allow-local-test: ${PAYMENT_ALLOW_LOCAL_TEST:true}
     razorpay-key-id: ${RAZORPAY_KEY_ID:}
     razorpay-key-secret: ${RAZORPAY_KEY_SECRET:}
     razorpay-webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
     order-expiry-minutes: 15
     currency: INR
   code-execution:
-    provider: ${CODE_EXEC_PROVIDER:judge0}
+    provider: ${CODE_EXEC_PROVIDER:auto}
     judge0-base-url: ${JUDGE0_BASE_URL:}
     judge0-auth-token: ${JUDGE0_AUTH_TOKEN:}
     judge0-rapidapi-key: ${JUDGE0_RAPIDAPI_KEY:}
@@ -104,9 +111,21 @@ app:
     provider: ${AI_LLM_PROVIDER:deterministic}
     openai-api-key: ${OPENAI_API_KEY:}
     openai-base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
-    openai-model: ${OPENAI_MODEL:gpt-4o-mini}
+    openai-model: ${OPENAI_MODEL:gpt-4.1}
     gemini-api-key: ${GEMINI_API_KEY:}
-    gemini-model: ${GEMINI_MODEL:gemini-2.0-flash}
+    gemini-base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+    gemini-model: ${GEMINI_MODEL:gemini-2.5-pro}
+    anthropic-api-key: ${ANTHROPIC_API_KEY:}
+    anthropic-base-url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
+    anthropic-model: ${ANTHROPIC_MODEL:claude-sonnet-4-5}
+    anthropic-version: ${ANTHROPIC_VERSION:2023-06-01}
+    request-timeout-seconds: ${AI_REQUEST_TIMEOUT_SECONDS:45}
+    max-retries: ${AI_MAX_RETRIES:2}
+    max-output-tokens: ${AI_MAX_OUTPUT_TOKENS:4096}
+    max-context-turns: ${AI_MAX_CONTEXT_TURNS:16}
+    max-context-chars: ${AI_MAX_CONTEXT_CHARS:28000}
+    allow-provider-fallback: ${AI_ALLOW_PROVIDER_FALLBACK:true}
+    managerial-require-live-provider: ${AI_MANAGERIAL_REQUIRE_LIVE_PROVIDER:false}
   avatar:
     provider: ${AVATAR_PROVIDER:tavus}
     tavus-api-key: ${TAVUS_API_KEY:}
@@ -140,6 +159,13 @@ app:
     smtp-start-tls: ${SMTP_STARTTLS:true}
     smtp-timeout-ms: ${SMTP_TIMEOUT_MS:10000}
     frontend-base-url: ${APP_FRONTEND_BASE_URL:http://localhost:5173}
+  admin:
+    bootstrap-enabled: ${ADMIN_BOOTSTRAP_ENABLED:false}
+    bootstrap-email: ${ADMIN_BOOTSTRAP_EMAIL:}
+    bootstrap-password: ${ADMIN_BOOTSTRAP_PASSWORD:}
+    bootstrap-name: ${ADMIN_BOOTSTRAP_NAME:Platform Administrator}
+    bootstrap-secret: ${ADMIN_BOOTSTRAP_SECRET:}
+    mfa-encryption-key: ${ADMIN_MFA_ENCRYPTION_KEY:}
   storage:
     provider: ${STORAGE_PROVIDER:local}
     local-root-dir: ${STORAGE_LOCAL_DIR:./data/uploads}
@@ -150,3 +176,4 @@ app:
     s3-secret-key: ${S3_SECRET_KEY:}
     s3-public-base-url: ${S3_PUBLIC_BASE_URL:}
     max-upload-bytes: 5242880
+    resume-retention-days: ${STORAGE_RESUME_RETENTION_DAYS:90}

@@ -4,10 +4,19 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.interviewpilot.ai.LlmInterviewerProvider;
 import com.interviewpilot.ai.LlmInterviewerProvider.StructuredAiTurnDirective;
 import com.interviewpilot.ai.LlmInterviewerProvider.TurnHistoryItem;
+import com.interviewpilot.avatar.OpenAiVoiceProvider;
 import com.interviewpilot.common.CryptoAndJsonUtils;
+import com.interviewpilot.config.AppProperties;
 import com.interviewpilot.entitlement.EntitlementService;
 import com.interviewpilot.exception.ApiException;
 import com.interviewpilot.integration.EmailService;
+import com.interviewpilot.interview.RoundIsolatedInterviewerEngine.RoundDefinition;
+import com.interviewpilot.interview.RoundIsolatedInterviewerEngine.RoundEvaluationResult;
+import com.interviewpilot.interview.RoundIsolatedInterviewerEngine.RoundProblemSpec;
+import com.interviewpilot.interview.UnifiedInterviewResumeService.ConfirmedResumeContext;
+import com.interviewpilot.interview.managerial.ManagerialDtos.ResumeProfileData;
+import com.interviewpilot.interview.managerial.ManagerialDtos.ResumeSummaryResponse;
+import com.interviewpilot.interview.managerial.ManagerialEligibilityService;
 import com.interviewpilot.user.UserEntity;
 import com.interviewpilot.user.UserProfileEntity;
 import com.interviewpilot.user.UserProfileRepository;
@@ -17,17 +26,30 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
 public class InterviewOrchestratorService {
+
+    private static final Set<String> ACTIVE_LIFECYCLE_STATES = Set.of(
+            "PRE_INTERVIEW_CHECK", "READY", "IN_PROGRESS", "PAUSED"
+    );
+
+    private static final Set<String> ALLOWED_INTEGRITY_EVENTS = Set.of(
+            "TAB_SWITCHED", "WINDOW_BLURRED", "FULLSCREEN_EXITED",
+            "SCREEN_SHARE_STOPPED", "PERMISSION_LOST",
+            "NETWORK_DISCONNECTED", "NETWORK_RECONNECTED", "PRE_CHECK_PASSED"
+    );
 
     public record CreateInterviewRequest(
             @NotBlank @Size(max = 100) String role,
@@ -41,10 +63,48 @@ public class InterviewOrchestratorService {
             String problemId
     ) {}
 
+    public record CreateUnifiedSessionRequest(
+            @NotBlank @Size(max = 30) String roundType, // DSA | LLD | HLD | MANAGERIAL
+            UUID resumeId,
+            @Size(max = 100) String role,
+            @Size(max = 20) String difficulty,
+            @Min(15) @Max(90) Integer durationMinutes,
+            @Size(max = 30) String language,
+            String avatarGender,
+            @Min(1) @Max(10) Integer maxViolations,
+            Boolean abandonExisting
+    ) {}
+
+    public record PreCheckStartRequest(
+            boolean rulesAcknowledged,
+            boolean screenShareActive,
+            boolean fullscreenActive,
+            String micPermission,
+            String cameraPermission,
+            Boolean mandatoryScreenShare
+    ) {}
+
     public record SubmitTurnRequest(
             @NotBlank @Size(max = 8000) String candidateMessage,
             @Size(max = 160) String idempotencyKey,
-            @Size(max = 32768) String codeSnippet
+            @Size(max = 32768) String codeSnippet,
+            Map<String, Object> workspaceArtifact
+    ) {}
+
+    public record WorkspaceArtifactRequest(
+            String language,
+            @Size(max = 32768) String sourceCode,
+            String designNotes,
+            List<Map<String, Object>> nodes,
+            List<Map<String, Object>> edges,
+            Boolean incrementHints,
+            Boolean incrementExecutions
+    ) {}
+
+    public record IntegrityEventRequest(
+            @NotBlank @Size(max = 60) String eventType,
+            Map<String, Object> details,
+            Boolean strictScreenShareTermination
     ) {}
 
     public record CodeEventRequest(
@@ -57,7 +117,8 @@ public class InterviewOrchestratorService {
     public record CompleteInterviewRequest(
             Integer durationSpentMinutes,
             String finalLanguage,
-            @Size(max = 32768) String finalCode
+            @Size(max = 32768) String finalCode,
+            Map<String, Object> finalWorkspaceArtifact
     ) {}
 
     public record InterviewTurnResponse(
@@ -73,6 +134,7 @@ public class InterviewOrchestratorService {
             String role,
             String experience,
             String type,
+            String roundType,
             String difficulty,
             String currentDifficulty,
             String language,
@@ -82,6 +144,16 @@ public class InterviewOrchestratorService {
             List<String> topics,
             String currentStage,
             String status,
+            String lifecycleState,
+            UUID resumeId,
+            int violationCount,
+            int maxViolations,
+            String terminationReason,
+            int hintsRequested,
+            int codeExecutionsCount,
+            Map<String, Object> preCheck,
+            Map<String, Object> workspaceArtifact,
+            RoundProblemSpec activeProblem,
             Instant startedAt,
             Instant completedAt,
             List<Map<String, Object>> messages
@@ -90,31 +162,317 @@ public class InterviewOrchestratorService {
     private final JdbcTemplate jdbc;
     private final EntitlementService entitlementService;
     private final LlmInterviewerProvider llmProvider;
+    private final RoundIsolatedInterviewerEngine roundEngine;
+    private final UnifiedInterviewResumeService resumeService;
+    private final OpenAiVoiceProvider voiceProvider;
+    private final AppProperties properties;
     private final UserRepository userRepository;
     private final UserProfileRepository profileRepository;
     private final EmailService emailService;
     private final CryptoAndJsonUtils jsonUtils;
+    private final ManagerialEligibilityService managerialEligibilityService;
 
     public InterviewOrchestratorService(
             JdbcTemplate jdbc,
             EntitlementService entitlementService,
             LlmInterviewerProvider llmProvider,
+            RoundIsolatedInterviewerEngine roundEngine,
+            UnifiedInterviewResumeService resumeService,
+            OpenAiVoiceProvider voiceProvider,
+            AppProperties properties,
             UserRepository userRepository,
             UserProfileRepository profileRepository,
             EmailService emailService,
-            CryptoAndJsonUtils jsonUtils
+            CryptoAndJsonUtils jsonUtils,
+            ManagerialEligibilityService managerialEligibilityService
     ) {
         this.jdbc = jdbc;
         this.entitlementService = entitlementService;
         this.llmProvider = llmProvider;
+        this.roundEngine = roundEngine;
+        this.resumeService = resumeService;
+        this.voiceProvider = voiceProvider;
+        this.properties = properties;
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
         this.emailService = emailService;
         this.jsonUtils = jsonUtils;
+        this.managerialEligibilityService = managerialEligibilityService;
     }
+
+    // =========================================================================
+    // 1. Unified Entry State (Resume + 4 Standardized Rounds + Active Session)
+    // =========================================================================
+
+    public Map<String, Object> getUnifiedEntryState(UUID userId) {
+        UserProfileEntity profile = profileRepository.findById(userId).orElse(null);
+        boolean isStudent = isStudentProfile(profile);
+        ResumeSummaryResponse resume = resumeService.getCurrentResume(userId);
+        List<RoundDefinition> rounds = roundEngine.listStandardizedRounds(isStudent);
+        Map<String, Object> activeSession = findActiveSessionSummary(userId);
+
+        String entryStep = resume == null
+                ? "RESUME_PENDING"
+                : (!"CONFIRMED".equalsIgnoreCase(resume.status()) ? "RESUME_CONFIRMATION" : "ROUND_SELECTION");
+
+        boolean tavusConfigured = properties.getAvatar().getTavusApiKey() != null
+                && !properties.getAvatar().getTavusApiKey().isBlank();
+
+        Map<String, Object> providerStatus = new LinkedHashMap<>();
+        providerStatus.put("llmConfigured", roundEngine.isLiveLlmConfigured());
+        providerStatus.put("llmEngineMode", roundEngine.activeEngineMode());
+        providerStatus.put("llmProviderLabel", roundEngine.activeProviderLabel());
+        providerStatus.put("backendVoiceConfigured", voiceProvider.isConfigured());
+        providerStatus.put("avatarConfigured", tavusConfigured);
+        providerStatus.put("avatarProviderLabel", tavusConfigured ? "Tavus CVI Real-Time WebRTC" : "Labelled Audio-Synchronized Fallback (Tavus Unconfigured)");
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("entryStep", entryStep);
+        out.put("profileType", profile != null && profile.getProfileType() != null ? profile.getProfileType() : "College Student");
+        out.put("experienceBand", profile != null && profile.getExperienceBand() != null ? profile.getExperienceBand() : "Fresher");
+        out.put("targetRole", profile != null && profile.getTargetRole() != null ? profile.getTargetRole() : "Software Engineer");
+        out.put("preferredLanguage", profile != null && profile.getPreferredLanguage() != null ? profile.getPreferredLanguage() : "Java");
+        out.put("resume", resume);
+        out.put("resumeConfirmed", resume != null && "CONFIRMED".equalsIgnoreCase(resume.status()));
+        out.put("rounds", rounds);
+        out.put("activeSession", activeSession);
+        out.put("providerStatus", providerStatus);
+        out.put("recentReports", listUserReports(userId));
+        return out;
+    }
+
+    public List<RoundDefinition> listStandardizedRoundsForUser(UUID userId) {
+        UserProfileEntity profile = profileRepository.findById(userId).orElse(null);
+        return roundEngine.listStandardizedRounds(isStudentProfile(profile));
+    }
+
+    // =========================================================================
+    // 2. Unified Session Creation (Strict Resume + Round + Single-Active Guards)
+    // =========================================================================
+
+    @Transactional
+    public Map<String, Object> createUnifiedSession(UUID userId, CreateUnifiedSessionRequest req) {
+        // Guard 1: Valid explicit round selection
+        String roundType = roundEngine.normalizeRoundType(req.roundType());
+        if (roundType == null || !RoundIsolatedInterviewerEngine.VALID_ROUNDS.contains(roundType)) {
+            throw ApiException.badRequest("Please select a valid interview round: DSA, LLD, HLD, or MANAGERIAL.");
+        }
+
+        // Guard 2: Confirmed resume strictly required for BOTH College Students and Working Professionals
+        ConfirmedResumeContext resumeCtx = resumeService.requireConfirmedResume(userId, req.resumeId());
+
+        // Guard 3: Entitlement check (preserves existing free credit / Pro subscription rules)
+        entitlementService.requireAccess(userId, "ai-mock-interview-session", "mock_interview_session", false);
+
+        // Guard 4: Prevent accidental duplicate active sessions
+        Map<String, Object> existingActive = findActiveSessionSummary(userId);
+        if (existingActive != null) {
+            if (Boolean.TRUE.equals(req.abandonExisting())) {
+                UUID oldId = (UUID) existingActive.get("id");
+                jdbc.update(
+                        "UPDATE interviews SET status = 'CANCELLED', lifecycle_state = 'CANCELLED', completed_at = ? WHERE id = ? AND user_id = ?",
+                        Timestamp.from(Instant.now()), oldId, userId
+                );
+            } else {
+                throw ApiException.conflict(
+                        "You already have an active interview session (" + existingActive.get("roundType")
+                                + "). Resume it or explicitly abandon it before starting a new session."
+                );
+            }
+        }
+
+        UserProfileEntity profile = profileRepository.findById(userId).orElse(null);
+        boolean isStudent = isStudentProfile(profile);
+        String roleTitle = (req.role() != null && !req.role().isBlank())
+                ? req.role().trim()
+                : (profile != null && profile.getTargetRole() != null && !profile.getTargetRole().isBlank()
+                        ? profile.getTargetRole()
+                        : (isStudent ? "Software Engineer (SDE-1)" : "Senior Software Engineer"));
+        String experienceBand = profile != null && profile.getExperienceBand() != null
+                ? profile.getExperienceBand()
+                : (isStudent ? "Fresher" : "2-4 years");
+        String difficulty = (req.difficulty() != null && !req.difficulty().isBlank())
+                ? req.difficulty().trim()
+                : (isStudent ? "Medium" : "Medium");
+        int durationMinutes = req.durationMinutes() != null
+                ? req.durationMinutes()
+                : ("MANAGERIAL".equals(roundType) ? 35 : 45);
+        String language = (req.language() != null && !req.language().isBlank())
+                ? req.language().trim()
+                : (profile != null && profile.getPreferredLanguage() != null ? profile.getPreferredLanguage() : "Java");
+        String gender = "male".equalsIgnoreCase(req.avatarGender()) ? "male" : "female";
+        String interviewerName = "male".equals(gender) ? "Arjun Rao" : "Ananya Verma";
+        int maxViolations = req.maxViolations() != null ? req.maxViolations() : 3;
+
+        Integer priorCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM interviews WHERE user_id = ? AND round_type = ?",
+                Integer.class, userId, roundType
+        );
+        int seedIdx = priorCount != null ? priorCount : 0;
+        RoundProblemSpec problem = roundEngine.selectRoundProblem(roundType, isStudent, difficulty, seedIdx);
+
+        UUID interviewId = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        Map<String, Object> initialArtifact = new LinkedHashMap<>();
+        if ("DSA".equals(roundType)) {
+            String starter = problem.starterCode().getOrDefault(language, problem.starterCode().getOrDefault("Java", ""));
+            initialArtifact.put("language", language);
+            initialArtifact.put("sourceCode", starter);
+        } else if ("LLD".equals(roundType) || "HLD".equals(roundType)) {
+            initialArtifact.put("designNotes", "");
+            initialArtifact.put("nodes", List.of());
+            initialArtifact.put("edges", List.of());
+        } else {
+            initialArtifact.put("starNotes", "");
+        }
+
+        jdbc.update("""
+                INSERT INTO interviews
+                (id, user_id, role_title, experience_band, interview_type, round_type, resume_id,
+                 difficulty, current_difficulty, programming_language, duration_minutes,
+                 avatar_gender, interviewer_name, topics_json, problem_id,
+                 current_stage, status, lifecycle_state, pre_check_json, workspace_artifact_json,
+                 active_problem_json, violation_count, max_violations, started_at, last_heartbeat_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                interviewId, userId, roleTitle, experienceBand, roundType, roundType, resumeCtx.resumeId(),
+                difficulty, difficulty, language, durationMinutes,
+                gender, interviewerName, jsonUtils.toJson(List.of(roundType, problem.title())), problem.id(),
+                "PRE_INTERVIEW_CHECK", "PRE_INTERVIEW_CHECK", "PRE_INTERVIEW_CHECK",
+                "{}", jsonUtils.toJson(initialArtifact), jsonUtils.toJson(problem),
+                0, maxViolations, Timestamp.from(now), Timestamp.from(now)
+        );
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("interviewId", interviewId);
+        out.put("roundType", roundType);
+        out.put("lifecycleState", "PRE_INTERVIEW_CHECK");
+        out.put("interviewerName", interviewerName);
+        out.put("avatarGender", gender);
+        out.put("durationMinutes", durationMinutes);
+        out.put("maxViolations", maxViolations);
+        out.put("problem", problem);
+        out.put("resumeId", resumeCtx.resumeId());
+        return out;
+    }
+
+    /**
+     * Completes the Pre-Interview Device & Integrity Check and transitions the session
+     * cleanly from PRE_INTERVIEW_CHECK -> IN_PROGRESS with the round-isolated opening prompt.
+     */
+    @Transactional
+    public Map<String, Object> startAfterPreCheck(UUID userId, UUID interviewId, PreCheckStartRequest req) {
+        Map<String, Object> interview = requireOwnedInterview(userId, interviewId);
+        String lifecycle = String.valueOf(interview.get("lifecycle_state"));
+        if ("COMPLETED".equals(lifecycle) || "TERMINATED".equals(lifecycle) || "CANCELLED".equals(lifecycle)) {
+            throw ApiException.conflict("This interview session has already ended (" + lifecycle + ").");
+        }
+        if (req == null || !req.rulesAcknowledged()) {
+            throw ApiException.badRequest("You must acknowledge the interview rules and integrity notice before starting.");
+        }
+
+        // Idempotent resume if already IN_PROGRESS
+        if ("IN_PROGRESS".equals(lifecycle)) {
+            return Map.of(
+                    "interviewId", interviewId,
+                    "lifecycleState", "IN_PROGRESS",
+                    "alreadyStarted", true,
+                    "session", getInterview(userId, interviewId)
+            );
+        }
+
+        String roundType = resolveRoundType(interview);
+        UserProfileEntity profile = profileRepository.findById(userId).orElse(null);
+        boolean isStudent = isStudentProfile(profile);
+        String candidateName = profile != null && profile.getFullName() != null ? profile.getFullName() : "Candidate";
+        String interviewerName = String.valueOf(interview.get("interviewer_name"));
+        String roleTitle = String.valueOf(interview.get("role_title"));
+
+        RoundProblemSpec problem = parseProblem(interview);
+        ConfirmedResumeContext resumeCtx = resumeService.findConfirmedResumeOptional(userId);
+        ResumeProfileData resumeData = resumeCtx != null ? resumeCtx.profile() : null;
+
+        StructuredAiTurnDirective opening = roundEngine.generateOpening(
+                roundType, candidateName, interviewerName, roleTitle, isStudent, resumeData, problem
+        );
+
+        Instant now = Instant.now();
+        Map<String, Object> preCheckMap = new LinkedHashMap<>();
+        preCheckMap.put("rulesAcknowledged", true);
+        preCheckMap.put("screenShareActive", req.screenShareActive());
+        preCheckMap.put("fullscreenActive", req.fullscreenActive());
+        preCheckMap.put("micPermission", req.micPermission() != null ? req.micPermission() : "unknown");
+        preCheckMap.put("cameraPermission", req.cameraPermission() != null ? req.cameraPermission() : "unknown");
+        preCheckMap.put("mandatoryScreenShare", Boolean.TRUE.equals(req.mandatoryScreenShare()));
+        preCheckMap.put("verifiedAt", now.toString());
+
+        jdbc.update("""
+                UPDATE interviews
+                SET status = 'IN_PROGRESS', lifecycle_state = 'IN_PROGRESS',
+                    current_stage = ?, pre_check_json = ?, started_at = ?, last_heartbeat_at = ?
+                WHERE id = ?
+                """,
+                opening.interviewStage(), jsonUtils.toJson(preCheckMap),
+                Timestamp.from(now), Timestamp.from(now), interviewId
+        );
+
+        UUID turnId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO interview_turns
+                (id, interview_id, turn_number, idempotency_key, candidate_message, interviewer_spoken_text,
+                 intent, emotion, expression, interview_stage, follow_up_reason, expected_response_type, evaluation_metadata_json)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                turnId, interviewId, 1, "open_" + interviewId, null, opening.spokenText(),
+                opening.intent(), opening.emotion(), opening.expression(), opening.interviewStage(),
+                opening.followUpReason(), opening.expectedResponseType(), jsonUtils.toJson(opening.evaluationMetadata())
+        );
+
+        jdbc.update("""
+                INSERT INTO interview_messages (id, interview_id, sender, stage, content, question_type, topic, difficulty)
+                VALUES (?,?,?,?,?,?,?,?)
+                """,
+                UUID.randomUUID(), interviewId, "AI", opening.interviewStage(), opening.spokenText(),
+                "opening", roundType, String.valueOf(interview.get("difficulty"))
+        );
+
+        jdbc.update("INSERT INTO interview_stage_history (id, interview_id, from_stage, to_stage) VALUES (?,?,?,?)",
+                UUID.randomUUID(), interviewId, "PRE_INTERVIEW_CHECK", opening.interviewStage());
+
+        jdbc.update("""
+                INSERT INTO interview_integrity_events
+                (id, interview_id, user_id, event_type, severity, details_json, violation_number, action_taken)
+                VALUES (?,?,?,?,?,?,?,?)
+                """,
+                UUID.randomUUID(), interviewId, userId, "PRE_CHECK_PASSED", "INFO",
+                jsonUtils.toJson(preCheckMap), 0, "LOGGED"
+        );
+
+        jdbc.update("INSERT INTO user_activity (id, user_id, activity_type, title, subtitle, metric, href) VALUES (?,?,?,?,?,?,?)",
+                UUID.randomUUID(), userId, "interview",
+                "Started " + roundType + " AI Mock Interview",
+                roleTitle + " · " + interviewerName, "Live", "/mock-interview/live/" + interviewId);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("interviewId", interviewId);
+        out.put("lifecycleState", "IN_PROGRESS");
+        out.put("alreadyStarted", false);
+        out.put("openingTurn", new InterviewTurnResponse(interviewId, turnId, 1, false, opening));
+        out.put("session", getInterview(userId, interviewId));
+        return out;
+    }
+
+    // =========================================================================
+    // 3. Legacy Create Flow (Backward Compatible with Existing API Clients/Tests)
+    // =========================================================================
 
     @Transactional
     public Map<String, Object> createAndStartInterview(UUID userId, CreateInterviewRequest req) {
+        if (req.type() != null && req.type().trim().toLowerCase().contains("managerial")) {
+            managerialEligibilityService.requireEligibleWorkingProfessional(userId);
+            throw ApiException.badRequest("Please start the Managerial Interview Round via the unified resume-first AI Mock Interview flow.");
+        }
         entitlementService.requireAccess(userId, "ai-mock-interview-session", "mock_interview_session", false);
 
         String gender = "male".equalsIgnoreCase(req.avatarGender()) ? "male" : "female";
@@ -131,13 +489,14 @@ public class InterviewOrchestratorService {
                 INSERT INTO interviews
                 (id, user_id, role_title, experience_band, interview_type, difficulty, current_difficulty,
                  programming_language, duration_minutes, avatar_gender, interviewer_name, topics_json,
-                 problem_id, current_stage, status, started_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                 problem_id, current_stage, status, lifecycle_state, started_at, last_heartbeat_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 interviewId, userId, req.role().trim(), req.experience().trim(), req.type().trim(),
                 req.difficulty().trim(), req.difficulty().trim(), req.language().trim(),
                 req.durationMinutes(), gender, interviewerName, jsonUtils.toJson(topics),
-                req.problemId(), "WELCOME", "IN_PROGRESS", java.sql.Timestamp.from(now)
+                req.problemId(), "WELCOME", "IN_PROGRESS", "IN_PROGRESS",
+                Timestamp.from(now), Timestamp.from(now)
         );
 
         StructuredAiTurnDirective opening = llmProvider.generateOpening(
@@ -180,11 +539,16 @@ public class InterviewOrchestratorService {
         return out;
     }
 
+    // =========================================================================
+    // 4. Conversational Turn Submission (Round-Isolated + Exact-Once Idempotent)
+    // =========================================================================
+
     @Transactional
     public InterviewTurnResponse submitTurn(UUID userId, UUID interviewId, SubmitTurnRequest req) {
         Map<String, Object> interview = requireOwnedInterview(userId, interviewId);
-        if ("COMPLETED".equals(interview.get("status"))) {
-            throw ApiException.conflict("Interview is already completed");
+        String status = String.valueOf(interview.get("status"));
+        if ("COMPLETED".equals(status) || "TERMINATED".equals(status) || "CANCELLED".equals(status)) {
+            throw ApiException.conflict("Interview is already ended (" + status + ")");
         }
 
         // Exact-once idempotency guard
@@ -204,7 +568,7 @@ public class InterviewOrchestratorService {
                         (String) row.get("follow_up_reason"),
                         (String) row.get("expected_response_type"),
                         jsonUtils.fromJson((String) row.get("evaluation_metadata_json"), new TypeReference<>() {}, Map.of()),
-                        llmProvider.isLiveLlmConfigured() ? "real_ai_backend" : "demo_contextual_engine"
+                        roundEngine.activeEngineMode()
                 );
                 return new InterviewTurnResponse(
                         interviewId, (UUID) row.get("id"), ((Number) row.get("turn_number")).intValue(), true, dir
@@ -216,7 +580,18 @@ public class InterviewOrchestratorService {
         String currentDiff = String.valueOf(interview.get("current_difficulty"));
         String roleTitle = String.valueOf(interview.get("role_title"));
         String intType = String.valueOf(interview.get("interview_type"));
+        String roundType = interview.get("round_type") != null ? String.valueOf(interview.get("round_type")) : null;
         String interviewerName = String.valueOf(interview.get("interviewer_name"));
+
+        // Persist latest workspace artifact if sent alongside the turn
+        Map<String, Object> mergedArtifact = jsonUtils.fromJson(
+                (String) interview.get("workspace_artifact_json"), new TypeReference<>() {}, new LinkedHashMap<>()
+        );
+        if (req.workspaceArtifact() != null && !req.workspaceArtifact().isEmpty()) {
+            mergedArtifact.putAll(req.workspaceArtifact());
+            jdbc.update("UPDATE interviews SET workspace_artifact_json = ? WHERE id = ?",
+                    jsonUtils.toJson(mergedArtifact), interviewId);
+        }
 
         jdbc.update("""
                 INSERT INTO interview_messages (id, interview_id, sender, stage, content)
@@ -235,12 +610,28 @@ public class InterviewOrchestratorService {
                 interviewId
         );
 
-        StructuredAiTurnDirective directive = llmProvider.generateNextTurn(
-                interviewerName, roleTitle, intType, currentDiff, currentStage,
-                nextTurnNum, req.candidateMessage().trim(), history, req.codeSnippet()
-        );
+        StructuredAiTurnDirective directive;
+        if (roundType != null && RoundIsolatedInterviewerEngine.VALID_ROUNDS.contains(roundType)) {
+            UserProfileEntity profile = profileRepository.findById(userId).orElse(null);
+            boolean isStudent = isStudentProfile(profile);
+            ConfirmedResumeContext resumeCtx = resumeService.findConfirmedResumeOptional(userId);
+            RoundProblemSpec problem = parseProblem(interview);
+            String effectiveCode = (req.codeSnippet() != null && !req.codeSnippet().isBlank())
+                    ? req.codeSnippet()
+                    : (mergedArtifact.get("sourceCode") != null ? String.valueOf(mergedArtifact.get("sourceCode")) : null);
 
-        // Dynamic difficulty calibration based on turn evaluation
+            directive = roundEngine.generateNextTurn(
+                    roundType, interviewerName, roleTitle, isStudent, currentDiff, currentStage,
+                    nextTurnNum, req.candidateMessage().trim(), history, effectiveCode,
+                    mergedArtifact, resumeCtx != null ? resumeCtx.profile() : null, problem
+            );
+        } else {
+            directive = llmProvider.generateNextTurn(
+                    interviewerName, roleTitle, intType, currentDiff, currentStage,
+                    nextTurnNum, req.candidateMessage().trim(), history, req.codeSnippet()
+            );
+        }
+
         Object accObj = directive.evaluationMetadata().get("technicalAccuracy");
         int acc = accObj instanceof Number n ? n.intValue() : 75;
         String nextDiff = acc >= 85 && "Easy".equalsIgnoreCase(currentDiff) ? "Medium"
@@ -269,7 +660,7 @@ public class InterviewOrchestratorService {
                 VALUES (?,?,?,?,?,?,?,?)
                 """,
                 UUID.randomUUID(), interviewId, "AI", directive.interviewStage(),
-                directive.spokenText(), directive.intent(), intType, nextDiff
+                directive.spokenText(), directive.intent(), roundType != null ? roundType : intType, nextDiff
         );
 
         if (!currentStage.equals(directive.interviewStage())) {
@@ -277,10 +668,160 @@ public class InterviewOrchestratorService {
                     UUID.randomUUID(), interviewId, currentStage, directive.interviewStage());
         }
 
-        jdbc.update("UPDATE interviews SET current_stage = ?, current_difficulty = ? WHERE id = ?",
-                directive.interviewStage(), nextDiff, interviewId);
+        jdbc.update("UPDATE interviews SET current_stage = ?, current_difficulty = ?, last_heartbeat_at = ? WHERE id = ?",
+                directive.interviewStage(), nextDiff, Timestamp.from(Instant.now()), interviewId);
 
         return new InterviewTurnResponse(interviewId, turnId, nextTurnNum, false, directive);
+    }
+
+    // =========================================================================
+    // 5. Workspace Artifacts, Code Events & Transparent Integrity Monitoring
+    // =========================================================================
+
+    @Transactional
+    public Map<String, Object> saveWorkspaceArtifact(UUID userId, UUID interviewId, WorkspaceArtifactRequest req) {
+        Map<String, Object> interview = requireOwnedInterview(userId, interviewId);
+        Map<String, Object> cur = jsonUtils.fromJson(
+                (String) interview.get("workspace_artifact_json"), new TypeReference<>() {}, new LinkedHashMap<>()
+        );
+        if (req.language() != null) cur.put("language", req.language());
+        if (req.sourceCode() != null) cur.put("sourceCode", req.sourceCode());
+        if (req.designNotes() != null) cur.put("designNotes", req.designNotes());
+        if (req.nodes() != null) cur.put("nodes", req.nodes());
+        if (req.edges() != null) cur.put("edges", req.edges());
+
+        int hintsInc = Boolean.TRUE.equals(req.incrementHints()) ? 1 : 0;
+        int execInc = Boolean.TRUE.equals(req.incrementExecutions()) ? 1 : 0;
+
+        jdbc.update("""
+                UPDATE interviews
+                SET workspace_artifact_json = ?,
+                    hints_requested = hints_requested + ?,
+                    code_executions_count = code_executions_count + ?,
+                    last_heartbeat_at = ?
+                WHERE id = ?
+                """,
+                jsonUtils.toJson(cur), hintsInc, execInc, Timestamp.from(Instant.now()), interviewId
+        );
+
+        return Map.of("saved", true, "interviewId", interviewId, "workspaceArtifact", cur);
+    }
+
+    @Transactional
+    public Map<String, Object> recordIntegrityEvent(UUID userId, UUID interviewId, IntegrityEventRequest req) {
+        Map<String, Object> interview = requireOwnedInterview(userId, interviewId);
+        String eventType = req.eventType().trim().toUpperCase(Locale.ROOT);
+        if (!ALLOWED_INTEGRITY_EVENTS.contains(eventType)) {
+            throw ApiException.badRequest("Unsupported integrity eventType: " + eventType);
+        }
+
+        String status = String.valueOf(interview.get("status"));
+        int currentViolations = interview.get("violation_count") instanceof Number n ? n.intValue() : 0;
+        int maxViolations = interview.get("max_violations") instanceof Number n ? n.intValue() : 3;
+
+        boolean isInformational = "NETWORK_DISCONNECTED".equals(eventType)
+                || "NETWORK_RECONNECTED".equals(eventType)
+                || "PRE_CHECK_PASSED".equals(eventType);
+
+        if ("COMPLETED".equals(status) || "TERMINATED".equals(status)) {
+            return Map.of(
+                    "interviewId", interviewId,
+                    "eventType", eventType,
+                    "violationCount", currentViolations,
+                    "maxViolations", maxViolations,
+                    "actionTaken", "SESSION_ALREADY_ENDED",
+                    "sessionTerminated", "TERMINATED".equals(status)
+            );
+        }
+
+        int nextViolations = isInformational ? currentViolations : currentViolations + 1;
+        boolean strictScreenShare = "SCREEN_SHARE_STOPPED".equals(eventType) && Boolean.TRUE.equals(req.strictScreenShareTermination());
+        boolean shouldTerminate = !isInformational && (strictScreenShare || nextViolations >= maxViolations);
+
+        String severity = isInformational ? "INFO"
+                : ("SCREEN_SHARE_STOPPED".equals(eventType) || shouldTerminate ? "CRITICAL" : "WARNING");
+        String actionTaken = isInformational ? "LOGGED"
+                : (shouldTerminate ? "SESSION_TERMINATED" : "WARNING_ISSUED");
+
+        UUID eventId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO interview_integrity_events
+                (id, interview_id, user_id, event_type, severity, details_json, violation_number, action_taken)
+                VALUES (?,?,?,?,?,?,?,?)
+                """,
+                eventId, interviewId, userId, eventType, severity,
+                jsonUtils.toJson(req.details() != null ? req.details() : Map.of()),
+                isInformational ? 0 : nextViolations, actionTaken
+        );
+
+        String terminationReason = null;
+        Map<String, Object> generatedReport = null;
+        if (!isInformational) {
+            if (shouldTerminate) {
+                terminationReason = strictScreenShare
+                        ? "Mandatory screen sharing was stopped during the interview."
+                        : "Exceeded configured interview integrity warning threshold (" + nextViolations + "/" + maxViolations + " violations; last event: " + eventType + ").";
+                jdbc.update("""
+                        UPDATE interviews
+                        SET violation_count = ?, status = 'TERMINATED', lifecycle_state = 'TERMINATED',
+                            termination_reason = ?, completed_at = ?
+                        WHERE id = ?
+                        """,
+                        nextViolations, terminationReason, Timestamp.from(Instant.now()), interviewId
+                );
+                generatedReport = completeInterviewInternal(userId, interviewId, null, true, terminationReason);
+            } else {
+                jdbc.update("UPDATE interviews SET violation_count = ?, last_heartbeat_at = ? WHERE id = ?",
+                        nextViolations, Timestamp.from(Instant.now()), interviewId);
+            }
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("eventId", eventId);
+        out.put("interviewId", interviewId);
+        out.put("eventType", eventType);
+        out.put("severity", severity);
+        out.put("violationCount", nextViolations);
+        out.put("maxViolations", maxViolations);
+        out.put("remainingWarnings", Math.max(0, maxViolations - nextViolations));
+        out.put("actionTaken", actionTaken);
+        out.put("sessionTerminated", shouldTerminate);
+        if (terminationReason != null) out.put("terminationReason", terminationReason);
+        if (generatedReport != null) out.put("report", generatedReport);
+        return out;
+    }
+
+    public List<Map<String, Object>> listIntegrityEvents(UUID userId, UUID interviewId) {
+        requireOwnedInterview(userId, interviewId);
+        return jdbc.queryForList("""
+                SELECT id, event_type, severity, details_json, violation_number, action_taken, created_at
+                FROM interview_integrity_events
+                WHERE interview_id = ?
+                ORDER BY created_at ASC
+                """, interviewId);
+    }
+
+    @Transactional
+    public Map<String, Object> transitionSessionState(UUID userId, UUID interviewId, String targetState) {
+        Map<String, Object> interview = requireOwnedInterview(userId, interviewId);
+        String current = String.valueOf(interview.get("lifecycle_state"));
+        if ("COMPLETED".equals(current) || "TERMINATED".equals(current)) {
+            throw ApiException.conflict("Cannot transition an already ended session (" + current + ").");
+        }
+        String norm = targetState.toUpperCase(Locale.ROOT);
+        if ("PAUSED".equals(norm)) {
+            jdbc.update("UPDATE interviews SET status = 'PAUSED', lifecycle_state = 'PAUSED', last_heartbeat_at = ? WHERE id = ?",
+                    Timestamp.from(Instant.now()), interviewId);
+        } else if ("IN_PROGRESS".equals(norm)) {
+            jdbc.update("UPDATE interviews SET status = 'IN_PROGRESS', lifecycle_state = 'IN_PROGRESS', last_heartbeat_at = ? WHERE id = ?",
+                    Timestamp.from(Instant.now()), interviewId);
+        } else if ("CANCELLED".equals(norm)) {
+            jdbc.update("UPDATE interviews SET status = 'CANCELLED', lifecycle_state = 'CANCELLED', completed_at = ? WHERE id = ?",
+                    Timestamp.from(Instant.now()), interviewId);
+        } else {
+            throw ApiException.badRequest("Unsupported target state: " + targetState);
+        }
+        return Map.of("interviewId", interviewId, "lifecycleState", norm);
     }
 
     @Transactional
@@ -293,15 +834,29 @@ public class InterviewOrchestratorService {
                 """,
                 snapId, interviewId, req.language().trim(), req.sourceCode(), req.action().toUpperCase(), req.executionStatus()
         );
+        if ("RUN".equalsIgnoreCase(req.action()) || "SUBMIT".equalsIgnoreCase(req.action())) {
+            jdbc.update("UPDATE interviews SET code_executions_count = code_executions_count + 1, last_heartbeat_at = ? WHERE id = ?",
+                    Timestamp.from(Instant.now()), interviewId);
+        }
         return Map.of("snapshotId", snapId, "recorded", true);
     }
 
-    /**
-     * Completes the interview, deducts 1 credit for non-Pro users, and generates an
-     * honest, evidence-based 8-dimension report (never fabricating answers when evidence is absent!).
-     */
+    // =========================================================================
+    // 6. Evidence-Based Round-Specific Completion & Reports
+    // =========================================================================
+
     @Transactional
     public Map<String, Object> completeInterview(UUID userId, UUID interviewId, CompleteInterviewRequest req) {
+        return completeInterviewInternal(userId, interviewId, req, false, null);
+    }
+
+    private Map<String, Object> completeInterviewInternal(
+            UUID userId,
+            UUID interviewId,
+            CompleteInterviewRequest req,
+            boolean alreadyTerminated,
+            String terminationReason
+    ) {
         Map<String, Object> interview = requireOwnedInterview(userId, interviewId);
         List<Map<String, Object>> existingRep = jdbc.queryForList(
                 "SELECT id FROM interview_reports WHERE interview_id = ?", interviewId);
@@ -320,6 +875,19 @@ public class InterviewOrchestratorService {
             );
         }
 
+        Map<String, Object> workspaceArtifact = jsonUtils.fromJson(
+                (String) interview.get("workspace_artifact_json"), new TypeReference<>() {}, new LinkedHashMap<>()
+        );
+        if (req != null && req.finalWorkspaceArtifact() != null) {
+            workspaceArtifact.putAll(req.finalWorkspaceArtifact());
+            jdbc.update("UPDATE interviews SET workspace_artifact_json = ? WHERE id = ?",
+                    jsonUtils.toJson(workspaceArtifact), interviewId);
+        }
+        if (req != null && req.finalCode() != null && !req.finalCode().isBlank()) {
+            workspaceArtifact.put("finalCode", req.finalCode());
+            workspaceArtifact.put("finalLanguage", req.finalLanguage() != null ? req.finalLanguage() : String.valueOf(interview.get("programming_language")));
+        }
+
         List<Map<String, Object>> candidateMsgs = jdbc.queryForList(
                 "SELECT content, stage FROM interview_messages WHERE interview_id = ? AND sender = 'CANDIDATE' ORDER BY created_at ASC",
                 interviewId
@@ -330,101 +898,70 @@ public class InterviewOrchestratorService {
         );
         Integer codeSnapCount = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM interview_code_snapshots WHERE interview_id = ?", Integer.class, interviewId);
-        boolean hasCode = codeSnapCount != null && codeSnapCount > 0;
+        boolean hasCode = (codeSnapCount != null && codeSnapCount > 0)
+                || (workspaceArtifact.get("sourceCode") != null && String.valueOf(workspaceArtifact.get("sourceCode")).trim().length() > 60);
 
-        int substantiveAnswers = (int) candidateMsgs.stream()
-                .filter(m -> String.valueOf(m.get("content")).trim().length() >= 15)
-                .count();
+        String roundType = resolveRoundType(interview);
+        int violationCount = interview.get("violation_count") instanceof Number n ? n.intValue() : 0;
+        String effectiveTermReason = terminationReason != null
+                ? terminationReason
+                : (interview.get("termination_reason") != null ? String.valueOf(interview.get("termination_reason")) : null);
 
-        boolean insufficientEvidence = substantiveAnswers < 2;
-        int avgTech = 0;
-        int avgComm = 0;
-        if (!turns.isEmpty()) {
-            int sumT = 0;
-            int sumC = 0;
-            for (Map<String, Object> t : turns) {
-                Map<String, Object> meta = jsonUtils.fromJson((String) t.get("evaluation_metadata_json"), new TypeReference<>() {}, Map.of());
-                sumT += meta.get("technicalAccuracy") instanceof Number n ? n.intValue() : 65;
-                sumC += meta.get("communicationClarity") instanceof Number n ? n.intValue() : 68;
-            }
-            avgTech = Math.round((float) sumT / turns.size());
-            avgComm = Math.round((float) sumC / turns.size());
-        }
-
-        int techScore = insufficientEvidence ? 0 : avgTech;
-        int commScore = insufficientEvidence ? 0 : avgComm;
-        int probSolving = insufficientEvidence ? 0 : Math.min(100, (techScore + commScore) / 2);
-        int codingQual = (!insufficientEvidence && hasCode) ? Math.max(65, techScore) : 0;
-        int complexityScore = insufficientEvidence ? 0 : Math.max(55, techScore - 4);
-        int overall = insufficientEvidence ? 0
-                : Math.round((techScore * 0.30f) + (probSolving * 0.25f) + (commScore * 0.25f) + ((hasCode ? codingQual : complexityScore) * 0.20f));
-
-        String verdict = insufficientEvidence ? "Insufficient Evidence"
-                : (overall >= 85 ? "Strong Hire" : (overall >= 74 ? "Hire" : (overall >= 60 ? "Lean Hire" : "Needs Improvement")));
-        String confidence = insufficientEvidence ? "insufficient_evidence"
-                : (substantiveAnswers >= 5 ? "high" : "medium");
-        String engineMode = llmProvider.isLiveLlmConfigured() ? "real_ai_backend" : "demo_contextual_engine";
-
-        List<Map<String, Object>> observedEvidence = new ArrayList<>();
-        for (int i = 0; i < Math.min(4, candidateMsgs.size()); i++) {
-            String quote = String.valueOf(candidateMsgs.get(i).get("content"));
-            observedEvidence.add(Map.of(
-                    "dimension", "Technical & Communication",
-                    "topic", String.valueOf(candidateMsgs.get(i).get("stage")),
-                    "quote", quote.length() > 160 ? quote.substring(0, 160) + "..." : quote,
-                    "observation", quote.length() >= 40 ? "Substantive candidate explanation recorded." : "Brief response recorded.",
-                    "signal", quote.length() >= 40 ? "positive" : "mixed"
-            ));
-        }
-
-        List<String> strengths = insufficientEvidence
-                ? List.of()
-                : List.of("Engaged across " + substantiveAnswers + " technical conversation turns",
-                          "Communicated trade-offs with clarity score " + commScore + "/100");
-        List<String> weaknesses = insufficientEvidence
-                ? List.of("Fewer than 2 substantive answers were recorded — cannot fabricate evaluation scores.")
-                : (hasCode ? List.of("Continue practicing edge-case & concurrency stress analysis")
-                           : List.of("No code implementation was submitted during this session"));
-        List<String> improvements = List.of(
-                "State brute-force baseline and target Big-O before coding",
-                "Explicitly test empty, single-element, and high-contention boundary cases"
+        RoundEvaluationResult eval = roundEngine.evaluateRoundSession(
+                roundType,
+                String.valueOf(interview.get("role_title")),
+                candidateMsgs,
+                turns,
+                hasCode,
+                workspaceArtifact,
+                violationCount,
+                effectiveTermReason
         );
 
-        List<Map<String, Object>> dimensions = List.of(
-                Map.of("key", "technicalKnowledge", "label", "Technical Knowledge", "score", insufficientEvidence ? 0 : techScore, "confidence", confidence, "evidenceNote", "Derived from " + substantiveAnswers + " observed turns"),
-                Map.of("key", "problemSolving", "label", "Problem Solving", "score", probSolving, "confidence", confidence, "evidenceNote", "Approach breakdown & follow-ups"),
-                Map.of("key", "codingQuality", "label", "Coding Quality", "score", codingQual, "confidence", hasCode ? confidence : "insufficient_evidence", "evidenceNote", hasCode ? "Evaluated from submitted code snapshot" : "No code submitted"),
-                Map.of("key", "complexityAnalysis", "label", "Time & Space Complexity", "score", complexityScore, "confidence", confidence, "evidenceNote", "Complexity trade-off discussion"),
-                Map.of("key", "communication", "label", "Communication Clarity", "score", commScore, "confidence", confidence, "evidenceNote", "Clarity & structure across transcript")
+        List<Map<String, Object>> integrityEvents = jdbc.queryForList(
+                "SELECT event_type, severity, violation_number, action_taken, created_at FROM interview_integrity_events WHERE interview_id = ? ORDER BY created_at ASC",
+                interviewId
         );
+        Map<String, Object> integritySummary = new LinkedHashMap<>();
+        integritySummary.put("violationCount", violationCount);
+        integritySummary.put("maxViolations", interview.get("max_violations") instanceof Number n ? n.intValue() : 3);
+        integritySummary.put("terminatedByPolicy", alreadyTerminated || effectiveTermReason != null);
+        integritySummary.put("terminationReason", effectiveTermReason);
+        integritySummary.put("events", integrityEvents);
 
-        String summary = insufficientEvidence
-                ? "Session ended before sufficient technical answers were observed. Scores are withheld rather than fabricated."
-                : "Evaluated " + substantiveAnswers + " candidate responses for " + interview.get("role_title") + " (" + verdict + ").";
-
-        int durationSpent = req != null && req.durationSpentMinutes() != null
-                ? Math.max(1, req.durationSpentMinutes()) : 15;
-        UUID reportId = UUID.randomUUID();
+        // Compute server-side elapsed duration honestly
+        Instant startedAt = toInstant(interview.get("started_at"));
         Instant now = Instant.now();
+        int serverMinutes = startedAt != null
+                ? Math.max(1, (int) Math.round(java.time.Duration.between(startedAt, now).toSeconds() / 60.0))
+                : 1;
+        int durationSpent = req != null && req.durationSpentMinutes() != null
+                ? Math.max(1, Math.min(180, req.durationSpentMinutes()))
+                : serverMinutes;
 
+        UUID reportId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO interview_reports
-                (id, interview_id, user_id, duration_spent_minutes, overall_score, technical_knowledge,
+                (id, interview_id, user_id, round_type, duration_spent_minutes, overall_score, technical_knowledge,
                  problem_solving, coding_quality, communication, conceptual_clarity, complexity_analysis,
                  practical_experience, system_design_understanding, verdict, overall_confidence, engine_mode,
                  transcript_count, code_submitted, strengths_json, weaknesses_json, improvements_json,
+                 missed_opportunities_json, suggested_topics_json, integrity_summary_json, workspace_snapshot_json,
                  observed_evidence_json, dimension_scores_json, ai_assessment_summary, completed_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
-                reportId, interviewId, userId, durationSpent, overall, techScore,
-                probSolving, codingQual, commScore, techScore, complexityScore,
-                probSolving, probSolving, verdict, confidence, engineMode,
+                reportId, interviewId, userId, roundType, durationSpent, eval.overallScore(), eval.technicalKnowledge(),
+                eval.problemSolving(), eval.codingQuality(), eval.communication(), eval.conceptualClarity(), eval.complexityAnalysis(),
+                eval.practicalExperience(), eval.systemDesignUnderstanding(), eval.verdict(), eval.confidence(), eval.engineMode(),
                 candidateMsgs.size(), hasCode,
-                jsonUtils.toJson(strengths), jsonUtils.toJson(weaknesses), jsonUtils.toJson(improvements),
-                jsonUtils.toJson(observedEvidence), jsonUtils.toJson(dimensions), summary, java.sql.Timestamp.from(now)
+                jsonUtils.toJson(eval.strengths()), jsonUtils.toJson(eval.weaknesses()), jsonUtils.toJson(eval.improvements()),
+                jsonUtils.toJson(eval.missedOpportunities()), jsonUtils.toJson(eval.suggestedTopics()),
+                jsonUtils.toJson(integritySummary), jsonUtils.toJson(workspaceArtifact),
+                jsonUtils.toJson(eval.observedEvidence()), jsonUtils.toJson(eval.dimensionScores()), eval.summary(),
+                Timestamp.from(now)
         );
 
-        for (Map<String, Object> dim : dimensions) {
+        for (Map<String, Object> dim : eval.dimensionScores()) {
             jdbc.update("""
                     INSERT INTO interview_evaluations (id, report_id, dimension_key, dimension_label, score, confidence, evidence_note)
                     VALUES (?,?,?,?,?,?,?)
@@ -434,10 +971,11 @@ public class InterviewOrchestratorService {
             );
         }
 
-        jdbc.update("UPDATE interviews SET status = 'COMPLETED', current_stage = 'INTERVIEW_CLOSING', completed_at = ? WHERE id = ?",
-                java.sql.Timestamp.from(now), interviewId);
+        if (!alreadyTerminated) {
+            jdbc.update("UPDATE interviews SET status = 'COMPLETED', lifecycle_state = 'COMPLETED', current_stage = 'INTERVIEW_CLOSING', completed_at = ? WHERE id = ?",
+                    Timestamp.from(now), interviewId);
+        }
 
-        // Deduct 1 interview credit if user is not on unlimited Pro
         if (!entitlementService.hasActiveProSubscription(userId)) {
             userRepository.findById(userId).ifPresent(u -> {
                 u.setInterviewCredits(Math.max(0, u.getInterviewCredits() - 1));
@@ -447,23 +985,27 @@ public class InterviewOrchestratorService {
 
         jdbc.update("INSERT INTO user_activity (id, user_id, activity_type, title, subtitle, metric, duration_sec, href) VALUES (?,?,?,?,?,?,?,?)",
                 UUID.randomUUID(), userId, "interview",
-                "Completed " + interview.get("role_title") + " AI Mock (" + interview.get("interview_type") + ")",
-                "Verdict: " + verdict + " · " + durationSpent + " min",
-                overall + "/100", durationSpent * 60, "/mock-interview/report/" + reportId
+                "Completed " + roundType + " AI Mock Interview",
+                "Verdict: " + eval.verdict() + " · " + durationSpent + " min",
+                eval.overallScore() + "/100", durationSpent * 60, "/mock-interview/report/" + reportId
         );
 
         jdbc.update("INSERT INTO notifications (id, user_id, category, title, message, href) VALUES (?,?,?,?,?,?)",
-                UUID.randomUUID(), userId, "interview", "AI Mock Scorecard Ready",
-                interview.get("role_title") + " evaluated at " + overall + "/100 (" + verdict + ").",
+                UUID.randomUUID(), userId, "interview", roundType + " AI Mock Scorecard Ready",
+                interview.get("role_title") + " (" + roundType + ") evaluated at " + eval.overallScore() + "/100 (" + eval.verdict() + ").",
                 "/mock-interview/report/" + reportId
         );
 
         userRepository.findById(userId).map(UserEntity::getEmail).ifPresent(email ->
-                emailService.sendInterviewReportReady(email, String.valueOf(interview.get("role_title")), overall)
+                emailService.sendInterviewReportReady(email, String.valueOf(interview.get("role_title")), eval.overallScore())
         );
 
         return getReportById(userId, reportId);
     }
+
+    // =========================================================================
+    // 7. Read APIs (Sessions, Reports, Stateless Turn Adapter)
+    // =========================================================================
 
     public InterviewSessionOverview getInterview(UUID userId, UUID interviewId) {
         Map<String, Object> r = requireOwnedInterview(userId, interviewId);
@@ -476,6 +1018,7 @@ public class InterviewOrchestratorService {
                 String.valueOf(r.get("role_title")),
                 String.valueOf(r.get("experience_band")),
                 String.valueOf(r.get("interview_type")),
+                resolveRoundType(r),
                 String.valueOf(r.get("difficulty")),
                 String.valueOf(r.get("current_difficulty")),
                 String.valueOf(r.get("programming_language")),
@@ -485,6 +1028,16 @@ public class InterviewOrchestratorService {
                 jsonUtils.fromJson((String) r.get("topics_json"), new TypeReference<>() {}, List.of()),
                 String.valueOf(r.get("current_stage")),
                 String.valueOf(r.get("status")),
+                r.get("lifecycle_state") != null ? String.valueOf(r.get("lifecycle_state")) : String.valueOf(r.get("status")),
+                r.get("resume_id") instanceof UUID u ? u : (r.get("resume_id") != null ? UUID.fromString(String.valueOf(r.get("resume_id"))) : null),
+                r.get("violation_count") instanceof Number n ? n.intValue() : 0,
+                r.get("max_violations") instanceof Number n ? n.intValue() : 3,
+                r.get("termination_reason") != null ? String.valueOf(r.get("termination_reason")) : null,
+                r.get("hints_requested") instanceof Number n ? n.intValue() : 0,
+                r.get("code_executions_count") instanceof Number n ? n.intValue() : 0,
+                jsonUtils.fromJson((String) r.get("pre_check_json"), new TypeReference<>() {}, Map.of()),
+                jsonUtils.fromJson((String) r.get("workspace_artifact_json"), new TypeReference<>() {}, Map.of()),
+                parseProblem(r),
                 toInstant(r.get("started_at")),
                 toInstant(r.get("completed_at")),
                 msgs
@@ -493,49 +1046,44 @@ public class InterviewOrchestratorService {
 
     public List<Map<String, Object>> listUserInterviews(UUID userId) {
         return jdbc.queryForList(
-                "SELECT id, role_title, interview_type, difficulty, status, current_stage, started_at, completed_at FROM interviews WHERE user_id = ? ORDER BY started_at DESC",
+                "SELECT id, role_title, interview_type, round_type, difficulty, status, lifecycle_state, current_stage, violation_count, started_at, completed_at FROM interviews WHERE user_id = ? ORDER BY started_at DESC",
                 userId
         );
     }
 
     public Map<String, Object> getReportById(UUID userId, UUID reportId) {
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT r.*, i.role_title, i.experience_band, i.interview_type, i.difficulty, i.programming_language, i.duration_minutes, i.avatar_gender, i.topics_json "
+                "SELECT r.*, i.role_title, i.experience_band, i.interview_type, i.round_type AS i_round_type, i.difficulty, i.programming_language, i.duration_minutes, i.avatar_gender, i.topics_json "
                         + "FROM interview_reports r JOIN interviews i ON i.id = r.interview_id WHERE r.id = ? AND r.user_id = ?",
                 reportId, userId
         );
         if (rows.isEmpty()) {
             throw ApiException.notFound("Interview report not found");
         }
-        return formatReportRow(rows.getFirst());
+        return formatReportRow(rows.getFirst(), true);
     }
 
     public Map<String, Object> getReportByInterviewId(UUID userId, UUID interviewId) {
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT r.*, i.role_title, i.experience_band, i.interview_type, i.difficulty, i.programming_language, i.duration_minutes, i.avatar_gender, i.topics_json "
+                "SELECT r.*, i.role_title, i.experience_band, i.interview_type, i.round_type AS i_round_type, i.difficulty, i.programming_language, i.duration_minutes, i.avatar_gender, i.topics_json "
                         + "FROM interview_reports r JOIN interviews i ON i.id = r.interview_id WHERE r.interview_id = ? AND r.user_id = ?",
                 interviewId, userId
         );
         if (rows.isEmpty()) {
             throw ApiException.notFound("Interview report not found for this interview");
         }
-        return formatReportRow(rows.getFirst());
+        return formatReportRow(rows.getFirst(), true);
     }
 
     public List<Map<String, Object>> listUserReports(UUID userId) {
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT r.*, i.role_title, i.experience_band, i.interview_type, i.difficulty, i.programming_language, i.duration_minutes, i.avatar_gender, i.topics_json "
+                "SELECT r.*, i.role_title, i.experience_band, i.interview_type, i.round_type AS i_round_type, i.difficulty, i.programming_language, i.duration_minutes, i.avatar_gender, i.topics_json "
                         + "FROM interview_reports r JOIN interviews i ON i.id = r.interview_id WHERE r.user_id = ? ORDER BY r.completed_at DESC",
                 userId
         );
-        return rows.stream().map(this::formatReportRow).toList();
+        return rows.stream().map(row -> formatReportRow(row, false)).toList();
     }
 
-    /**
-     * Stateless bounded-context turn adapter for frontend `BackendLLMInterviewerService`
-     * (`POST /api/v1/interviews/turn`), mapping the validated backend directive cleanly
-     * into the frontend `StructuredAIInterviewerResponse` contract.
-     */
     public Map<String, Object> generateStatelessBoundedTurn(Map<String, Object> payload) {
         String eventType = String.valueOf(payload.getOrDefault("eventType", "candidate_answer"));
         String candidateMessage = payload.get("candidateMessage") != null ? String.valueOf(payload.get("candidateMessage")) : "";
@@ -625,10 +1173,56 @@ public class InterviewOrchestratorService {
         return row;
     }
 
-    private Map<String, Object> formatReportRow(Map<String, Object> r) {
+    private Map<String, Object> findActiveSessionSummary(UUID userId) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT id, round_type, interview_type, role_title, lifecycle_state, status, started_at
+                FROM interviews
+                WHERE user_id = ? AND round_type IS NOT NULL
+                  AND lifecycle_state IN ('PRE_INTERVIEW_CHECK', 'READY', 'IN_PROGRESS', 'PAUSED')
+                ORDER BY started_at DESC
+                LIMIT 1
+                """, userId);
+        if (rows.isEmpty()) return null;
+        Map<String, Object> r = rows.getFirst();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", r.get("id"));
+        out.put("roundType", resolveRoundType(r));
+        out.put("roleTitle", r.get("role_title"));
+        out.put("lifecycleState", r.get("lifecycle_state"));
+        out.put("startedAt", toInstant(r.get("started_at")));
+        return out;
+    }
+
+    private boolean isStudentProfile(UserProfileEntity profile) {
+        if (profile == null) return true;
+        String pt = profile.getProfileType() != null ? profile.getProfileType().toLowerCase(Locale.ROOT) : "";
+        String exp = profile.getExperienceBand() != null ? profile.getExperienceBand().toLowerCase(Locale.ROOT) : "";
+        return pt.contains("college") || pt.contains("student") || exp.equals("fresher");
+    }
+
+    private String resolveRoundType(Map<String, Object> row) {
+        if (row.get("round_type") != null && !String.valueOf(row.get("round_type")).isBlank()) {
+            return String.valueOf(row.get("round_type"));
+        }
+        String norm = roundEngine.normalizeRoundType(String.valueOf(row.get("interview_type")));
+        return norm != null ? norm : "DSA";
+    }
+
+    private RoundProblemSpec parseProblem(Map<String, Object> row) {
+        String json = (String) row.get("active_problem_json");
+        if (json == null || json.isBlank()) return null;
+        return jsonUtils.fromJson(json, new TypeReference<>() {}, null);
+    }
+
+    private Map<String, Object> formatReportRow(Map<String, Object> r, boolean includeTranscript) {
+        String roundType = r.get("round_type") != null
+                ? String.valueOf(r.get("round_type"))
+                : (r.get("i_round_type") != null ? String.valueOf(r.get("i_round_type")) : String.valueOf(r.get("interview_type")));
+
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", r.get("id"));
         out.put("interviewId", r.get("interview_id"));
+        out.put("roundType", roundType);
         out.put("config", Map.of(
                 "role", r.get("role_title"),
                 "experience", r.get("experience_band"),
@@ -654,21 +1248,35 @@ public class InterviewOrchestratorService {
         out.put("overallConfidence", r.get("overall_confidence"));
         out.put("engineMode", r.get("engine_mode"));
         out.put("isSimulated", !"real_ai_backend".equals(r.get("engine_mode")));
+        out.put("aiGeneratedDisclaimer", RoundIsolatedInterviewerEngine.AI_ASSESSMENT_DISCLAIMER);
         out.put("transcriptCount", r.get("transcript_count"));
         out.put("codeSubmitted", r.get("code_submitted"));
         out.put("strengths", jsonUtils.fromJson((String) r.get("strengths_json"), new TypeReference<>() {}, List.of()));
         out.put("weaknesses", jsonUtils.fromJson((String) r.get("weaknesses_json"), new TypeReference<>() {}, List.of()));
         out.put("recommendedImprovements", jsonUtils.fromJson((String) r.get("improvements_json"), new TypeReference<>() {}, List.of()));
+        out.put("missedOpportunities", jsonUtils.fromJson((String) r.get("missed_opportunities_json"), new TypeReference<>() {}, List.of()));
+        out.put("suggestedTopics", jsonUtils.fromJson((String) r.get("suggested_topics_json"), new TypeReference<>() {}, List.of()));
+        out.put("integritySummary", jsonUtils.fromJson((String) r.get("integrity_summary_json"), new TypeReference<>() {}, Map.of()));
+        out.put("workspaceSnapshot", jsonUtils.fromJson((String) r.get("workspace_snapshot_json"), new TypeReference<>() {}, Map.of()));
         out.put("observedEvidence", jsonUtils.fromJson((String) r.get("observed_evidence_json"), new TypeReference<>() {}, List.of()));
         out.put("dimensionScores", jsonUtils.fromJson((String) r.get("dimension_scores_json"), new TypeReference<>() {}, List.of()));
         out.put("aiAssessmentSummary", r.get("ai_assessment_summary"));
+
+        if (includeTranscript && r.get("interview_id") != null) {
+            UUID intId = r.get("interview_id") instanceof UUID u ? u : UUID.fromString(String.valueOf(r.get("interview_id")));
+            List<Map<String, Object>> msgs = jdbc.queryForList(
+                    "SELECT id, sender, stage, content, question_type, topic, created_at FROM interview_messages WHERE interview_id = ? ORDER BY created_at ASC",
+                    intId
+            );
+            out.put("transcript", msgs);
+        }
         return out;
     }
 
     private Instant toInstant(Object val) {
         if (val == null) return null;
         if (val instanceof Instant i) return i;
-        if (val instanceof java.sql.Timestamp ts) return ts.toInstant();
+        if (val instanceof Timestamp ts) return ts.toInstant();
         if (val instanceof java.time.OffsetDateTime odt) return odt.toInstant();
         return Instant.parse(String.valueOf(val));
     }

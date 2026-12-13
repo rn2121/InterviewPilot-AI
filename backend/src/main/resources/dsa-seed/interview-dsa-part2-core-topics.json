@@ -1,0 +1,1019 @@
+[
+  {
+    "id": "dsa-36",
+    "problemNumber": 36,
+    "title": "Binary Search",
+    "slug": "binary-search-classic",
+    "difficulty": "Easy",
+    "topics": [
+      "Binary Search",
+      "Arrays"
+    ],
+    "subtopic": "Standard Half-Interval Search",
+    "companies": [
+      "Google",
+      "Amazon",
+      "Microsoft",
+      "Apple"
+    ],
+    "acceptanceRate": 58.1,
+    "timeComplexityHint": "O(log N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Given an array of integers `nums` sorted in ascending order and an integer `target`, write an O(log N) algorithm to search `target` in `nums`. If `target` exists, return its 0-based index; otherwise return `-1`.\n\n**Input Format**\nLine 1: Two integers `N` and `target`.\nLine 2: `N` sorted space-separated integers.\n\n**Output Format**\n0-based index of `target`, or `-1`.",
+    "constraints": [
+      "1 <= N <= 10^4",
+      "-10^4 < nums[i], target < 10^4",
+      "All integers in nums are unique and sorted in ascending order"
+    ],
+    "examples": [
+      {
+        "input": "6 9\n-1 0 3 5 9 12",
+        "output": "4",
+        "explanation": "9 exists at index 4."
+      },
+      {
+        "input": "6 2\n-1 0 3 5 9 12",
+        "output": "-1",
+        "explanation": "2 does not exist in nums."
+      }
+    ],
+    "hints": [
+      "Compute mid = lo + (hi - lo) / 2 to avoid integer overflow.",
+      "Narrow the search range strictly to [mid + 1, hi] or [lo, mid - 1] based on comparing nums[mid] with target.",
+      "Key insight: maintain the Standard Half-Interval Search invariant in a single pass or structured traversal to achieve O(log N) time and O(1) space."
+    ],
+    "approachSummary": "Maintain closed interval `[lo, hi]`. While `lo <= hi`, check `mid = lo + (hi - lo) / 2`. Return `mid` on equality, else eliminate half the range. Runs in O(log N) time and O(1) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-36-tc-1",
+        "input": "6 9\n-1 0 3 5 9 12",
+        "expectedOutput": "4",
+        "explanation": "Target found",
+        "hidden": false
+      },
+      {
+        "id": "dsa-36-tc-2",
+        "input": "6 2\n-1 0 3 5 9 12",
+        "expectedOutput": "-1",
+        "explanation": "Target absent",
+        "hidden": false
+      },
+      {
+        "id": "dsa-36-tc-3",
+        "input": "1 5\n5",
+        "expectedOutput": "0",
+        "explanation": "Single element hit",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `6 9`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `4`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Binary Search.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(log N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 15,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(log N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Binary Search\n\n**Core Pattern:** Binary Search, Arrays (Standard Half-Interval Search)\n\n#### Intuition & Algorithm\nMaintain closed interval `[lo, hi]`. While `lo <= hi`, check `mid = lo + (hi - lo) / 2`. Return `mid` on equality, else eliminate half the range. Runs in O(log N) time and O(1) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Standard Half-Interval Search technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Binary Search and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(log N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-37",
+    "problemNumber": 37,
+    "title": "Daily Temperatures",
+    "slug": "daily-temperatures-monotonic-stack",
+    "difficulty": "Medium",
+    "topics": [
+      "Stacks",
+      "Monotonic Stack",
+      "Arrays"
+    ],
+    "subtopic": "Next Greater Element Distance",
+    "companies": [
+      "Meta",
+      "Amazon",
+      "Google",
+      "Uber"
+    ],
+    "acceptanceRate": 66.4,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(N)",
+    "description": "Given an array of daily temperatures `temperatures`, return an array `answer` such that `answer[i]` is the number of days you have to wait after the `i`-th day to get a warmer temperature. If there is no future day with a warmer temperature, set `answer[i] = 0`.\n\n**Input Format**\nLine 1: Integer `N`.\nLine 2: `N` space-separated integer temperatures.\n\n**Output Format**\n`N` space-separated integers representing wait days.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "30 <= temperatures[i] <= 100"
+    ],
+    "examples": [
+      {
+        "input": "8\n73 74 75 71 69 72 76 73",
+        "output": "1 1 4 2 1 1 0 0",
+        "explanation": "Day 0 (73) waits 1 day for 74; Day 2 (75) waits 4 days for 76."
+      },
+      {
+        "input": "4\n30 40 50 60",
+        "output": "1 1 1 0",
+        "explanation": "Strictly increasing temperatures."
+      }
+    ],
+    "hints": [
+      "Maintain a monotonic decreasing stack of unresolved day indices.",
+      "Whenever today's temperature exceeds temperatures[stack.top()], pop the top index j and record answer[j] = i - j.",
+      "Key insight: maintain the Next Greater Element Distance invariant in a single pass or structured traversal to achieve O(N) time and O(N) space."
+    ],
+    "approachSummary": "Push each day index onto a decreasing stack after popping all colder prior indices `j` and setting `ans[j] = i - j`. Each index is pushed and popped at most once -> O(N) time and space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-37-tc-1",
+        "input": "8\n73 74 75 71 69 72 76 73",
+        "expectedOutput": "1 1 4 2 1 1 0 0",
+        "explanation": "Mixed temperatures",
+        "hidden": false
+      },
+      {
+        "id": "dsa-37-tc-2",
+        "input": "4\n30 40 50 60",
+        "expectedOutput": "1 1 1 0",
+        "explanation": "Increasing",
+        "hidden": false
+      },
+      {
+        "id": "dsa-37-tc-3",
+        "input": "4\n90 80 70 60",
+        "expectedOutput": "0 0 0 0",
+        "explanation": "Strictly decreasing",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `8`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `1 1 4 2 1 1 0 0`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Daily Temperatures.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(N) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(N) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Daily Temperatures\n\n**Core Pattern:** Stacks, Monotonic Stack, Arrays (Next Greater Element Distance)\n\n#### Intuition & Algorithm\nPush each day index onto a decreasing stack after popping all colder prior indices `j` and setting `ans[j] = i - j`. Each index is pushed and popped at most once -> O(N) time and space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Next Greater Element Distance technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Daily Temperatures and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(N)`\n"
+  },
+  {
+    "id": "dsa-38",
+    "problemNumber": 38,
+    "title": "Implement Queue Using Stacks",
+    "slug": "implement-queue-using-stacks-ops",
+    "difficulty": "Easy",
+    "topics": [
+      "Queues",
+      "Stacks"
+    ],
+    "subtopic": "Amortized Two-Stack FIFO",
+    "companies": [
+      "Amazon",
+      "Microsoft",
+      "Bloomberg",
+      "Apple"
+    ],
+    "acceptanceRate": 66.8,
+    "timeComplexityHint": "O(1) amortized",
+    "spaceComplexityHint": "O(N)",
+    "description": "Implement a FIFO queue using only two LIFO stacks supporting `push x`, `pop`, `peek`, and `empty`. Process a sequence of operations and output the result of every `pop`, `peek`, and `empty` command.\n\n**Input Format**\nLine 1: Integer `Q` (number of operations).\nNext `Q` lines: One operation per line (`push x`, `pop`, `peek`, or `empty`).\n\n**Output Format**\nOne line per `pop`, `peek`, or `empty` (`true`/`false`) operation.",
+    "constraints": [
+      "1 <= Q <= 1000",
+      "pop and peek are always called on a non-empty queue"
+    ],
+    "examples": [
+      {
+        "input": "5\npush 1\npush 2\npeek\npop\nempty",
+        "output": "1\n1\nfalse",
+        "explanation": "Queue has [1,2]; peek returns 1, pop removes 1 leaving [2], empty returns false."
+      },
+      {
+        "input": "3\npush 7\npop\nempty",
+        "output": "7\ntrue",
+        "explanation": "Queue becomes empty after popping 7."
+      }
+    ],
+    "hints": [
+      "Use an `inStack` for pushes and an `outStack` for pops/peeks.",
+      "Transfer all elements from `inStack` to `outStack` only when `outStack` is empty — each element moves at most once for O(1) amortized operations.",
+      "Key insight: maintain the Amortized Two-Stack FIFO invariant in a single pass or structured traversal to achieve O(1) amortized time and O(N) space."
+    ],
+    "approachSummary": "Push onto `inStack`. On `pop` or `peek`, if `outStack` is empty, pop everything from `inStack` onto `outStack`, reversing order to FIFO. Each element is moved at most once: O(1) amortized per op.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-38-tc-1",
+        "input": "5\npush 1\npush 2\npeek\npop\nempty",
+        "expectedOutput": "1\n1\nfalse",
+        "explanation": "Basic FIFO sequence",
+        "hidden": false
+      },
+      {
+        "id": "dsa-38-tc-2",
+        "input": "3\npush 7\npop\nempty",
+        "expectedOutput": "7\ntrue",
+        "explanation": "Becomes empty",
+        "hidden": false
+      },
+      {
+        "id": "dsa-38-tc-3",
+        "input": "7\npush 10\npush 20\npop\npush 30\npop\npeek\npop",
+        "expectedOutput": "10\n20\n30\n30",
+        "explanation": "Interleaved pushes and pops",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (6 line(s) in Example 1, e.g. `5`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `1\n1\nfalse`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Implement Queue Using Stacks.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(1) amortized time and O(N) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 15,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(1) amortized time and O(N) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Implement Queue Using Stacks\n\n**Core Pattern:** Queues, Stacks (Amortized Two-Stack FIFO)\n\n#### Intuition & Algorithm\nPush onto `inStack`. On `pop` or `peek`, if `outStack` is empty, pop everything from `inStack` onto `outStack`, reversing order to FIFO. Each element is moved at most once: O(1) amortized per op.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Amortized Two-Stack FIFO technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Implement Queue Using Stacks and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(1) amortized`\n- **Space Complexity:** `O(N)`\n"
+  },
+  {
+    "id": "dsa-39",
+    "problemNumber": 39,
+    "title": "Subsets",
+    "slug": "subsets-backtracking",
+    "difficulty": "Medium",
+    "topics": [
+      "Backtracking",
+      "Recursion",
+      "Bit Manipulation"
+    ],
+    "subtopic": "Power Set Exploration",
+    "companies": [
+      "Meta",
+      "Amazon",
+      "Google",
+      "Bloomberg"
+    ],
+    "acceptanceRate": 79.2,
+    "timeComplexityHint": "O(N * 2^N)",
+    "spaceComplexityHint": "O(N)",
+    "description": "Given an integer array `nums` of unique elements, return all possible subsets (the power set) in deterministic lexicographical order. Represent the empty subset as `[]` and non-empty subsets as space-separated sorted integers.\n\n**Input Format**\nLine 1: Integer `N`.\nLine 2: `N` space-separated unique integers.\n\n**Output Format**\n`2^N` lines: `[]` on line 1, followed by each subset in lexicographical backtracking order.",
+    "constraints": [
+      "1 <= N <= 10",
+      "-10 <= nums[i] <= 10",
+      "All numbers in nums are unique"
+    ],
+    "examples": [
+      {
+        "input": "3\n1 2 3",
+        "output": "[]\n1\n1 2\n1 2 3\n1 3\n2\n2 3\n3",
+        "explanation": "Sorted input [1,2,3] explored via DFS backtracking produces all 8 subsets."
+      },
+      {
+        "input": "1\n0",
+        "output": "[]\n0",
+        "explanation": "Two subsets: empty and [0]."
+      }
+    ],
+    "hints": [
+      "Sort the input first, then write a DFS helper(startIndex, path) that records path on entry.",
+      "Loop i from startIndex to N - 1: append nums[i], recurse(i + 1), then pop nums[i].",
+      "Key insight: maintain the Power Set Exploration invariant in a single pass or structured traversal to achieve O(N * 2^N) time and O(N) space."
+    ],
+    "approachSummary": "Sort `nums` and perform pre-order backtracking DFS: record current path, then for each `i >= start`, choose `nums[i]`, recurse with `i + 1`, and backtrack. Generates all 2^N subsets cleanly.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-39-tc-1",
+        "input": "3\n1 2 3",
+        "expectedOutput": "[]\n1\n1 2\n1 2 3\n1 3\n2\n2 3\n3",
+        "explanation": "3 elements -> 8 subsets",
+        "hidden": false
+      },
+      {
+        "id": "dsa-39-tc-2",
+        "input": "1\n0",
+        "expectedOutput": "[]\n0",
+        "explanation": "1 element -> 2 subsets",
+        "hidden": false
+      },
+      {
+        "id": "dsa-39-tc-3",
+        "input": "2\n5 2",
+        "expectedOutput": "[]\n2\n2 5\n5",
+        "explanation": "Unsorted input sorted first",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `3`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `[]\n1\n1 2\n1 2 3\n1 3\n2\n2 3\n3`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Subsets.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N * 2^N) time and O(N) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N * 2^N) time and O(N) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Subsets\n\n**Core Pattern:** Backtracking, Recursion, Bit Manipulation (Power Set Exploration)\n\n#### Intuition & Algorithm\nSort `nums` and perform pre-order backtracking DFS: record current path, then for each `i >= start`, choose `nums[i]`, recurse with `i + 1`, and backtrack. Generates all 2^N subsets cleanly.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Power Set Exploration technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Subsets and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N * 2^N)`\n- **Space Complexity:** `O(N)`\n"
+  },
+  {
+    "id": "dsa-40",
+    "problemNumber": 40,
+    "title": "Invert Binary Tree",
+    "slug": "invert-binary-tree",
+    "difficulty": "Easy",
+    "topics": [
+      "Trees",
+      "DFS",
+      "BFS"
+    ],
+    "subtopic": "Mirror Subtree Recursion",
+    "companies": [
+      "Google",
+      "Amazon",
+      "Meta",
+      "Microsoft"
+    ],
+    "acceptanceRate": 77.9,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(H)",
+    "description": "Given a binary tree in level-order serialization (using `null` for missing children), invert (mirror) the tree by swapping every node's left and right subtrees, and output the inverted tree in trimmed level-order traversal.\n\n**Input Format**\nA single line of space-separated level-order tokens (`integer` or `null`).\n\n**Output Format**\nSpace-separated level-order tokens of the inverted tree (trailing `null`s omitted).",
+    "constraints": [
+      "1 <= number of nodes <= 100",
+      "-100 <= Node.val <= 100"
+    ],
+    "examples": [
+      {
+        "input": "4 2 7 1 3 6 9",
+        "output": "4 7 2 9 6 3 1",
+        "explanation": "Swapping left/right children at every level mirrors the tree."
+      },
+      {
+        "input": "2 1 3",
+        "output": "2 3 1",
+        "explanation": "Children 1 and 3 swap places."
+      }
+    ],
+    "hints": [
+      "Deserialize level-order tokens into TreeNode objects using a queue.",
+      "Recursively swap node.left and node.right, then serialize back with BFS trimming trailing nulls.",
+      "Key insight: maintain the Mirror Subtree Recursion invariant in a single pass or structured traversal to achieve O(N) time and O(H) space."
+    ],
+    "approachSummary": "Build the binary tree via BFS, recursively invert (`tmp = left; left = invert(right); right = invert(tmp)`), and emit level-order values trimming trailing `null` tokens. O(N) time.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-40-tc-1",
+        "input": "4 2 7 1 3 6 9",
+        "expectedOutput": "4 7 2 9 6 3 1",
+        "explanation": "Full binary tree mirror",
+        "hidden": false
+      },
+      {
+        "id": "dsa-40-tc-2",
+        "input": "2 1 3",
+        "expectedOutput": "2 3 1",
+        "explanation": "3-node tree",
+        "hidden": false
+      },
+      {
+        "id": "dsa-40-tc-3",
+        "input": "1 2 null",
+        "expectedOutput": "1 null 2",
+        "explanation": "Skewed left child moves to right",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Single line containing the encoded input parameters (Example 1: `4 2 7 1 3 6 9`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `4 7 2 9 6 3 1`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Invert Binary Tree.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(H) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 15,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(H) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Invert Binary Tree\n\n**Core Pattern:** Trees, DFS, BFS (Mirror Subtree Recursion)\n\n#### Intuition & Algorithm\nBuild the binary tree via BFS, recursively invert (`tmp = left; left = invert(right); right = invert(tmp)`), and emit level-order values trimming trailing `null` tokens. O(N) time.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Mirror Subtree Recursion technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Invert Binary Tree and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(H)`\n"
+  },
+  {
+    "id": "dsa-41",
+    "problemNumber": 41,
+    "title": "Validate Binary Search Tree",
+    "slug": "validate-binary-search-tree",
+    "difficulty": "Medium",
+    "topics": [
+      "Binary Search Trees",
+      "Trees",
+      "DFS"
+    ],
+    "subtopic": "Min/Max Range Propagation",
+    "companies": [
+      "Amazon",
+      "Meta",
+      "Microsoft",
+      "Bloomberg",
+      "Google"
+    ],
+    "acceptanceRate": 33.4,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(H)",
+    "description": "Given a binary tree in level-order serialization (`null` for absent nodes), determine whether it is a valid Binary Search Tree (BST): every node in the left subtree must be strictly less than the node's key, and every node in the right subtree must be strictly greater.\n\n**Input Format**\nA single line of space-separated level-order tokens.\n\n**Output Format**\n`true` or `false`.",
+    "constraints": [
+      "1 <= number of nodes <= 10^4",
+      "-2^31 <= Node.val <= 2^31 - 1"
+    ],
+    "examples": [
+      {
+        "input": "2 1 3",
+        "output": "true",
+        "explanation": "1 < 2 < 3 satisfies strict BST invariants."
+      },
+      {
+        "input": "5 1 4 null null 3 6",
+        "output": "false",
+        "explanation": "Right child 4 is less than root 5."
+      }
+    ],
+    "hints": [
+      "Checking only immediate children fails when a deeper descendant violates an ancestor's bound (e.g., 5 -> right 7 -> left 4).",
+      "Pass allowable exclusive bounds (low, high) down recursion using 64-bit bounds, or check strictly increasing inorder traversal.",
+      "Key insight: maintain the Min/Max Range Propagation invariant in a single pass or structured traversal to achieve O(N) time and O(H) space."
+    ],
+    "approachSummary": "Traverse with `validate(node, minBound, maxBound)`. Return `false` if `val <= minBound || val >= maxBound`; recurse left with `(minBound, val)` and right with `(val, maxBound)`. O(N) time.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-41-tc-1",
+        "input": "2 1 3",
+        "expectedOutput": "true",
+        "explanation": "Valid 3-node BST",
+        "hidden": false
+      },
+      {
+        "id": "dsa-41-tc-2",
+        "input": "5 1 4 null null 3 6",
+        "expectedOutput": "false",
+        "explanation": "Invalid right child",
+        "hidden": false
+      },
+      {
+        "id": "dsa-41-tc-3",
+        "input": "5 4 6 null null 3 7",
+        "expectedOutput": "false",
+        "explanation": "Descendant 3 violates root bound 5",
+        "hidden": true
+      },
+      {
+        "id": "dsa-41-tc-4",
+        "input": "2 2 2",
+        "expectedOutput": "false",
+        "explanation": "Duplicate keys violate strict BST",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Single line containing the encoded input parameters (Example 1: `2 1 3`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `true`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Validate Binary Search Tree.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(H) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(H) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Validate Binary Search Tree\n\n**Core Pattern:** Binary Search Trees, Trees, DFS (Min/Max Range Propagation)\n\n#### Intuition & Algorithm\nTraverse with `validate(node, minBound, maxBound)`. Return `false` if `val <= minBound || val >= maxBound`; recurse left with `(minBound, val)` and right with `(val, maxBound)`. O(N) time.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Min/Max Range Propagation technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Validate Binary Search Tree and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(H)`\n"
+  },
+  {
+    "id": "dsa-42",
+    "problemNumber": 42,
+    "title": "Top K Frequent Elements",
+    "slug": "top-k-frequent-elements-heap",
+    "difficulty": "Medium",
+    "topics": [
+      "Heaps and Priority Queues",
+      "Hashing",
+      "Arrays"
+    ],
+    "subtopic": "Bucket Sort / Min-Heap Frequency",
+    "companies": [
+      "Meta",
+      "Amazon",
+      "Google",
+      "Uber",
+      "Apple"
+    ],
+    "acceptanceRate": 63.4,
+    "timeComplexityHint": "O(N log k)",
+    "spaceComplexityHint": "O(N)",
+    "description": "Given an integer array `nums` and an integer `k`, return the `k` most frequent elements sorted by descending frequency (and ascending numeric value on ties).\n\n**Input Format**\nLine 1: Two integers `N` and `k`.\nLine 2: `N` space-separated integers.\n\n**Output Format**\n`k` space-separated integers.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "1 <= k <= number of unique elements"
+    ],
+    "examples": [
+      {
+        "input": "6 2\n1 1 1 2 2 3",
+        "output": "1 2",
+        "explanation": "1 occurs 3 times, 2 occurs 2 times."
+      },
+      {
+        "input": "1 1\n1",
+        "output": "1",
+        "explanation": "Single unique element."
+      }
+    ],
+    "hints": [
+      "First count element frequencies in a hash map in O(N).",
+      "Either use a size-k min-heap or bucket sort indexed by frequency [1..N] to collect the top k elements.",
+      "Key insight: maintain the Bucket Sort / Min-Heap Frequency invariant in a single pass or structured traversal to achieve O(N log k) time and O(N) space."
+    ],
+    "approachSummary": "Build a frequency map, then use bucket sort (or min-heap of size `k`) sorting ties by smaller value, outputting the top `k` keys. Runs in O(N) with bucket sort or O(N log k) with heap.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-42-tc-1",
+        "input": "6 2\n1 1 1 2 2 3",
+        "expectedOutput": "1 2",
+        "explanation": "Top 2 frequencies",
+        "hidden": false
+      },
+      {
+        "id": "dsa-42-tc-2",
+        "input": "1 1\n1",
+        "expectedOutput": "1",
+        "explanation": "Single element",
+        "hidden": false
+      },
+      {
+        "id": "dsa-42-tc-3",
+        "input": "7 3\n4 4 2 2 2 5 5",
+        "expectedOutput": "2 4 5",
+        "explanation": "Tie broken by ascending value",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `6 2`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `1 2`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Top K Frequent Elements.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N log k) time and O(N) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N log k) time and O(N) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Top K Frequent Elements\n\n**Core Pattern:** Heaps and Priority Queues, Hashing, Arrays (Bucket Sort / Min-Heap Frequency)\n\n#### Intuition & Algorithm\nBuild a frequency map, then use bucket sort (or min-heap of size `k`) sorting ties by smaller value, outputting the top `k` keys. Runs in O(N) with bucket sort or O(N log k) with heap.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Bucket Sort / Min-Heap Frequency technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Top K Frequent Elements and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N log k)`\n- **Space Complexity:** `O(N)`\n"
+  },
+  {
+    "id": "dsa-43",
+    "problemNumber": 43,
+    "title": "Number of Islands",
+    "slug": "number-of-islands-grid",
+    "difficulty": "Medium",
+    "topics": [
+      "Graphs",
+      "DFS",
+      "BFS"
+    ],
+    "subtopic": "2D Connected Components",
+    "companies": [
+      "Amazon",
+      "Google",
+      "Meta",
+      "Microsoft",
+      "Bloomberg"
+    ],
+    "acceptanceRate": 60.4,
+    "timeComplexityHint": "O(R * C)",
+    "spaceComplexityHint": "O(R * C)",
+    "description": "Given an `R x C` 2D binary grid where `'1'` represents land and `'0'` represents water, count the number of islands. An island is surrounded by water and is formed by connecting adjacent lands horizontally or vertically.\n\n**Input Format**\nLine 1: Two integers `R` and `C`.\nNext `R` lines: Strings of length `C` consisting of `'0'` and `'1'`.\n\n**Output Format**\nA single integer representing the number of islands.",
+    "constraints": [
+      "1 <= R, C <= 300",
+      "grid[r][c] is '0' or '1'"
+    ],
+    "examples": [
+      {
+        "input": "4 5\n11110\n11010\n11000\n00000",
+        "output": "1",
+        "explanation": "All land cells are connected into a single island."
+      },
+      {
+        "input": "4 5\n11000\n11000\n00100\n00011",
+        "output": "3",
+        "explanation": "Three disconnected islands exist."
+      }
+    ],
+    "hints": [
+      "Scan every cell; whenever you find an unvisited '1', increment island count and flood-fill its entire connected component.",
+      "Use iterative BFS/DFS to avoid recursion stack overflow on large grids.",
+      "Key insight: maintain the 2D Connected Components invariant in a single pass or structured traversal to achieve O(R * C) time and O(R * C) space."
+    ],
+    "approachSummary": "Iterate over all `(r, c)`. When `grid[r][c] == '1'`, increment `islands` and flood-fill all 4-connected `'1'` cells to `'0'` via BFS/DFS. O(R * C) time.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-43-tc-1",
+        "input": "4 5\n11110\n11010\n11000\n00000",
+        "expectedOutput": "1",
+        "explanation": "Single connected landmass",
+        "hidden": false
+      },
+      {
+        "id": "dsa-43-tc-2",
+        "input": "4 5\n11000\n11000\n00100\n00011",
+        "expectedOutput": "3",
+        "explanation": "Three distinct islands",
+        "hidden": false
+      },
+      {
+        "id": "dsa-43-tc-3",
+        "input": "2 2\n00\n00",
+        "expectedOutput": "0",
+        "explanation": "All water",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (5 line(s) in Example 1, e.g. `4 5`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `1`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Number of Islands.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(R * C) time and O(R * C) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(R * C) time and O(R * C) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Number of Islands\n\n**Core Pattern:** Graphs, DFS, BFS (2D Connected Components)\n\n#### Intuition & Algorithm\nIterate over all `(r, c)`. When `grid[r][c] == '1'`, increment `islands` and flood-fill all 4-connected `'1'` cells to `'0'` via BFS/DFS. O(R * C) time.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core 2D Connected Components technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Number of Islands and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(R * C)`\n- **Space Complexity:** `O(R * C)`\n"
+  },
+  {
+    "id": "dsa-44",
+    "problemNumber": 44,
+    "title": "Jump Game",
+    "slug": "jump-game-greedy",
+    "difficulty": "Medium",
+    "topics": [
+      "Greedy Algorithms",
+      "Dynamic Programming",
+      "Arrays"
+    ],
+    "subtopic": "Farthest Reachable Frontier",
+    "companies": [
+      "Amazon",
+      "Google",
+      "Meta",
+      "Microsoft"
+    ],
+    "acceptanceRate": 38.9,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "You are given an integer array `nums` where `nums[i]` represents your maximum jump length from index `i`. Starting at index `0`, return `true` if you can reach the last index, or `false` otherwise.\n\n**Input Format**\nLine 1: Integer `N`.\nLine 2: `N` space-separated non-negative integers.\n\n**Output Format**\n`true` or `false`.",
+    "constraints": [
+      "1 <= N <= 10^4",
+      "0 <= nums[i] <= 10^5"
+    ],
+    "examples": [
+      {
+        "input": "5\n2 3 1 1 4",
+        "output": "true",
+        "explanation": "Jump 1 step from 0 to 1, then 3 steps to the last index."
+      },
+      {
+        "input": "5\n3 2 1 0 4",
+        "output": "false",
+        "explanation": "Every path gets trapped at index 3 where jump length is 0."
+      }
+    ],
+    "hints": [
+      "You don't need to track every individual path — only the farthest index reachable so far.",
+      "If at any index i you find i > farthest, index i is unreachable so immediately return false.",
+      "Key insight: maintain the Farthest Reachable Frontier invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "Maintain `farthest = 0`. For `i = 0..N-1`, if `i > farthest` return `false`; otherwise update `farthest = max(farthest, i + nums[i])`. Runs in O(N) time and O(1) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-44-tc-1",
+        "input": "5\n2 3 1 1 4",
+        "expectedOutput": "true",
+        "explanation": "Reachable end",
+        "hidden": false
+      },
+      {
+        "id": "dsa-44-tc-2",
+        "input": "5\n3 2 1 0 4",
+        "expectedOutput": "false",
+        "explanation": "Blocked by zero",
+        "hidden": false
+      },
+      {
+        "id": "dsa-44-tc-3",
+        "input": "1\n0",
+        "expectedOutput": "true",
+        "explanation": "Already at last index",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `5`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `true`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Jump Game.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Jump Game\n\n**Core Pattern:** Greedy Algorithms, Dynamic Programming, Arrays (Farthest Reachable Frontier)\n\n#### Intuition & Algorithm\nMaintain `farthest = 0`. For `i = 0..N-1`, if `i > farthest` return `false`; otherwise update `farthest = max(farthest, i + nums[i])`. Runs in O(N) time and O(1) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Farthest Reachable Frontier technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Jump Game and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-45",
+    "problemNumber": 45,
+    "title": "House Robber",
+    "slug": "house-robber-dp",
+    "difficulty": "Medium",
+    "topics": [
+      "Dynamic Programming",
+      "Arrays"
+    ],
+    "subtopic": "Non-Adjacent Linear DP",
+    "companies": [
+      "Amazon",
+      "Google",
+      "Cisco",
+      "Apple",
+      "Microsoft"
+    ],
+    "acceptanceRate": 51.5,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "You are planning to rob houses along a street. Each house has a certain amount of money `nums[i]`, but adjacent houses have connected security systems that trigger an alarm if two adjacent houses are robbed on the same night. Return the maximum amount of money you can rob without alerting the police.\n\n**Input Format**\nLine 1: Integer `N`.\nLine 2: `N` space-separated non-negative integers.\n\n**Output Format**\nA single integer representing maximum robbed amount.",
+    "constraints": [
+      "1 <= N <= 100",
+      "0 <= nums[i] <= 400"
+    ],
+    "examples": [
+      {
+        "input": "4\n1 2 3 1",
+        "output": "4",
+        "explanation": "Rob house 0 (1) and house 2 (3) for total 4."
+      },
+      {
+        "input": "5\n2 7 9 3 1",
+        "output": "12",
+        "explanation": "Rob houses 0 (2), 2 (9), and 4 (1) for total 12."
+      }
+    ],
+    "hints": [
+      "At house i, you either skip it (keeping dp[i-1]) or rob it (taking nums[i] + dp[i-2]).",
+      "Since dp[i] only depends on the last two states, keep just two variables prev2 and prev1.",
+      "Key insight: maintain the Non-Adjacent Linear DP invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "Maintain `prev2 = 0`, `prev1 = 0`. For each `x` in `nums`, compute `curr = max(prev1, prev2 + x)`, shift `prev2 = prev1`, `prev1 = curr`. Runs in O(N) time and O(1) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-45-tc-1",
+        "input": "4\n1 2 3 1",
+        "expectedOutput": "4",
+        "explanation": "Rob 1 + 3",
+        "hidden": false
+      },
+      {
+        "id": "dsa-45-tc-2",
+        "input": "5\n2 7 9 3 1",
+        "expectedOutput": "12",
+        "explanation": "Rob 2 + 9 + 1",
+        "hidden": false
+      },
+      {
+        "id": "dsa-45-tc-3",
+        "input": "4\n2 1 1 2",
+        "expectedOutput": "4",
+        "explanation": "Skip two middle houses",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `4`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `4`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for House Robber.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — House Robber\n\n**Core Pattern:** Dynamic Programming, Arrays (Non-Adjacent Linear DP)\n\n#### Intuition & Algorithm\nMaintain `prev2 = 0`, `prev1 = 0`. For each `x` in `nums`, compute `curr = max(prev1, prev2 + x)`, shift `prev2 = prev1`, `prev1 = curr`. Runs in O(N) time and O(1) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Non-Adjacent Linear DP technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for House Robber and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-46",
+    "problemNumber": 46,
+    "title": "Implement Trie (Prefix Tree)",
+    "slug": "implement-trie-prefix-tree-ops",
+    "difficulty": "Medium",
+    "topics": [
+      "Tries",
+      "Strings"
+    ],
+    "subtopic": "Prefix Tree Operations",
+    "companies": [
+      "Google",
+      "Amazon",
+      "Meta",
+      "Twitter",
+      "Microsoft"
+    ],
+    "acceptanceRate": 66.3,
+    "timeComplexityHint": "O(L) per op",
+    "spaceComplexityHint": "O(total chars)",
+    "description": "Implement a Trie (Prefix Tree) supporting `insert word`, `search word` (exact match), and `startsWith prefix`. Execute `Q` operations and print `true`/`false` for every `search` and `startsWith` query.\n\n**Input Format**\nLine 1: Integer `Q`.\nNext `Q` lines: `insert w`, `search w`, or `startsWith p`.\n\n**Output Format**\nOne line (`true` or `false`) for each `search` and `startsWith` operation.",
+    "constraints": [
+      "1 <= Q <= 2000",
+      "Words consist of lowercase English letters"
+    ],
+    "examples": [
+      {
+        "input": "6\ninsert apple\nsearch apple\nsearch app\nstartsWith app\ninsert app\nsearch app",
+        "output": "true\nfalse\ntrue\ntrue",
+        "explanation": "'app' is initially only a prefix until inserted as a full word."
+      },
+      {
+        "input": "3\ninsert code\nstartsWith co\nsearch cod",
+        "output": "true\nfalse",
+        "explanation": "'co' is a valid prefix, 'cod' is not marked end-of-word."
+      }
+    ],
+    "hints": [
+      "Each TrieNode stores 26 child pointers (or a char map) plus a boolean `isWord` flag.",
+      "Both `search` and `startsWith` share the same prefix-walk helper; `search` additionally checks `node.isWord`.",
+      "Key insight: maintain the Prefix Tree Operations invariant in a single pass or structured traversal to achieve O(L) per op time and O(total chars) space."
+    ],
+    "approachSummary": "Represent each TrieNode with `children[26]` and `isWord`. `insert` walks/creates nodes and sets `isWord = true`. `startsWith` checks path existence; `search` checks path existence and `isWord`.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-46-tc-1",
+        "input": "6\ninsert apple\nsearch apple\nsearch app\nstartsWith app\ninsert app\nsearch app",
+        "expectedOutput": "true\nfalse\ntrue\ntrue",
+        "explanation": "Prefix vs exact word distinction",
+        "hidden": false
+      },
+      {
+        "id": "dsa-46-tc-2",
+        "input": "3\ninsert code\nstartsWith co\nsearch cod",
+        "expectedOutput": "true\nfalse",
+        "explanation": "Partial prefix query",
+        "hidden": false
+      },
+      {
+        "id": "dsa-46-tc-3",
+        "input": "4\ninsert pilot\ninsert pioneer\nstartsWith pi\nsearch pilot",
+        "expectedOutput": "true\ntrue",
+        "explanation": "Shared prefix branching",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (7 line(s) in Example 1, e.g. `6`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `true\nfalse\ntrue\ntrue`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Implement Trie (Prefix Tree).",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(L) per op time and O(total chars) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(L) per op time and O(total chars) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Implement Trie (Prefix Tree)\n\n**Core Pattern:** Tries, Strings (Prefix Tree Operations)\n\n#### Intuition & Algorithm\nRepresent each TrieNode with `children[26]` and `isWord`. `insert` walks/creates nodes and sets `isWord = true`. `startsWith` checks path existence; `search` checks path existence and `isWord`.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Prefix Tree Operations technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Implement Trie (Prefix Tree) and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(L) per op`\n- **Space Complexity:** `O(total chars)`\n"
+  },
+  {
+    "id": "dsa-47",
+    "problemNumber": 47,
+    "title": "Single Number",
+    "slug": "single-number-xor",
+    "difficulty": "Easy",
+    "topics": [
+      "Bit Manipulation",
+      "Arrays"
+    ],
+    "subtopic": "XOR Self-Cancellation",
+    "companies": [
+      "Amazon",
+      "Google",
+      "Apple",
+      "Microsoft"
+    ],
+    "acceptanceRate": 74.1,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Given a non-empty array of integers `nums` where every element appears twice except for one single element, find and return that single element in O(N) time and O(1) extra space.\n\n**Input Format**\nLine 1: Integer `N`.\nLine 2: `N` space-separated integers.\n\n**Output Format**\nThe single unique integer.",
+    "constraints": [
+      "1 <= N <= 3 * 10^4",
+      "-3 * 10^4 <= nums[i] <= 3 * 10^4"
+    ],
+    "examples": [
+      {
+        "input": "3\n2 2 1",
+        "output": "1",
+        "explanation": "2 ^ 2 ^ 1 = 1."
+      },
+      {
+        "input": "5\n4 1 2 1 2",
+        "output": "4",
+        "explanation": "Duplicate 1s and 2s cancel out leaving 4."
+      }
+    ],
+    "hints": [
+      "Recall two properties of bitwise XOR: a ^ a = 0 and a ^ 0 = a.",
+      "XOR is commutative and associative, so XORing every element cancels all duplicate pairs.",
+      "Key insight: maintain the XOR Self-Cancellation invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "Initialize `acc = 0` and compute `acc ^= x` for every element `x`. All paired duplicates cancel to `0`, leaving the sole unique integer in O(N) time and O(1) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-47-tc-1",
+        "input": "3\n2 2 1",
+        "expectedOutput": "1",
+        "explanation": "Simple pair cancellation",
+        "hidden": false
+      },
+      {
+        "id": "dsa-47-tc-2",
+        "input": "5\n4 1 2 1 2",
+        "expectedOutput": "4",
+        "explanation": "Multiple pairs",
+        "hidden": false
+      },
+      {
+        "id": "dsa-47-tc-3",
+        "input": "5\n-7 13 -7 42 13",
+        "expectedOutput": "42",
+        "explanation": "Includes negative numbers",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `3`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `1`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Single Number.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 15,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Single Number\n\n**Core Pattern:** Bit Manipulation, Arrays (XOR Self-Cancellation)\n\n#### Intuition & Algorithm\nInitialize `acc = 0` and compute `acc ^= x` for every element `x`. All paired duplicates cancel to `0`, leaving the sole unique integer in O(N) time and O(1) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core XOR Self-Cancellation technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Single Number and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  }
+]

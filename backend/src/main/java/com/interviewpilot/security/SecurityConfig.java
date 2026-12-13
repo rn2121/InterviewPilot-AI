@@ -5,6 +5,7 @@ import com.interviewpilot.common.ApiResponse;
 import com.interviewpilot.common.CryptoAndJsonUtils;
 import com.interviewpilot.common.ErrorCode;
 import com.interviewpilot.config.AppProperties;
+import jakarta.servlet.DispatcherType;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -95,8 +96,15 @@ public class SecurityConfig {
                         })
                 )
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/v1/auth/**").permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/admin/auth/login",
+                                "/api/v1/admin/auth/mfa/verify",
+                                "/api/admin/auth/login",
+                                "/api/admin/auth/mfa/verify"
+                        ).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/subscriptions/plans").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/payments/webhooks/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/interviews/*/avatar/events").permitAll()
@@ -104,8 +112,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/health", "/actuator/health", "/actuator/info").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/ws/**").permitAll()
-                        .requestMatchers("/api/v1/admin/content/**").hasAnyRole("ADMIN", "CONTENT_MANAGER")
-                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/admin/content/**").hasAnyRole("ADMIN", "SUPER_ADMIN", "CONTENT_MANAGER")
+                        .requestMatchers("/api/v1/admin/**", "/api/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN", "CONTENT_MANAGER", "SUPPORT")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

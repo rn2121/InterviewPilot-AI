@@ -1,0 +1,1407 @@
+[
+  {
+    "id": "ex-chess-game",
+    "problemId": "lld-chess-game",
+    "slug": "chess-game",
+    "title": "Extensible Chess Game",
+    "subtitle": "8×8 board, polymorphic Piece movement rules, Command move history/undo & check/checkmate validation",
+    "difficulty": "Hard",
+    "estimatedMinutes": 50,
+    "conceptsCovered": [
+      "Polymorphism",
+      "Command Pattern",
+      "State Machine",
+      "Strategy",
+      "Encapsulation"
+    ],
+    "sortOrder": 8,
+    "walkthrough": {
+      "step1Requirements": {
+        "functional": [
+          "Model an 8×8 Chess Board with White and Black players taking alternating turns.",
+          "Validate legal movement for all 6 piece types (King, Queen, Rook, Bishop, Knight, Pawn), including path obstruction.",
+          "Detect Check, Checkmate, Stalemate, and reject moves that leave the active player’s own King in check.",
+          "Record full move history supporting Undo and PGN export."
+        ],
+        "nonFunctional": [
+          "Extensible to special moves (Castling, En Passant, Pawn Promotion) and Chess variants (Chess960) cleanly.",
+          "Clean separation between game rules and UI/network transport."
+        ],
+        "assumptions": [
+          "Standard FIDE 8×8 rules; two players (Human or AI engine implementing `Player`)."
+        ]
+      },
+      "step2Entities": [
+        {
+          "name": "ChessGame",
+          "kind": "Class (Controller)",
+          "attributes": [
+            "board",
+            "players",
+            "currentTurn",
+            "status",
+            "moveHistory"
+          ],
+          "methods": [
+            "makeMove(player, from, to)",
+            "undoLastMove()"
+          ],
+          "responsibility": "Enforces turn order, win/draw states, and command history."
+        },
+        {
+          "name": "Board",
+          "kind": "Class",
+          "attributes": [
+            "grid: Cell[8][8]"
+          ],
+          "methods": [
+            "getPiece(pos)",
+            "isPathClear(from, to)",
+            "isKingInCheck(color)"
+          ],
+          "responsibility": "Owns the 64 cells and board-level geometric queries."
+        },
+        {
+          "name": "Piece",
+          "kind": "Abstract Class",
+          "attributes": [
+            "color: Color",
+            "hasMoved: boolean"
+          ],
+          "methods": [
+            "canMove(board, from, to)*"
+          ],
+          "responsibility": "Base abstraction for polymorphic piece movement rules."
+        },
+        {
+          "name": "MoveCommand",
+          "kind": "Class (Command)",
+          "attributes": [
+            "from",
+            "to",
+            "movedPiece",
+            "capturedPiece"
+          ],
+          "methods": [
+            "execute(board)",
+            "undo(board)"
+          ],
+          "responsibility": "Encapsulates one reversible chess move for undo & check simulation."
+        }
+      ],
+      "step3Relationships": [
+        {
+          "from": "ChessGame",
+          "to": "Board",
+          "type": "Composition (*--)",
+          "cardinality": "1 → 1",
+          "note": "Game exclusively owns its 8×8 Board."
+        },
+        {
+          "from": "Board",
+          "to": "Cell",
+          "type": "Composition (*--)",
+          "cardinality": "1 → 64",
+          "note": "64 fixed board squares."
+        },
+        {
+          "from": "Piece",
+          "to": "Knight / Queen / King / Rook / Bishop / Pawn",
+          "type": "Inheritance (<|--)",
+          "cardinality": "IS-A",
+          "note": "Genuine shallow 1-level polymorphism."
+        }
+      ],
+      "step4Solid": [
+        {
+          "principle": "SRP",
+          "application": "Piece movement geometry lives inside each Piece subclass; turn/win orchestration lives in ChessGame; move reversal lives in MoveCommand."
+        },
+        {
+          "principle": "LSP",
+          "application": "Every Piece subclass strictly honors `canMove(board, from, to)` without mutating board state."
+        }
+      ],
+      "step5Patterns": [
+        {
+          "pattern": "Polymorphism (Abstract Piece)",
+          "why": "Eliminates giant `switch(pieceType)` blocks inside `Board.validateMove()`."
+        },
+        {
+          "pattern": "Command Pattern",
+          "why": "`MoveCommand` enables instant Undo AND lets us simulate a move tentatively to test \"does this leave my King in check?\", then undo cleanly!"
+        }
+      ],
+      "step6ClassDiagram": "classDiagram\n    class ChessGame {\n        -Board board\n        -Color currentTurn\n        -Deque~MoveCommand~ history\n        +playMove(Position from, Position to) boolean\n        +undo() void\n    }\n    class Board {\n        -Cell[][] cells\n        +getPiece(Position p) Piece\n        +isKingInCheck(Color c) boolean\n    }\n    class Piece {\n        <<abstract>>\n        #Color color\n        +canMove(Board b, Position from, Position to)* boolean\n    }\n    class Knight {\n        +canMove(Board b, Position from, Position to) boolean\n    }\n    class Rook {\n        +canMove(Board b, Position from, Position to) boolean\n    }\n    class MoveCommand {\n        -Position from\n        -Position to\n        -Piece captured\n        +execute(Board b) void\n        +undo(Board b) void\n    }\n    ChessGame *-- Board\n    ChessGame *-- MoveCommand\n    Board o-- Piece\n    Piece <|-- Knight\n    Piece <|-- Rook",
+      "step7SequenceDescription": "ChessGame checks piece legality, executes MoveCommand tentatively, verifies own King is NOT in check (rolling back via undo() if illegal!), then flips turn.",
+      "step7SequenceDiagram": "sequenceDiagram\n    participant Player\n    participant Game as ChessGame\n    participant Piece\n    participant Cmd as MoveCommand\n    participant Board\n    Player->>Game: playMove(E2, E4)\n    Game->>Piece: canMove(board, E2, E4)\n    Piece-->>Game: true\n    Game->>Cmd: execute(board)\n    Game->>Board: isKingInCheck(WHITE)\n    Board-->>Game: false (legal!)\n    Game-->>Player: Turn switched to BLACK",
+      "step8JavaCode": "public record Position(int row, int col) {\n    public boolean isValid() { return row >= 0 && row < 8 && col >= 0 && col < 8; }\n}\n\npublic abstract class Piece {\n    private final String color;\n    protected Piece(String color) { this.color = color; }\n    public String getColor() { return color; }\n    public abstract boolean canMove(Position from, Position to);\n}\n\npublic final class Knight extends Piece {\n    public Knight(String color) { super(color); }\n\n    @Override\n    public boolean canMove(Position from, Position to) {\n        int dr = Math.abs(from.row() - to.row());\n        int dc = Math.abs(from.col() - to.col());\n        return (dr == 2 && dc == 1) || (dr == 1 && dc == 2);\n    }\n}",
+      "step9Tradeoffs": [
+        {
+          "decision": "Tentative Execute + Undo for Self-Check Validation vs Deep-Cloning Entire Board",
+          "rationale": "Reusing MoveCommand’s execute/undo checks King safety in O(1) memory instead of allocating 64 new Cell objects per candidate move."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        "Follow-up: How do you implement Castling and En Passant cleanly? (Create specialized `CastlingCommand` and `EnPassantCommand` subclasses implementing `MoveCommand`, storing `hasMoved` and last double-pawn move on `ChessGame`.)"
+      ]
+    }
+  },
+  {
+    "id": "ex-notification-system",
+    "problemId": "lld-notification-system",
+    "slug": "notification-system",
+    "title": "Extensible Notification System",
+    "subtitle": "Multi-channel Email/SMS/Push Adapters, Decorator retries/auditing, user preferences & Builder messages",
+    "difficulty": "Medium",
+    "estimatedMinutes": 40,
+    "conceptsCovered": [
+      "Adapter Pattern",
+      "Decorator Pattern",
+      "Builder Pattern",
+      "Strategy",
+      "DIP"
+    ],
+    "sortOrder": 9,
+    "walkthrough": {
+      "step1Requirements": {
+        "functional": [
+          "Send notifications across Email, SMS, Push, and WhatsApp channels.",
+          "Respect user opt-out preferences and quiet hours per category (Transactional vs Marketing).",
+          "Render localized templates cleanly and support retries with audit logging.",
+          "Allow plugging in new third-party vendors (Twilio, SendGrid, FCM) without changing business callers."
+        ],
+        "nonFunctional": [
+          "High extensibility for channels and cross-cutting policies (retries, rate caps, metrics).",
+          "Non-blocking dispatch option and guaranteed delivery audit trail."
+        ],
+        "assumptions": [
+          "Transactional alerts (OTP, Payment Receipt) bypass marketing opt-out."
+        ]
+      },
+      "step2Entities": [
+        {
+          "name": "NotificationMessage",
+          "kind": "Value Object (Builder)",
+          "attributes": [
+            "recipientId",
+            "category",
+            "templateKey",
+            "variables",
+            "channels"
+          ],
+          "methods": [
+            "builder(...)"
+          ],
+          "responsibility": "Immutable, validated notification payload."
+        },
+        {
+          "name": "ChannelAdapter",
+          "kind": "Interface (Adapter)",
+          "attributes": [],
+          "methods": [
+            "channelType()",
+            "deliver(recipient, renderedContent)"
+          ],
+          "responsibility": "Shields core dispatch from Twilio/SendGrid/FCM SDK quirks."
+        },
+        {
+          "name": "RetryChannelDecorator",
+          "kind": "Class (Decorator)",
+          "attributes": [
+            "wrapped",
+            "maxRetries"
+          ],
+          "methods": [
+            "deliver(...)"
+          ],
+          "responsibility": "Stacks configurable retry backoff transparently over any channel."
+        },
+        {
+          "name": "PreferenceFilter",
+          "kind": "Class",
+          "attributes": [
+            "preferenceRepo"
+          ],
+          "methods": [
+            "isAllowed(userId, category, channel)"
+          ],
+          "responsibility": "Enforces opt-out & quiet-hour policies."
+        },
+        {
+          "name": "NotificationDispatcher",
+          "kind": "Class (Facade)",
+          "attributes": [
+            "adapters",
+            "renderer",
+            "preferenceFilter"
+          ],
+          "methods": [
+            "dispatch(message)"
+          ],
+          "responsibility": "Orchestrates preference check, template render, and channel fan-out."
+        }
+      ],
+      "step3Relationships": [
+        {
+          "from": "NotificationDispatcher",
+          "to": "ChannelAdapter",
+          "type": "Aggregation (o--)",
+          "cardinality": "1 → 1..*",
+          "note": "Registry map keyed by ChannelType."
+        },
+        {
+          "from": "RetryChannelDecorator",
+          "to": "ChannelAdapter",
+          "type": "Realization + Wrapping",
+          "cardinality": "1 → 1",
+          "note": "Decorates any channel with retries."
+        }
+      ],
+      "step4Solid": [
+        {
+          "principle": "OCP",
+          "application": "Adding Slack or WhatsApp requires ONLY one new `ChannelAdapter` implementation."
+        },
+        {
+          "principle": "DIP",
+          "application": "Dispatcher depends solely on `ChannelAdapter` and `TemplateRenderer` abstractions."
+        }
+      ],
+      "step5Patterns": [
+        {
+          "pattern": "Adapter Pattern",
+          "why": "Wraps incompatible vendor SDKs (SendGrid, Twilio, Firebase) behind a uniform `ChannelAdapter`."
+        },
+        {
+          "pattern": "Decorator Pattern",
+          "why": "Stacks Retry, CircuitBreaker, and AuditLogging dynamically without creating `RetryingAuditedSmsAdapter` subclasses."
+        },
+        {
+          "pattern": "Builder Pattern",
+          "why": "Constructs immutable `NotificationMessage` objects cleanly despite many optional metadata fields."
+        }
+      ],
+      "step6ClassDiagram": "classDiagram\n    class NotificationDispatcher {\n        -Map~ChannelType, ChannelAdapter~ channels\n        -PreferenceFilter preferenceFilter\n        -TemplateRenderer renderer\n        +dispatch(NotificationMessage msg) DispatchReport\n    }\n    class ChannelAdapter {\n        <<interface>>\n        +deliver(String target, String body) boolean\n    }\n    class SendGridEmailAdapter\n    class TwilioSmsAdapter\n    class RetryChannelDecorator {\n        -ChannelAdapter wrapped\n        +deliver(String target, String body) boolean\n    }\n    NotificationDispatcher o-- ChannelAdapter\n    ChannelAdapter <|.. SendGridEmailAdapter\n    ChannelAdapter <|.. TwilioSmsAdapter\n    ChannelAdapter <|.. RetryChannelDecorator\n    RetryChannelDecorator o-- ChannelAdapter : wraps",
+      "step7SequenceDescription": "Dispatcher validates user preferences, renders template once per channel, and invokes the decorated ChannelAdapter (Audit -> Retry -> Vendor SDK).",
+      "step7SequenceDiagram": "sequenceDiagram\n    participant App as OrderService\n    participant Disp as NotificationDispatcher\n    participant Pref as PreferenceFilter\n    participant Ret as RetryDecorator\n    participant SDK as TwilioSmsAdapter\n    App->>Disp: dispatch(paymentReceiptMsg)\n    Disp->>Pref: isAllowed(userId, TRANSACTIONAL, SMS)\n    Pref-->>Disp: true\n    Disp->>Ret: deliver(\"+91...\", renderedBody)\n    Ret->>SDK: deliver(\"+91...\", renderedBody)\n    SDK-->>Ret: true (HTTP 200)\n    Ret-->>Disp: DeliveryReceipt(SENT)",
+      "step8JavaCode": "import java.util.Map;\n\npublic interface ChannelAdapter {\n    boolean deliver(String address, String body);\n}\n\npublic final class NotificationDispatcher {\n    private final Map<String, ChannelAdapter> adapters;\n\n    public NotificationDispatcher(Map<String, ChannelAdapter> adapters) {\n        this.adapters = Map.copyOf(adapters);\n    }\n\n    public boolean send(String channelKey, String address, String body) {\n        ChannelAdapter adapter = adapters.get(channelKey);\n        if (adapter == null) throw new IllegalArgumentException(\"Unsupported channel: \" + channelKey);\n        return adapter.deliver(address, body);\n    }\n}",
+      "step9Tradeoffs": [
+        {
+          "decision": "Decorator Stack vs Hardcoded Retry Inside Each Adapter",
+          "rationale": "Decorator avoids duplicating retry & audit logic across 5 separate vendor adapters."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        "Follow-up: How do you prevent duplicate notifications if a client retries the exact same request? (Include an `idempotencyKey` on `NotificationMessage` checked against a short-TTL deduplication store before calling adapters.)"
+      ]
+    }
+  },
+  {
+    "id": "ex-rate-limiter",
+    "problemId": "lld-rate-limiter-sdk",
+    "slug": "rate-limiter",
+    "title": "Rate Limiter Library",
+    "subtitle": "Pluggable Token Bucket & Sliding Window algorithms, per-client concurrency & injectable Clock",
+    "difficulty": "Hard",
+    "estimatedMinutes": 45,
+    "conceptsCovered": [
+      "Strategy Pattern",
+      "Factory",
+      "ConcurrentHashMap",
+      "Clock Dependency Injection"
+    ],
+    "sortOrder": 10,
+    "walkthrough": {
+      "step1Requirements": {
+        "functional": [
+          "Expose `RateLimitDecision tryAcquire(String clientKey)` returning allowed/denied, remaining quota, and `retryAfterMs`.",
+          "Support multiple algorithms: Token Bucket, Fixed Window Counter, and Sliding Window Log.",
+          "Allow per-tier rules (Free user: 60 req/min; Pro user: 600 req/min)."
+        ],
+        "nonFunctional": [
+          "Thread-safe under thousands of concurrent threads with minimal lock contention (per-key isolation).",
+          "Deterministic unit testing without `Thread.sleep()` via injectable `Clock`.",
+          "Bounded memory (evict inactive client keys to prevent leaks)."
+        ],
+        "assumptions": [
+          "In-process JVM library with a storage interface ready to plug in Redis Lua scripts later."
+        ]
+      },
+      "step2Entities": [
+        {
+          "name": "RateLimiter",
+          "kind": "Interface",
+          "attributes": [],
+          "methods": [
+            "tryAcquire(clientKey): RateLimitDecision"
+          ],
+          "responsibility": "Uniform contract for API filters and services."
+        },
+        {
+          "name": "RateLimitDecision",
+          "kind": "Value Object",
+          "attributes": [
+            "allowed",
+            "remaining",
+            "retryAfterMs"
+          ],
+          "methods": [],
+          "responsibility": "Rich response carrying HTTP X-RateLimit headers."
+        },
+        {
+          "name": "TokenBucketLimiter",
+          "kind": "Class (Strategy)",
+          "attributes": [
+            "buckets: ConcurrentHashMap",
+            "capacity",
+            "refillPerSec",
+            "clock"
+          ],
+          "methods": [
+            "tryAcquire(key)"
+          ],
+          "responsibility": "O(1) memory burst-tolerant limiter."
+        },
+        {
+          "name": "SlidingWindowLogLimiter",
+          "kind": "Class (Strategy)",
+          "attributes": [
+            "logs: ConcurrentHashMap<String, Deque<Long>>",
+            "limit",
+            "windowMs"
+          ],
+          "methods": [
+            "tryAcquire(key)"
+          ],
+          "responsibility": "Exact timestamp-based rolling window enforcement."
+        }
+      ],
+      "step3Relationships": [
+        {
+          "from": "ApiRateLimitFilter",
+          "to": "RateLimiter",
+          "type": "Aggregation (o--)",
+          "cardinality": "1 → 1",
+          "note": "Filter depends solely on RateLimiter abstraction."
+        },
+        {
+          "from": "RateLimiterFactory",
+          "to": "RateLimiter",
+          "type": "Dependency (..>)",
+          "cardinality": "creates",
+          "note": "Constructs configured algorithm cleanly."
+        }
+      ],
+      "step4Solid": [
+        {
+          "principle": "OCP",
+          "application": "Adding `LeakyBucketLimiter` or `SlidingWindowCounterLimiter` adds one class with zero filter changes."
+        },
+        {
+          "principle": "DIP",
+          "application": "Injecting `java.time.Clock` decouples refill math from system wall time."
+        }
+      ],
+      "step5Patterns": [
+        {
+          "pattern": "Strategy Pattern",
+          "why": "Allows swapping Token Bucket, Sliding Window Log, or Leaky Bucket per endpoint/tier."
+        },
+        {
+          "pattern": "Factory Method",
+          "why": "Hides algorithm config wiring behind clean `RateLimiterFactory.tokenBucket(...)` builders."
+        }
+      ],
+      "step6ClassDiagram": "classDiagram\n    class RateLimiter {\n        <<interface>>\n        +tryAcquire(String clientKey) RateLimitDecision\n    }\n    class RateLimitDecision {\n        <<ValueObject>>\n        +boolean allowed\n        +long remaining\n        +long retryAfterMs\n    }\n    class TokenBucketLimiter {\n        -ConcurrentHashMap~String, Bucket~ buckets\n        -Clock clock\n        +tryAcquire(String clientKey) RateLimitDecision\n    }\n    class SlidingWindowLogLimiter {\n        -ConcurrentHashMap~String, Deque~Long~~ logs\n        -Clock clock\n        +tryAcquire(String clientKey) RateLimitDecision\n    }\n    RateLimiter <|.. TokenBucketLimiter\n    RateLimiter <|.. SlidingWindowLogLimiter\n    RateLimiter ..> RateLimitDecision",
+      "step7SequenceDescription": "HTTP filter calls tryAcquire(userKey); TokenBucketLimiter fetches the client’s isolated Bucket via ConcurrentHashMap, synchronizes ONLY that single client’s bucket, refills elapsed tokens, and returns RateLimitDecision.",
+      "step7SequenceDiagram": "sequenceDiagram\n    participant Filter as RateLimitFilter\n    participant Lim as TokenBucketLimiter\n    participant Map as ConcurrentHashMap\n    participant B as ClientBucket(user42)\n    Filter->>Lim: tryAcquire(\"user42\")\n    Lim->>Map: computeIfAbsent(\"user42\")\n    Map-->>Lim: ClientBucket\n    Lim->>B: synchronized refillAndConsume(now)\n    B-->>Lim: RateLimitDecision(allowed=true, rem=59)\n    Lim-->>Filter: allow + set X-RateLimit-Remaining",
+      "step8JavaCode": "import java.time.Clock;\nimport java.util.concurrent.ConcurrentHashMap;\n\npublic record RateLimitDecision(boolean allowed, long remaining, long retryAfterMs) {}\n\npublic final class TokenBucketLimiter {\n    private final long capacity;\n    private final double tokensPerMilli;\n    private final Clock clock;\n    private final ConcurrentHashMap<String, Bucket> buckets = new ConcurrentHashMap<>();\n\n    private static final class Bucket {\n        double tokens;\n        long lastRefillMs;\n        Bucket(double tokens, long nowMs) { this.tokens = tokens; this.lastRefillMs = nowMs; }\n    }\n\n    public TokenBucketLimiter(long capacity, double tokensPerSecond, Clock clock) {\n        this.capacity = capacity;\n        this.tokensPerMilli = tokensPerSecond / 1000.0;\n        this.clock = clock;\n    }\n\n    public RateLimitDecision tryAcquire(String clientKey) {\n        long now = clock.millis();\n        Bucket bucket = buckets.computeIfAbsent(clientKey, k -> new Bucket(capacity, now));\n        synchronized (bucket) {\n            double refilled = Math.max(0, now - bucket.lastRefillMs) * tokensPerMilli;\n            bucket.tokens = Math.min(capacity, bucket.tokens + refilled);\n            bucket.lastRefillMs = now;\n            if (bucket.tokens >= 1.0) {\n                bucket.tokens -= 1.0;\n                return new RateLimitDecision(true, (long) Math.floor(bucket.tokens), 0);\n            }\n            long waitMs = (long) Math.ceil((1.0 - bucket.tokens) / tokensPerMilli);\n            return new RateLimitDecision(false, 0, waitMs);\n        }\n    }\n}",
+      "step9Tradeoffs": [
+        {
+          "decision": "Token Bucket vs Sliding Window Log",
+          "rationale": "Token Bucket needs only 16 bytes per client (O(1) RAM) and tolerates healthy micro-bursts; Sliding Window Log needs O(limit) RAM per client for exact precision."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        "Follow-up: How do you prevent `buckets` from growing unboundedly over 30 days of unique IPs? (Back it with a bounded LRU / Caffeine cache with `expireAfterAccess(10 minutes)`.)"
+      ]
+    }
+  },
+  {
+    "id": "ex-logging-framework",
+    "problemId": "lld-logging-framework",
+    "slug": "logging-framework",
+    "title": "Logging Framework (Log4j / SLF4J LLD)",
+    "subtitle": "Severity levels, Chain of Responsibility filters, pluggable Formatters & non-blocking Async Appenders",
+    "difficulty": "Medium",
+    "estimatedMinutes": 40,
+    "conceptsCovered": [
+      "Chain of Responsibility",
+      "Strategy",
+      "Singleton",
+      "Observer/Appenders",
+      "Async Bounded Queue"
+    ],
+    "sortOrder": 11,
+    "walkthrough": {
+      "step1Requirements": {
+        "functional": [
+          "Support ordered log levels: `DEBUG < INFO < WARN < ERROR < FATAL` with dynamic runtime threshold filtering.",
+          "Format log events cleanly via pluggable Formatters (PlainText, Structured JSON with correlationId).",
+          "Write simultaneously to multiple output sinks (Console, RollingFile, RemoteHttp) via Appenders.",
+          "Provide non-blocking asynchronous logging so app threads never wait on slow disk or network I/O."
+        ],
+        "nonFunctional": [
+          "Thread-safe across hundreds of concurrent worker threads.",
+          "Bounded memory under log storms (priority shedding instead of OOM) + graceful JVM shutdown flush."
+        ],
+        "assumptions": [
+          "Capture timestamp and calling thread name synchronously on the caller thread before async enqueue."
+        ]
+      },
+      "step2Entities": [
+        {
+          "name": "LogEvent",
+          "kind": "Value Object (Immutable)",
+          "attributes": [
+            "timestamp",
+            "level",
+            "loggerName",
+            "threadName",
+            "message",
+            "correlationId"
+          ],
+          "methods": [],
+          "responsibility": "Immutable log payload captured on the caller thread."
+        },
+        {
+          "name": "Logger",
+          "kind": "Class (Facade)",
+          "attributes": [
+            "name",
+            "minLevel",
+            "dispatcher"
+          ],
+          "methods": [
+            "debug",
+            "info",
+            "warn",
+            "error",
+            "fatal"
+          ],
+          "responsibility": "Entry point checking level threshold before allocating/enqueueing."
+        },
+        {
+          "name": "LogFormatter",
+          "kind": "Interface (Strategy)",
+          "attributes": [],
+          "methods": [
+            "format(LogEvent): String"
+          ],
+          "responsibility": "Renders event into Text or JSON line."
+        },
+        {
+          "name": "LogAppender",
+          "kind": "Interface (Sink)",
+          "attributes": [],
+          "methods": [
+            "append(LogEvent)"
+          ],
+          "responsibility": "Writes formatted log to Console, File, or Remote HTTP sink."
+        },
+        {
+          "name": "AsyncLogDispatcher",
+          "kind": "Class (Producer-Consumer)",
+          "attributes": [
+            "queue: ArrayBlockingQueue",
+            "appenders",
+            "workerThread"
+          ],
+          "methods": [
+            "enqueue(event)",
+            "shutdownAndFlush()"
+          ],
+          "responsibility": "Decouples caller latency from I/O with priority backpressure."
+        }
+      ],
+      "step3Relationships": [
+        {
+          "from": "LoggerManager",
+          "to": "Logger",
+          "type": "Composition (*--)",
+          "cardinality": "1 → 1..*",
+          "note": "Caches named loggers via ConcurrentHashMap."
+        },
+        {
+          "from": "AsyncLogDispatcher",
+          "to": "LogAppender",
+          "type": "Aggregation (o--)",
+          "cardinality": "1 → 1..*",
+          "note": "Fans out each event to all registered sinks."
+        },
+        {
+          "from": "LogAppender",
+          "to": "LogFormatter",
+          "type": "Aggregation (o--)",
+          "cardinality": "1 → 1",
+          "note": "Each sink can choose Text or JSON formatting independently."
+        }
+      ],
+      "step4Solid": [
+        {
+          "principle": "SRP",
+          "application": "Filtering (Logger), serialization (LogFormatter), transport (LogAppender), and async buffering (AsyncLogDispatcher) each own one job."
+        },
+        {
+          "principle": "OCP",
+          "application": "Plug in a KafkaAppender or XmlFormatter without touching Logger."
+        }
+      ],
+      "step5Patterns": [
+        {
+          "pattern": "Chain of Responsibility",
+          "why": "Severity-level handlers or filter pipelines inspect/enrich/filter events sequentially."
+        },
+        {
+          "pattern": "Strategy Pattern",
+          "why": "Swap PlainTextFormatter (local dev) and JsonFormatter (prod ELK/Datadog) per appender."
+        },
+        {
+          "pattern": "Singleton (Bill Pugh)",
+          "why": "LoggerManager maintains one central registry of loggers and lifecycle shutdown hooks."
+        }
+      ],
+      "step6ClassDiagram": "classDiagram\n    class LoggerManager {\n        -ConcurrentHashMap~String, Logger~ loggers\n        +static getLogger(String name) Logger\n    }\n    class Logger {\n        -LogLevel minLevel\n        -AsyncLogDispatcher dispatcher\n        +info(String msg) void\n        +error(String msg) void\n    }\n    class AsyncLogDispatcher {\n        -BlockingQueue~LogEvent~ queue\n        -List~LogAppender~ appenders\n        +enqueue(LogEvent evt) void\n    }\n    class LogAppender {\n        <<interface>>\n        +append(LogEvent evt) void\n    }\n    class LogFormatter {\n        <<interface>>\n        +format(LogEvent evt) String\n    }\n    LoggerManager *-- Logger\n    Logger --> AsyncLogDispatcher\n    AsyncLogDispatcher o-- LogAppender\n    LogAppender o-- LogFormatter",
+      "step7SequenceDescription": "Caller thread checks minLevel in nanoseconds, captures immutable LogEvent, enqueues non-blockingly into ArrayBlockingQueue, and returns immediately while background worker flushes to formatted Appenders.",
+      "step7SequenceDiagram": "sequenceDiagram\n    participant App as AppThread\n    participant Log as Logger\n    participant Q as BoundedQueue\n    participant W as WorkerThread\n    participant Sink as RollingFileAppender\n    App->>Log: info(\"Order placed\")\n    Log->>Q: offer(LogEvent) [non-blocking]\n    Log-->>App: returns in <1 microsecond\n    W->>Q: take()\n    W->>Sink: append(LogEvent) -> format & write disk",
+      "step8JavaCode": "import java.time.Instant;\nimport java.util.List;\nimport java.util.concurrent.ArrayBlockingQueue;\nimport java.util.concurrent.BlockingQueue;\nimport java.util.concurrent.atomic.AtomicLong;\n\npublic enum LogLevel { DEBUG, INFO, WARN, ERROR, FATAL }\n\npublic record LogEvent(Instant timestamp, LogLevel level, String logger, String thread, String message) {}\n\npublic final class AsyncLogDispatcher {\n    private final BlockingQueue<LogEvent> queue;\n    private final List<java.util.function.Consumer<LogEvent>> appenders;\n    private final AtomicLong droppedCount = new AtomicLong();\n\n    public AsyncLogDispatcher(int capacity, List<java.util.function.Consumer<LogEvent>> appenders) {\n        this.queue = new ArrayBlockingQueue<>(capacity);\n        this.appenders = List.copyOf(appenders);\n    }\n\n    public void enqueue(LogEvent event) {\n        // Priority backpressure: drop low-severity events when >80% full; preserve ERROR/FATAL\n        if (event.level().ordinal() <= LogLevel.INFO.ordinal() && queue.remainingCapacity() < queue.size() / 4) {\n            droppedCount.incrementAndGet();\n            return;\n        }\n        if (!queue.offer(event)) droppedCount.incrementAndGet();\n    }\n\n    public void drainOnce() {\n        LogEvent event = queue.poll();\n        if (event != null) appenders.forEach(a -> a.accept(event));\n    }\n}",
+      "step9Tradeoffs": [
+        {
+          "decision": "Bounded Queue with Priority Shedding vs Unbounded Queue",
+          "rationale": "Protects business service JVM heap from OOM during downstream outage log storms."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        "Follow-up: Why capture `Thread.currentThread().getName()` and `Instant.now()` inside `Logger.log()` rather than inside the background worker? (Otherwise every log would report the worker thread name and delayed flush timestamp!)"
+      ]
+    }
+  },
+  {
+    "id": "ex-vending-machine",
+    "problemId": "lld-vending-machine",
+    "slug": "vending-machine",
+    "title": "Vending Machine",
+    "subtitle": "Classic GoF State Machine (Idle -> HasMoney -> Dispensing), slot inventory & exact change return",
+    "difficulty": "Easy",
+    "estimatedMinutes": 35,
+    "conceptsCovered": [
+      "State Pattern",
+      "Chain of Responsibility",
+      "Inventory Encapsulation",
+      "Atomic Rollback"
+    ],
+    "sortOrder": 12,
+    "walkthrough": {
+      "step1Requirements": {
+        "functional": [
+          "Display available products with slot codes (A1, A2), prices, and remaining quantities.",
+          "Accept coins/notes, allow product selection, validate sufficient balance and stock.",
+          "Dispense selected product and return exact change; support Cancel/Refund anytime before dispensing.",
+          "Allow technician restocking and cash collection in Maintenance mode."
+        ],
+        "nonFunctional": [
+          "Reject illegal operations cleanly (e.g., selecting product with ₹0 inserted or dispensing out-of-stock slot).",
+          "Never dispense product if exact change cannot be returned."
+        ],
+        "assumptions": [
+          "Single customer interaction at a time; prices stored in integer rupees/cents."
+        ]
+      },
+      "step2Entities": [
+        {
+          "name": "VendingMachine",
+          "kind": "Class (State Context)",
+          "attributes": [
+            "state: VendingState",
+            "inventory: Inventory",
+            "cashDrawer",
+            "currentBalance",
+            "selectedCode"
+          ],
+          "methods": [
+            "insertMoney",
+            "selectSlot",
+            "dispense",
+            "cancel"
+          ],
+          "responsibility": "Public facade delegating every action to active VendingState."
+        },
+        {
+          "name": "VendingState",
+          "kind": "Interface (State)",
+          "attributes": [],
+          "methods": [
+            "insertMoney",
+            "selectSlot",
+            "dispense",
+            "cancel"
+          ],
+          "responsibility": "Defines valid behavior per machine state."
+        },
+        {
+          "name": "Inventory",
+          "kind": "Class",
+          "attributes": [
+            "slots: Map<String, ProductSlot>"
+          ],
+          "methods": [
+            "isInStock(code)",
+            "deductOne(code)",
+            "restock(code, qty)"
+          ],
+          "responsibility": "Guards product quantities and prices per physical coil."
+        },
+        {
+          "name": "ChangeCalculator",
+          "kind": "Class",
+          "attributes": [
+            "coinCounts: Map<Integer, Integer>"
+          ],
+          "methods": [
+            "planChange(amount)",
+            "commitChange(plan)"
+          ],
+          "responsibility": "Pre-validates and dispenses exact change coins."
+        }
+      ],
+      "step3Relationships": [
+        {
+          "from": "VendingMachine",
+          "to": "VendingState",
+          "type": "Aggregation (o--)",
+          "cardinality": "1 → 1",
+          "note": "Transitions across Idle -> HasMoney -> Dispensing."
+        },
+        {
+          "from": "VendingMachine",
+          "to": "Inventory",
+          "type": "Composition (*--)",
+          "cardinality": "1 → 1",
+          "note": "Machine exclusively owns its slot inventory."
+        }
+      ],
+      "step4Solid": [
+        {
+          "principle": "SRP",
+          "application": "State transition rules, slot inventory management, and coin change math live in distinct classes."
+        },
+        {
+          "principle": "OCP",
+          "application": "Adding a `OutOfServiceState` or `CardTapPaymentState` requires zero changes to `IdleState`."
+        }
+      ],
+      "step5Patterns": [
+        {
+          "pattern": "State Pattern",
+          "why": "The textbook ideal use case — 4 crisp states (`Idle`, `HasMoney`, `Dispensing`, `Maintenance`) eliminate nested conditionals."
+        },
+        {
+          "pattern": "Chain of Responsibility",
+          "why": "Breaks change amount across available ₹20, ₹10, ₹5, ₹2, ₹1 coins."
+        }
+      ],
+      "step6ClassDiagram": "classDiagram\n    class VendingMachine {\n        -VendingState state\n        -Inventory inventory\n        -int insertedAmount\n        +insertMoney(int amt) void\n        +selectProduct(String code) void\n        +cancel() int\n    }\n    class VendingState {\n        <<interface>>\n        +insertMoney(VendingMachine m, int amt) void\n        +selectProduct(VendingMachine m, String code) void\n        +dispense(VendingMachine m) void\n        +cancel(VendingMachine m) void\n    }\n    class IdleState\n    class HasMoneyState\n    class DispensingState\n    class Inventory {\n        -Map~String, ProductSlot~ slots\n        +hasStock(String code) boolean\n        +deduct(String code) Product\n    }\n    VendingMachine o-- VendingState\n    VendingMachine *-- Inventory\n    VendingState <|.. IdleState\n    VendingState <|.. HasMoneyState\n    VendingState <|.. DispensingState",
+      "step7SequenceDescription": "Customer inserts ₹50, selects ₹35 Soda (A1), HasMoneyState verifies stock & exact ₹15 change availability BEFORE transitioning to DispensingState and returning to IdleState.",
+      "step7SequenceDiagram": "sequenceDiagram\n    participant User\n    participant VM as VendingMachine\n    participant State as HasMoneyState\n    participant Inv as Inventory\n    participant Chg as ChangeCalculator\n    User->>VM: selectProduct(\"A1\")\n    VM->>State: selectProduct(vm, \"A1\")\n    State->>Inv: checkStockAndPrice(\"A1\") -> 35\n    State->>Chg: planChange(50 - 35 = 15)\n    Chg-->>State: OK {10:1, 5:1}\n    State->>VM: transitionTo(DispensingState) -> dispense & return 15 -> IdleState",
+      "step8JavaCode": "public final class VendingMachine {\n    private VendingState state = new IdleState();\n    private int insertedBalance = 0;\n\n    public void transitionTo(VendingState next) { this.state = next; }\n    public void addBalance(int amount) {\n        if (amount <= 0) throw new IllegalArgumentException(\"Invalid coin/note\");\n        this.insertedBalance += amount;\n    }\n    public int refundAll() { int refund = insertedBalance; insertedBalance = 0; return refund; }\n    public int getInsertedBalance() { return insertedBalance; }\n\n    public void insertMoney(int amount) { state.insertMoney(this, amount); }\n    public void cancel() { state.cancel(this); }\n}\n\ninterface VendingState {\n    default void insertMoney(VendingMachine m, int amount) { throw new IllegalStateException(\"Not allowed now\"); }\n    default void cancel(VendingMachine m) { throw new IllegalStateException(\"Nothing to cancel\"); }\n}\n\nfinal class IdleState implements VendingState {\n    @Override public void insertMoney(VendingMachine m, int amount) {\n        m.addBalance(amount);\n        m.transitionTo(new HasMoneyState());\n    }\n}\n\nfinal class HasMoneyState implements VendingState {\n    @Override public void insertMoney(VendingMachine m, int amount) { m.addBalance(amount); }\n    @Override public void cancel(VendingMachine m) {\n        m.refundAll();\n        m.transitionTo(new IdleState());\n    }\n}",
+      "step9Tradeoffs": [
+        {
+          "decision": "Stateless Reusable State Singletons vs `new State()` Per Transition",
+          "rationale": "Because state classes hold zero instance fields, caching one `IdleState` instance per machine avoids unnecessary allocations."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        "Follow-up: How would you support purchasing multiple items in a single cart before paying? (Extend `HasMoneyState` to `CartSelectionState` holding a `List<String> selectedCodes` and sum prices before change validation.)"
+      ]
+    }
+  },
+  {
+    "id": "ex-bookmyshow-booking",
+    "problemId": "lld-bookmyshow-booking",
+    "slug": "bookmyshow-booking-system",
+    "title": "BookMyShow-Style Event & Ticket Booking System",
+    "subtitle": "Multi-city venues, tiered seat categories, distributed-ready TTL seat locks, webhooks & dynamic pricing",
+    "difficulty": "Hard",
+    "estimatedMinutes": 50,
+    "conceptsCovered": [
+      "Association Entity",
+      "Optimistic & Pessimistic Locking",
+      "Strategy",
+      "Observer",
+      "Idempotency"
+    ],
+    "sortOrder": 13,
+    "walkthrough": {
+      "step1Requirements": {
+        "functional": [
+          "Support multiple Cities -> Venues/Cinemas -> Halls/Screens -> Events/Shows with tiered seating (VIP, Gold, Silver).",
+          "Search events by city, title, language, and date.",
+          "Hold up to 10 seats per user for 10 minutes with real-time countdown.",
+          "Process payment with idempotent webhook confirmation and generate QR-coded e-tickets."
+        ],
+        "nonFunctional": [
+          "Zero double-bookings even when 5,000 fans tap the exact same front-row concert seat simultaneously.",
+          "Idempotent payment webhook handling (duplicate Razorpay/Stripe webhooks must never issue duplicate tickets)."
+        ],
+        "assumptions": [
+          "Pricing varies by seat tier, weekend surge, and coupon policies."
+        ]
+      },
+      "step2Entities": [
+        {
+          "name": "Venue & Hall",
+          "kind": "Entities",
+          "attributes": [
+            "venueId",
+            "city",
+            "halls",
+            "physicalSeats"
+          ],
+          "methods": [
+            "getSeatLayout()"
+          ],
+          "responsibility": "Static physical venue hierarchy."
+        },
+        {
+          "name": "EventShow",
+          "kind": "Entity",
+          "attributes": [
+            "showId",
+            "eventId",
+            "hallId",
+            "startTime",
+            "seatInventory"
+          ],
+          "methods": [
+            "availableSeats(now)"
+          ],
+          "responsibility": "One scheduled performance owning bookable ShowSeats."
+        },
+        {
+          "name": "ShowSeat",
+          "kind": "Entity",
+          "attributes": [
+            "id",
+            "tier",
+            "status",
+            "version",
+            "lockOwner",
+            "lockExpiresAt"
+          ],
+          "methods": [
+            "tryHold(user, ttl)",
+            "confirm(user)"
+          ],
+          "responsibility": "Inventory unit guarded by optimistic `version` + TTL."
+        },
+        {
+          "name": "BookingOrder",
+          "kind": "Aggregate Root",
+          "attributes": [
+            "orderId",
+            "idempotencyKey",
+            "seatIds",
+            "amountPaise",
+            "status"
+          ],
+          "methods": [
+            "markConfirmed(txnRef)",
+            "markExpired()"
+          ],
+          "responsibility": "Ensures idempotent checkout and refund state integrity."
+        },
+        {
+          "name": "TierPricingStrategy",
+          "kind": "Interface",
+          "attributes": [],
+          "methods": [
+            "calculateTotal(show, seats, coupon)"
+          ],
+          "responsibility": "Computes tiered + surge + promo ticket totals."
+        }
+      ],
+      "step3Relationships": [
+        {
+          "from": "Venue",
+          "to": "Hall",
+          "type": "Composition (*--)",
+          "cardinality": "1 → 1..*",
+          "note": "Halls belong strictly to their Venue."
+        },
+        {
+          "from": "EventShow",
+          "to": "ShowSeat",
+          "type": "Composition (*--)",
+          "cardinality": "1 → 1..*",
+          "note": "Bookable seats belong to one EventShow."
+        },
+        {
+          "from": "BookingOrder",
+          "to": "ShowSeat",
+          "type": "Association (-->)",
+          "cardinality": "0..* → 1..10",
+          "note": "Max 10 seats per checkout order."
+        }
+      ],
+      "step4Solid": [
+        {
+          "principle": "SRP",
+          "application": "Venue catalog, lock arbitration, tiered pricing, and webhook reconciliation each have dedicated classes."
+        },
+        {
+          "principle": "DIP",
+          "application": "`SeatLockStore` interface allows swapping in-process `ReentrantLock` for Redis/PostgreSQL `SELECT FOR UPDATE` cleanly."
+        }
+      ],
+      "step5Patterns": [
+        {
+          "pattern": "Strategy Pattern",
+          "why": "Event pricing differs drastically across Concerts (Early Bird/VIP), Movies (Matinee/IMAX), and Sports."
+        },
+        {
+          "pattern": "Observer Pattern",
+          "why": "On `BookingConfirmedEvent`, independent listeners generate QR PDF, email receipt, and update seat heatmaps."
+        },
+        {
+          "pattern": "Repository + Optimistic Locking",
+          "why": "Versioned `ShowSeat` updates prevent lost writes across horizontally scaled backend nodes."
+        }
+      ],
+      "step6ClassDiagram": "classDiagram\n    class EventShow {\n        -String showId\n        -Instant startTime\n        -List~ShowSeat~ seats\n    }\n    class ShowSeat {\n        -String id\n        -String tier\n        -SeatStatus status\n        -long version\n        -Instant lockExpiresAt\n    }\n    class SeatLockStore {\n        <<interface>>\n        +acquireHolds(String userId, List~String~ seatIds, Duration ttl) HoldToken\n        +releaseHolds(String holdId) void\n    }\n    class CheckoutOrchestrator {\n        -SeatLockStore lockStore\n        -TierPricingStrategy pricer\n        +initiateHold(HoldReq req) BookingOrder\n        +handlePaymentWebhook(String idempotencyKey, String orderId) BookingOrder\n    }\n    EventShow *-- ShowSeat\n    CheckoutOrchestrator o-- SeatLockStore\n    CheckoutOrchestrator --> EventShow",
+      "step7SequenceDescription": "Idempotent payment webhook arrives twice due to network retry; CheckoutOrchestrator detects already-CONFIRMED status and returns the existing ticket safely without re-charging or erroring.",
+      "step7SequenceDiagram": "sequenceDiagram\n    participant PG as PaymentWebhook\n    participant Orch as CheckoutOrchestrator\n    participant Repo as BookingRepository\n    participant Lock as SeatLockStore\n    PG->>Orch: webhook(orderId, idempotencyKey, PAID)\n    Orch->>Repo: findByOrderId(orderId)\n    Repo-->>Orch: Booking(PENDING)\n    Orch->>Lock: verifyHoldAndCommitBooked(orderId)\n    Lock-->>Orch: BOOKED\n    Orch->>Repo: save(CONFIRMED)\n    PG->>Orch: duplicate webhook(orderId, idempotencyKey, PAID)\n    Orch-->>PG: 200 OK (idempotent no-op)",
+      "step8JavaCode": "import java.time.Instant;\nimport java.util.concurrent.atomic.AtomicLong;\n\npublic final class VersionedShowSeat {\n    private final String seatId;\n    private final AtomicLong version = new AtomicLong(0);\n    private String status = \"AVAILABLE\";\n    private String lockOwner;\n    private Instant lockExpiresAt;\n\n    public VersionedShowSeat(String seatId) { this.seatId = seatId; }\n\n    public synchronized boolean tryHold(String userId, long expectedVersion, Instant now, Instant expiresAt) {\n        if (version.get() != expectedVersion) return false; // Optimistic concurrency guard\n        boolean expired = \"LOCKED\".equals(status) && lockExpiresAt != null && now.isAfter(lockExpiresAt);\n        if (!\"AVAILABLE\".equals(status) && !expired) return false;\n        this.status = \"LOCKED\";\n        this.lockOwner = userId;\n        this.lockExpiresAt = expiresAt;\n        this.version.incrementAndGet();\n        return true;\n    }\n\n    public String getSeatId() { return seatId; }\n    public long getVersion() { return version.get(); }\n}",
+      "step9Tradeoffs": [
+        {
+          "decision": "Optimistic Version Guard vs Pessimistic Row Lock",
+          "rationale": "Optimistic locking shines on typical cinema shows with low contention; for Taylor Swift-scale drops, upgrade `SeatLockStore` to Redis `SET NX PX` / short pessimistic `SELECT FOR UPDATE SKIP LOCKED`."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        "Follow-up: How do you handle a user requesting \"any 4 adjacent seats in Gold tier\"? (Add a `ContiguousSeatFinder` strategy scanning row bitmasks / sliding windows per tier.)"
+      ]
+    }
+  },
+  {
+    "id": "ex-ride-booking",
+    "problemId": "lld-ride-booking",
+    "slug": "ride-booking-system",
+    "title": "Ride Booking System (Uber / Ola LLD)",
+    "subtitle": "Rider & Driver models, Trip state machine, pluggable Matching & Surge Pricing strategies & atomic offer acceptance",
+    "difficulty": "Hard",
+    "estimatedMinutes": 50,
+    "conceptsCovered": [
+      "State Machine",
+      "Strategy Pattern",
+      "Observer Pattern",
+      "Atomic CAS",
+      "Value Objects"
+    ],
+    "sortOrder": 14,
+    "walkthrough": {
+      "step1Requirements": {
+        "functional": [
+          "Riders request a trip by specifying pickup/drop `GeoLocation` and vehicle tier (Mini, Sedan, XL, Auto).",
+          "Compute upfront fare estimates using distance, ETA, base fare, and dynamic surge multipliers.",
+          "Match nearby available drivers using pluggable matching policies and dispatch ride offers.",
+          "Track strict Trip lifecycle (`REQUESTED -> DRIVER_ASSIGNED -> ARRIVING -> IN_PROGRESS -> COMPLETED / CANCELLED`) and collect two-way ratings."
+        ],
+        "nonFunctional": [
+          "Strictly ONE driver may win an accepted ride offer (prevent double-assignment race conditions).",
+          "Decouple matching algorithms and surge pricing rules from Trip orchestration."
+        ],
+        "assumptions": [
+          "Drivers stream periodic `GeoLocation` updates into an in-memory/spatial `DriverLocationIndex`."
+        ]
+      },
+      "step2Entities": [
+        {
+          "name": "GeoLocation",
+          "kind": "Value Object (Immutable)",
+          "attributes": [
+            "lat",
+            "lng"
+          ],
+          "methods": [
+            "distanceKmTo(other)"
+          ],
+          "responsibility": "Immutable coordinates + Haversine distance math."
+        },
+        {
+          "name": "Driver",
+          "kind": "Entity",
+          "attributes": [
+            "driverId",
+            "vehicle",
+            "location",
+            "rating",
+            "available: AtomicBoolean"
+          ],
+          "methods": [
+            "tryLockForTrip()",
+            "releaseFromTrip()"
+          ],
+          "responsibility": "Manages driver availability and live coordinates."
+        },
+        {
+          "name": "RideTrip",
+          "kind": "Aggregate Root",
+          "attributes": [
+            "tripId",
+            "riderId",
+            "driverId",
+            "pickup",
+            "drop",
+            "status: AtomicReference<TripStatus>",
+            "farePaise"
+          ],
+          "methods": [
+            "tryAssignDriver(driverId)",
+            "startTrip()",
+            "completeTrip()",
+            "cancel()"
+          ],
+          "responsibility": "Enforces atomic single-winner driver assignment and trip state transitions."
+        },
+        {
+          "name": "DriverMatchingStrategy",
+          "kind": "Interface",
+          "attributes": [],
+          "methods": [
+            "rankCandidates(pickup, tier, drivers)"
+          ],
+          "responsibility": "Pluggable ranking (NearestDriver, HighestRatedNearby)."
+        },
+        {
+          "name": "FarePricingStrategy",
+          "kind": "Interface",
+          "attributes": [],
+          "methods": [
+            "estimatePaise(distanceKm, durationMin, surge)"
+          ],
+          "responsibility": "Pluggable pricing (Standard, Surge, CorporateSubscription)."
+        }
+      ],
+      "step3Relationships": [
+        {
+          "from": "RideTrip",
+          "to": "GeoLocation",
+          "type": "Composition (*--)",
+          "cardinality": "1 → 2",
+          "note": "Immutable pickup and drop Value Objects."
+        },
+        {
+          "from": "RideBookingService",
+          "to": "DriverMatchingStrategy",
+          "type": "Aggregation (o--)",
+          "cardinality": "1 → 1",
+          "note": "Swappable matching engine."
+        },
+        {
+          "from": "RideBookingService",
+          "to": "FarePricingStrategy",
+          "type": "Aggregation (o--)",
+          "cardinality": "1 → 1",
+          "note": "Swappable dynamic fare rules."
+        }
+      ],
+      "step4Solid": [
+        {
+          "principle": "SRP",
+          "application": "Trip state transitions (RideTrip), spatial ranking (DriverMatchingStrategy), and fare calculation (FarePricingStrategy) stay independent."
+        },
+        {
+          "principle": "OCP",
+          "application": "Introduce `CarpoolMatchingStrategy` or `AirportFlatFareStrategy` with zero modifications to `RideBookingService`."
+        }
+      ],
+      "step5Patterns": [
+        {
+          "pattern": "State Machine",
+          "why": "Prevents completing a trip before it starts or assigning a driver to a cancelled trip."
+        },
+        {
+          "pattern": "Strategy Pattern",
+          "why": "Both Driver Matching and Surge Fare Pricing evolve rapidly by city and product tier."
+        },
+        {
+          "pattern": "Observer Pattern",
+          "why": "Trip transitions emit events to Rider live map, Driver app, Billing service, and Safety SOS monitor."
+        }
+      ],
+      "step6ClassDiagram": "classDiagram\n    class RideBookingService {\n        -DriverMatchingStrategy matcher\n        -FarePricingStrategy pricer\n        +requestRide(String riderId, GeoLocation from, GeoLocation to) RideTrip\n        +acceptOffer(String tripId, String driverId) boolean\n    }\n    class RideTrip {\n        -String tripId\n        -AtomicReference~TripStatus~ status\n        -String driverId\n        +tryAssignDriver(String driverId) boolean\n        +startTrip() void\n        +completeTrip() void\n    }\n    class DriverMatchingStrategy {\n        <<interface>>\n        +findBestDrivers(GeoLocation pickup, List~Driver~ pool) List~Driver~\n    }\n    class FarePricingStrategy {\n        <<interface>>\n        +computeFarePaise(double km, int mins, double surge) long\n    }\n    RideBookingService --> RideTrip\n    RideBookingService o-- DriverMatchingStrategy\n    RideBookingService o-- FarePricingStrategy",
+      "step7SequenceDescription": "Two drivers tap Accept simultaneously; `RideTrip.tryAssignDriver()` runs `AtomicReference.compareAndSet(REQUESTED, DRIVER_ASSIGNED)` so strictly Driver 1 wins and Driver 2 immediately gets \"Offer Taken\".",
+      "step7SequenceDiagram": "sequenceDiagram\n    participant D1 as Driver 1\n    participant D2 as Driver 2\n    participant Svc as RideBookingService\n    participant Trip as RideTrip\n    D1->>Svc: acceptOffer(tripId, D1)\n    D2->>Svc: acceptOffer(tripId, D2)\n    Svc->>Trip: tryAssignDriver(D1) [CAS REQUESTED->ASSIGNED]\n    Trip-->>Svc: true (WINNER!)\n    Svc->>Trip: tryAssignDriver(D2) [CAS fails: already ASSIGNED]\n    Trip-->>Svc: false\n    Svc-->>D1: TripAssigned(pickup details)\n    Svc-->>D2: OfferAlreadyTaken",
+      "step8JavaCode": "import java.util.concurrent.atomic.AtomicReference;\n\npublic enum TripStatus { REQUESTED, DRIVER_ASSIGNED, IN_PROGRESS, COMPLETED, CANCELLED }\n\npublic final class RideTrip {\n    private final String tripId;\n    private final AtomicReference<TripStatus> status = new AtomicReference<>(TripStatus.REQUESTED);\n    private volatile String assignedDriverId;\n\n    public RideTrip(String tripId) { this.tripId = tripId; }\n\n    // Wait-free atomic CAS ensures strictly ONE driver can win a broadcast offer\n    public boolean tryAssignDriver(String driverId) {\n        if (status.compareAndSet(TripStatus.REQUESTED, TripStatus.DRIVER_ASSIGNED)) {\n            this.assignedDriverId = driverId;\n            return true;\n        }\n        return false;\n    }\n\n    public void startTrip() {\n        if (!status.compareAndSet(TripStatus.DRIVER_ASSIGNED, TripStatus.IN_PROGRESS)) {\n            throw new IllegalStateException(\"Cannot start trip from status \" + status.get());\n        }\n    }\n\n    public void completeTrip() {\n        if (!status.compareAndSet(TripStatus.IN_PROGRESS, TripStatus.COMPLETED)) {\n            throw new IllegalStateException(\"Cannot complete trip from status \" + status.get());\n        }\n    }\n\n    public String getTripId() { return tripId; }\n    public String getAssignedDriverId() { return assignedDriverId; }\n    public TripStatus getStatus() { return status.get(); }\n}",
+      "step9Tradeoffs": [
+        {
+          "decision": "Broadcast Offer to Top-K Drivers vs Sequential 1-by-1 Offer",
+          "rationale": "Sequential 1-by-1 with 10s timeout avoids frustrating losing drivers; Broadcast-to-3 cuts pickup latency in dense areas — both work cleanly with CAS on `RideTrip`."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        "Follow-up: How do you handle cancellation fees when a rider cancels 4 minutes AFTER a driver was assigned vs within 30 seconds of requesting? (Attach a `CancellationFeeStrategy` inspecting `status` and elapsed time since `assignedAt`.)"
+      ]
+    }
+  },
+  {
+    "id": "ex-snake-and-ladder",
+    "problemId": "lld-snake-and-ladder",
+    "slug": "snake-and-ladder-game",
+    "title": "Snake and Ladder Game",
+    "subtitle": "Configurable N×N multiplayer board game with pluggable dice strategies, jump entities, and turn-based engine.",
+    "difficulty": "Easy",
+    "estimatedMinutes": 35,
+    "conceptsCovered": [
+      "Strategy Pattern",
+      "Observer Pattern",
+      "Composition",
+      "Single Responsibility"
+    ],
+    "sortOrder": 15,
+    "walkthrough": {
+      "step1Requirements": {
+        "functional": [
+          "Support configurable board size (default 100 cells) with custom snakes (head > tail) and ladders (start < end).",
+          "Support 2 or more players taking turns in round-robin order using a configurable number of dice.",
+          "Move player by dice roll; apply snake or ladder jump automatically when landing on its start cell.",
+          "Declare winner when a player lands exactly on the final cell (or continues until N-1 players finish)."
+        ],
+        "nonFunctional": [
+          "Validate board setup at construction time to prevent snake/ladder cycles or out-of-bounds jumps.",
+          "Keep game rules extensible (e.g., extra turn on rolling 6, crooked dice for testing)."
+        ],
+        "assumptions": [
+          "Single-JVM turn-based execution; no network multiplayer synchronization required in core engine.",
+          "No cell can simultaneously host both a snake head and a ladder start."
+        ]
+      },
+      "step2Entities": [
+        {
+          "name": "Board",
+          "kind": "Class",
+          "attributes": [
+            "int size",
+            "Map<Integer, Jump> jumps"
+          ],
+          "methods": [
+            "int resolvePosition(int pos)",
+            "boolean isWinningCell(int pos)"
+          ],
+          "responsibility": "Owns board boundaries and O(1) lookup of snakes and ladders."
+        },
+        {
+          "name": "Jump",
+          "kind": "Class",
+          "attributes": [
+            "int start",
+            "int end",
+            "JumpType type"
+          ],
+          "methods": [
+            "int getStart()",
+            "int getEnd()"
+          ],
+          "responsibility": "Unified immutable value object representing either a Snake (start > end) or Ladder (start < end)."
+        },
+        {
+          "name": "DiceStrategy",
+          "kind": "Interface",
+          "attributes": [],
+          "methods": [
+            "int roll()"
+          ],
+          "responsibility": "Pluggable dice rolling behavior (StandardDice, MultiDice, DeterministicTestDice)."
+        },
+        {
+          "name": "Player",
+          "kind": "Class",
+          "attributes": [
+            "String id",
+            "String name",
+            "int position"
+          ],
+          "methods": [
+            "int getPosition()",
+            "void setPosition(int pos)"
+          ],
+          "responsibility": "Tracks player identity and current board position."
+        },
+        {
+          "name": "GameEngine",
+          "kind": "Class",
+          "attributes": [
+            "Board board",
+            "Deque<Player> turnQueue",
+            "DiceStrategy dice"
+          ],
+          "methods": [
+            "Player play()",
+            "MoveResult playTurn(Player p)"
+          ],
+          "responsibility": "Coordinates turn order, move execution, win detection, and event notifications."
+        }
+      ],
+      "step3Relationships": [
+        {
+          "from": "GameEngine",
+          "to": "Board",
+          "type": "Composition",
+          "cardinality": "1 -> 1",
+          "note": "Each game session owns its configured Board."
+        },
+        {
+          "from": "Board",
+          "to": "Jump",
+          "type": "Composition",
+          "cardinality": "1 -> 0..*",
+          "note": "Board stores validated Jump entries keyed by start cell."
+        },
+        {
+          "from": "GameEngine",
+          "to": "DiceStrategy",
+          "type": "Aggregation",
+          "cardinality": "1 -> 1",
+          "note": "Injected strategy allows deterministic unit testing and multi-dice variants."
+        },
+        {
+          "from": "GameEngine",
+          "to": "Player",
+          "type": "Aggregation",
+          "cardinality": "1 -> 2..*",
+          "note": "Turn order maintained via ArrayDeque<Player>."
+        }
+      ],
+      "step4Solid": [
+        {
+          "principle": "SRP",
+          "application": "Board validates jumps, DiceStrategy handles randomness, and GameEngine only orchestrates turns."
+        },
+        {
+          "principle": "OCP",
+          "application": "Adding special power-up tiles or crooked dice requires new implementations without modifying GameEngine."
+        },
+        {
+          "principle": "DIP",
+          "application": "GameEngine depends on DiceStrategy interface rather than java.util.Random directly."
+        }
+      ],
+      "step5Patterns": [
+        {
+          "pattern": "Strategy",
+          "why": "Decouples dice rolling (single die, two dice, deterministic mock die) from turn orchestration."
+        },
+        {
+          "pattern": "Observer",
+          "why": "Broadcasts move, snake-bite, ladder-climb, and win events to CLI/UI/audit listeners cleanly."
+        }
+      ],
+      "step6ClassDiagram": "classDiagram\n    class GameEngine {\n        -Board board\n        -DiceStrategy dice\n        -Deque~Player~ players\n        +play() Player\n    }\n    class Board {\n        -int size\n        -Map~Integer,Jump~ jumps\n        +resolvePosition(int) int\n    }\n    class Jump {\n        -int start\n        -int end\n    }\n    class DiceStrategy {\n        <<interface>>\n        +roll() int\n    }\n    class Player {\n        -String name\n        -int position\n    }\n    GameEngine *-- Board\n    Board *-- Jump\n    GameEngine o-- DiceStrategy\n    GameEngine o-- Player",
+      "step7SequenceDescription": "GameEngine dequeues current player, rolls DiceStrategy, computes tentative cell, resolves snakes/ladders via Board, updates player position, and checks winning condition.",
+      "step7SequenceDiagram": "sequenceDiagram\n    participant G as GameEngine\n    participant D as DiceStrategy\n    participant B as Board\n    participant P as Player\n    G->>D: roll()\n    D-->>G: steps\n    G->>B: resolvePosition(pos + steps)\n    B-->>G: finalPos\n    G->>P: setPosition(finalPos)\n    G->>B: isWinningCell(finalPos)",
+      "step8JavaCode": "import java.util.*;\n\ninterface DiceStrategy {\n    int roll();\n}\n\nclass StandardDice implements DiceStrategy {\n    private final int diceCount;\n    private final Random random = new Random();\n    StandardDice(int diceCount) { this.diceCount = diceCount; }\n    @Override public int roll() {\n        int sum = 0;\n        for (int i = 0; i < diceCount; i++) sum += 1 + random.nextInt(6);\n        return sum;\n    }\n}\n\nrecord Jump(int start, int end) {\n    Jump {\n        if (start == end) throw new IllegalArgumentException(\"Jump start and end cannot match\");\n    }\n}\n\nclass Board {\n    private final int size;\n    private final Map<Integer, Jump> jumps = new HashMap<>();\n    Board(int size, List<Jump> jumpList) {\n        this.size = size;\n        for (Jump j : jumpList) {\n            if (j.start() <= 1 || j.start() >= size || j.end() < 1 || j.end() > size)\n                throw new IllegalArgumentException(\"Jump out of bounds: \" + j);\n            if (jumps.containsKey(j.start()))\n                throw new IllegalArgumentException(\"Duplicate jump at cell \" + j.start());\n            jumps.put(j.start(), j);\n        }\n    }\n    int resolvePosition(int current, int steps) {\n        int next = current + steps;\n        if (next > size) return current;\n        return jumps.containsKey(next) ? jumps.get(next).end() : next;\n    }\n    boolean isWinner(int pos) { return pos == size; }\n}\n\nclass Player {\n    final String name;\n    int position = 0;\n    Player(String name) { this.name = name; }\n}\n\nclass SnakeLadderGame {\n    private final Board board;\n    private final DiceStrategy dice;\n    private final Deque<Player> turns;\n    SnakeLadderGame(Board board, DiceStrategy dice, List<Player> players) {\n        this.board = board;\n        this.dice = dice;\n        this.turns = new ArrayDeque<>(players);\n    }\n    Player play() {\n        while (turns.size() > 1) {\n            Player p = turns.poll();\n            int roll = dice.roll();\n            p.position = board.resolvePosition(p.position, roll);\n            if (board.isWinner(p.position)) return p;\n            turns.offer(p);\n        }\n        return turns.peek();\n    }\n}",
+      "step9Tradeoffs": [
+        {
+          "decision": "Unified Jump class vs separate Snake and Ladder classes",
+          "rationale": "Both map a start cell to an end cell; unifying into Jump eliminates duplicate lookup tables while validation preserves direction invariants."
+        },
+        {
+          "decision": "Board map lookup vs Cell array of objects",
+          "rationale": "Map<Integer, Jump> uses O(K) memory for K jumps instead of allocating N cell objects for huge boards."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        "How do you guarantee no infinite snake-ladder loops during board initialization? Run cycle detection (visited set) when chaining jumps.",
+        "How would you support rolling three consecutive 6s cancelling the turn? Track consecutiveSixes in TurnState inside GameEngine."
+      ]
+    }
+  },
+  {
+    "id": "ex-meeting-room-booking",
+    "problemId": "lld-meeting-room-booking",
+    "slug": "meeting-room-booking-system",
+    "title": "Meeting Room Booking System",
+    "subtitle": "Thread-safe office conference room scheduler with interval conflict checks, room filtering, and calendar notifications.",
+    "difficulty": "Medium",
+    "estimatedMinutes": 45,
+    "conceptsCovered": [
+      "Concurrency & Locking",
+      "Strategy Pattern",
+      "Observer Pattern",
+      "Interval Tree / TreeMap"
+    ],
+    "sortOrder": 16,
+    "walkthrough": {
+      "step1Requirements": {
+        "functional": [
+          "Add/manage meeting rooms with capacity, floor, location, and amenities (projector, whiteboard, VC).",
+          "Find available rooms for a requested [startTime, endTime) interval and minimum attendee capacity.",
+          "Book an available room atomically, cancel bookings, and view a room's daily schedule.",
+          "Notify invited participants on booking confirmation, update, or cancellation."
+        ],
+        "nonFunctional": [
+          "Prevent double-booking under concurrent booking requests for overlapping time slots.",
+          "Fast availability queries: O(log B) per room using ordered interval structures.",
+          "Extensible room selection policy (best-fit capacity, closest floor, least utilized)."
+        ],
+        "assumptions": [
+          "Time intervals are half-open [start, end) so back-to-back meetings [10:00, 11:00) and [11:00, 12:00) do NOT conflict.",
+          "Bookings are scoped to a single organization with UTC timestamps."
+        ]
+      },
+      "step2Entities": [
+        {
+          "name": "MeetingRoom",
+          "kind": "Class",
+          "attributes": [
+            "String id",
+            "String name",
+            "int capacity",
+            "Set<Amenity> amenities",
+            "ReentrantLock lock",
+            "TreeMap<Instant, Booking> schedule"
+          ],
+          "methods": [
+            "boolean isAvailable(TimeInterval slot)",
+            "Booking reserve(Booking b)"
+          ],
+          "responsibility": "Encapsulates room metadata, per-room lock, and sorted non-overlapping bookings."
+        },
+        {
+          "name": "TimeInterval",
+          "kind": "Record",
+          "attributes": [
+            "Instant start",
+            "Instant end"
+          ],
+          "methods": [
+            "boolean overlaps(TimeInterval other)"
+          ],
+          "responsibility": "Immutable validated time range where start < end."
+        },
+        {
+          "name": "Booking",
+          "kind": "Class",
+          "attributes": [
+            "String id",
+            "String roomId",
+            "String organizerId",
+            "List<String> attendees",
+            "TimeInterval interval",
+            "BookingStatus status"
+          ],
+          "methods": [
+            "void cancel()"
+          ],
+          "responsibility": "Represents a confirmed or cancelled reservation."
+        },
+        {
+          "name": "RoomSelectionStrategy",
+          "kind": "Interface",
+          "attributes": [],
+          "methods": [
+            "Optional<MeetingRoom> select(List<MeetingRoom> candidates, int headcount)"
+          ],
+          "responsibility": "Selects the optimal room (e.g., BestFitCapacityStrategy)."
+        },
+        {
+          "name": "BookingService",
+          "kind": "Class",
+          "attributes": [
+            "Map<String, MeetingRoom> rooms",
+            "RoomSelectionStrategy strategy",
+            "List<NotificationObserver> observers"
+          ],
+          "methods": [
+            "Booking bookRoom(...)",
+            "void cancelBooking(String bookingId)"
+          ],
+          "responsibility": "Orchestrates search, atomic per-room reservation, and attendee notifications."
+        }
+      ],
+      "step3Relationships": [
+        {
+          "from": "BookingService",
+          "to": "MeetingRoom",
+          "type": "Aggregation",
+          "cardinality": "1 -> 1..*",
+          "note": "Manages catalog of conference rooms."
+        },
+        {
+          "from": "MeetingRoom",
+          "to": "Booking",
+          "type": "Composition",
+          "cardinality": "1 -> 0..*",
+          "note": "Room calendar stores active non-overlapping bookings sorted by start time."
+        },
+        {
+          "from": "Booking",
+          "to": "TimeInterval",
+          "type": "Composition",
+          "cardinality": "1 -> 1",
+          "note": "Value object encapsulating interval overlap logic."
+        },
+        {
+          "from": "BookingService",
+          "to": "NotificationObserver",
+          "type": "Aggregation",
+          "cardinality": "1 -> 0..*",
+          "note": "Dispatches email/Slack/calendar invites asynchronously."
+        }
+      ],
+      "step4Solid": [
+        {
+          "principle": "SRP",
+          "application": "TimeInterval owns overlap math, MeetingRoom owns per-room concurrency & schedule, BookingService orchestrates workflows."
+        },
+        {
+          "principle": "OCP",
+          "application": "New selection policies (e.g., VIP priority, floor affinity) plug in via RoomSelectionStrategy."
+        },
+        {
+          "principle": "ISP",
+          "application": "Separate ReadOnlyCalendarView from RoomAdminManagement operations."
+        }
+      ],
+      "step5Patterns": [
+        {
+          "pattern": "Strategy",
+          "why": "Allows swapping room ranking policies (Best-Fit Capacity vs Round-Robin) without altering booking logic."
+        },
+        {
+          "pattern": "Observer",
+          "why": "Decouples booking confirmation/cancellation from email, calendar invite, and Slack notifications."
+        }
+      ],
+      "step6ClassDiagram": "classDiagram\n    class BookingService {\n        -Map~String,MeetingRoom~ rooms\n        -RoomSelectionStrategy strategy\n        +bookRoom(req) Booking\n        +cancelBooking(id) void\n    }\n    class MeetingRoom {\n        -String id\n        -int capacity\n        -ReentrantLock lock\n        -TreeMap~Instant,Booking~ calendar\n        +tryReserve(Booking) boolean\n    }\n    class Booking {\n        -String id\n        -TimeInterval interval\n        -BookingStatus status\n    }\n    class TimeInterval {\n        -Instant start\n        -Instant end\n        +overlaps(TimeInterval) boolean\n    }\n    BookingService o-- MeetingRoom\n    MeetingRoom *-- Booking\n    Booking *-- TimeInterval",
+      "step7SequenceDescription": "BookingService filters eligible rooms, picks best candidate, acquires that room's ReentrantLock, checks floor/ceiling neighbors in TreeMap in O(log B), inserts booking, releases lock, and notifies attendees.",
+      "step7SequenceDiagram": "sequenceDiagram\n    participant U as Organizer\n    participant S as BookingService\n    participant R as MeetingRoom\n    participant N as NotificationObserver\n    U->>S: bookRoom(slot, headcount, attendees)\n    S->>R: lock() & check TreeMap floor/ceiling\n    R-->>S: reserved Booking\n    S->>R: unlock()\n    S->>N: notifyBooked(booking)\n    S-->>U: Booking Confirmation",
+      "step8JavaCode": "import java.time.Instant;\nimport java.util.*;\nimport java.util.concurrent.locks.ReentrantLock;\n\nrecord TimeInterval(Instant start, Instant end) {\n    TimeInterval {\n        if (!start.isBefore(end)) throw new IllegalArgumentException(\"Start must be before end\");\n    }\n    boolean overlaps(TimeInterval o) {\n        return start.isBefore(o.end) && o.start.isBefore(end);\n    }\n}\n\nclass Booking {\n    final String id;\n    final String roomId;\n    final String organizerId;\n    final TimeInterval interval;\n    boolean cancelled = false;\n    Booking(String id, String roomId, String organizerId, TimeInterval interval) {\n        this.id = id; this.roomId = roomId; this.organizerId = organizerId; this.interval = interval;\n    }\n}\n\nclass MeetingRoom {\n    final String id;\n    final int capacity;\n    private final ReentrantLock lock = new ReentrantLock();\n    private final TreeMap<Instant, Booking> calendar = new TreeMap<>();\n    MeetingRoom(String id, int capacity) { this.id = id; this.capacity = capacity; }\n\n    boolean tryReserve(Booking booking) {\n        lock.lock();\n        try {\n            var prev = calendar.floorEntry(booking.interval.start());\n            if (prev != null && prev.getValue().interval.overlaps(booking.interval)) return false;\n            var next = calendar.ceilingEntry(booking.interval.start());\n            if (next != null && next.getValue().interval.overlaps(booking.interval)) return false;\n            calendar.put(booking.interval.start(), booking);\n            return true;\n        } finally {\n            lock.unlock();\n        }\n    }\n\n    void cancel(Instant start) {\n        lock.lock();\n        try { calendar.remove(start); } finally { lock.unlock(); }\n    }\n}",
+      "step9Tradeoffs": [
+        {
+          "decision": "Per-room ReentrantLock vs global BookingService lock",
+          "rationale": "Per-room locking lets bookings for Room A and Room B proceed in parallel with zero contention."
+        },
+        {
+          "decision": "TreeMap floor/ceiling O(log B) vs linear list scan O(B)",
+          "rationale": "Because intervals in a room are mutually disjoint, checking only the immediate floor and ceiling entries guarantees O(log B) conflict detection."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        "How would you support recurring weekly meetings? Generate occurrence intervals with a bounded horizon and use two-phase conflict validation before committing.",
+        "How does this scale across multiple backend nodes? Use PostgreSQL GiST exclusion constraint `EXCLUDE USING gist (room_id WITH =, tstzrange(start_at, end_at) WITH &&)`."
+      ]
+    }
+  }
+]

@@ -1,10 +1,12 @@
 package com.interviewpilot.notification;
 
+import com.interviewpilot.contest.ContestNotificationService;
 import jakarta.transaction.Transactional;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -12,12 +14,21 @@ import org.springframework.stereotype.Service;
 public class NotificationService {
 
     private final JdbcTemplate jdbc;
+    private final ContestNotificationService contestNotificationService;
 
-    public NotificationService(JdbcTemplate jdbc) {
+    public NotificationService(JdbcTemplate jdbc, @Lazy ContestNotificationService contestNotificationService) {
         this.jdbc = jdbc;
+        this.contestNotificationService = contestNotificationService;
     }
 
     public NotificationController.NotificationInboxResponse listInbox(UUID userId) {
+        // Catch-up sync ensures users logging in after scheduled reminder times receive due Saturday/Sunday/30m/5m alerts
+        try {
+            contestNotificationService.syncNotificationsForUser(userId);
+        } catch (Exception ignored) {
+            // Never block inbox reads if reminder sync encounters a transient issue
+        }
+
         List<NotificationController.NotificationView> items = jdbc.query(
                 "SELECT id, category, title, message, href, is_read, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50",
                 (rs, idx) -> new NotificationController.NotificationView(

@@ -1,0 +1,833 @@
+[
+  {
+    "id": "lld-pattern-singleton",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-singleton",
+    "categoryGroup": "Creational Patterns",
+    "title": "Singleton Pattern",
+    "difficulty": "Beginner",
+    "readMinutes": 12,
+    "sortOrder": 21,
+    "summary": "Guarantee a class has exactly one shared instance with a global access point — plus thread-safe Bill Pugh & Enum implementations.",
+    "content": {
+      "introduction": "Singleton is a creational design pattern that restricts instantiation of a class to a single shared instance across the JVM and provides a single global access point to it.",
+      "whatItMeans": "Instead of letting callers construct duplicate configuration registries, thread pools, or logger managers that waste memory or fight over resources, Singleton hides the constructor (`private`) and controls instance creation centrally.",
+      "whyImportant": "Understanding thread-safe Singleton creation (Double-Checked Locking with `volatile`, Bill Pugh static inner holder, and Java `enum`) is a classic LLD and Java concurrency interview staple — equally important is knowing why overusing Singleton hurts testability.",
+      "howItWorks": [
+        "Make the constructor `private` so external code cannot call `new`.",
+        "Use the Bill Pugh Static Holder idiom (`private static class Holder { static final ConfigManager INSTANCE = new ConfigManager(); }`) for lazy, lock-free thread safety guaranteed by JVM class initialization.",
+        "Or use a single-element Java `enum` (`enum AppRegistry { INSTANCE; }`) to defend automatically against reflection and serialization attacks."
+      ],
+      "whenToUse": [
+        "Shared, stateless or carefully synchronized global coordinators: Logger manager, Hardware device driver pool, Application configuration registry.",
+        "Note: In Spring Boot applications, prefer Spring-managed `@Service`/`@Component` singleton beans wired via Dependency Injection over static `getInstance()`."
+      ],
+      "whenNotToUse": [
+        "Any class holding mutable per-user or per-request state (causes severe race conditions).",
+        "Whenever you need easy mocking/parallel unit tests — static `getInstance()` creates hidden global coupling."
+      ],
+      "realWorldAnalogy": "A country’s Central Bank / Government Mint: there is only one official authority issuing currency; every citizen and bank references that single shared institution.",
+      "realWorldExamples": [
+        "`java.lang.Runtime.getRuntime()` in the JDK.",
+        "A Parking Lot’s central `LogManager` or `MetricsRegistry` coordinating writes across entry/exit gates."
+      ],
+      "diagrams": [
+        {
+          "title": "Singleton Pattern UML Class Diagram",
+          "caption": "Private constructor prevents direct instantiation; static getInstance() returns the single shared instance.",
+          "mermaid": "classDiagram\n    class LoggerManager {\n        -static volatile LoggerManager instance\n        -LogLevel rootLevel\n        -LoggerManager()\n        +static getInstance() LoggerManager\n        +log(LogLevel level, String msg) void\n    }\n    class ClientService {\n        +processOrder() void\n    }\n    ClientService ..> LoggerManager : calls getInstance()"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Thread-Safe Bill Pugh Holder & Double-Checked Locking Singleton",
+          "language": "java",
+          "filename": "LoggerManagerSingleton.java",
+          "code": "// Recommended: Lazy, thread-safe, zero-lock overhead via JVM class-loading guarantee\npublic final class LoggerManager {\n    private volatile String activeLevel = \"INFO\";\n\n    private LoggerManager() {}\n\n    private static final class Holder {\n        private static final LoggerManager INSTANCE = new LoggerManager();\n    }\n\n    public static LoggerManager getInstance() {\n        return Holder.INSTANCE;\n    }\n\n    public void setActiveLevel(String level) { this.activeLevel = level; }\n    public String getActiveLevel() { return activeLevel; }\n}"
+        }
+      ],
+      "advantages": [
+        "Controls shared resource access and prevents duplicate heavy allocations.",
+        "Lazy initialization defers cost until first use."
+      ],
+      "disadvantages": [
+        "Acts as hidden global state, making unit test isolation difficult if accessed statically.",
+        "Can break SRP by combining business logic with lifecycle management."
+      ],
+      "commonMistakes": [
+        "Forgetting `volatile` in Double-Checked Locking, which allows another thread to observe a partially constructed object due to instruction reordering.",
+        "Using Singleton everywhere instead of Dependency Injection."
+      ],
+      "interviewRelevance": "Common interview questions: \"Why is `volatile` required in double-checked locking?\", \"How can reflection/serialization break Singleton?\", and \"Why prefer Spring DI singletons over static `getInstance()`?\"",
+      "keyTakeaways": [
+        "Prefer Bill Pugh static inner holder or single-element `enum` for classic Java Singletons.",
+        "In modern backend architectures, prefer DI-managed singletons for testability."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Singleton Pattern",
+          "url": "https://refactoring.guru/design-patterns/singleton",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-factory-method",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-factory-method",
+    "categoryGroup": "Creational Patterns",
+    "title": "Factory Method Pattern",
+    "difficulty": "Beginner",
+    "readMinutes": 12,
+    "sortOrder": 22,
+    "summary": "Delegate object creation to subclasses or factory methods so callers work only with product interfaces.",
+    "content": {
+      "introduction": "Factory Method defines an interface or abstract method for creating an object, letting subclasses or concrete creators decide which concrete product class to instantiate.",
+      "whatItMeans": "Instead of scattering `new EmailNotification()`, `new SmsNotification()`, and `new PushNotification()` across your codebase, callers invoke a factory method returning the `Notification` interface — decoupling object construction from object usage.",
+      "whyImportant": "Eliminates tight coupling to concrete constructors and lets you introduce new product types cleanly under the Open/Closed Principle.",
+      "howItWorks": [
+        "Define a common Product interface (`NotificationChannel`, `Vehicle`, `Parser`).",
+        "Define a Creator base class/interface with a factory method (`createChannel()`), optionally surrounded by shared orchestration logic.",
+        "Concrete Creators (`EmailNotificationCreator`, `SmsNotificationCreator`) override the factory method to instantiate the specific product."
+      ],
+      "whenToUse": [
+        "When a framework or library cannot anticipate the exact concrete class it must create.",
+        "When object creation involves validation, configuration lookup, or subtype selection."
+      ],
+      "whenNotToUse": [
+        "When creating a single simple concrete object that will never vary — just call `new`!"
+      ],
+      "realWorldAnalogy": "A logistics company plans delivery routes identically, whether a RoadLogistics branch creates a `Truck` or a SeaLogistics branch creates a `Ship`.",
+      "realWorldExamples": [
+        "`java.util.Calendar.getInstance()`, `NumberFormat.getInstance()`, and `LoggerFactory.getLogger(...)` in SLF4J.",
+        "Notification dispatchers creating channel-specific senders (`Email`, `SMS`, `Push`)."
+      ],
+      "diagrams": [
+        {
+          "title": "Factory Method Pattern UML Class Diagram",
+          "caption": "NotificationCreator orchestrates sending through the Notification interface while subclasses supply the concrete channel.",
+          "mermaid": "classDiagram\n    class Notification {\n        <<interface>>\n        +deliver(String to, String body) void\n    }\n    class EmailNotification {\n        +deliver(String to, String body) void\n    }\n    class SmsNotification {\n        +deliver(String to, String body) void\n    }\n    class NotificationCreator {\n        <<abstract>>\n        +notifyUser(String to, String body) void\n        #createNotification()* Notification\n    }\n    class EmailCreator {\n        #createNotification() Notification\n    }\n    class SmsCreator {\n        #createNotification() Notification\n    }\n    Notification <|.. EmailNotification\n    Notification <|.. SmsNotification\n    NotificationCreator <|-- EmailCreator\n    NotificationCreator <|-- SmsCreator\n    EmailCreator ..> EmailNotification : creates\n    SmsCreator ..> SmsNotification : creates"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Factory Method Decoupling Creation from Orchestration",
+          "language": "java",
+          "filename": "NotificationFactoryMethod.java",
+          "code": "public interface Notification {\n    void deliver(String recipient, String message);\n}\n\npublic final class EmailNotification implements Notification {\n    @Override public void deliver(String recipient, String message) {\n        System.out.println(\"[EMAIL] -> \" + recipient + \": \" + message);\n    }\n}\n\npublic final class SmsNotification implements Notification {\n    @Override public void deliver(String recipient, String message) {\n        System.out.println(\"[SMS] -> \" + recipient + \": \" + message);\n    }\n}\n\npublic abstract class NotificationCreator {\n    // Shared workflow relies exclusively on the factory method abstraction\n    public void sendAlert(String recipient, String message) {\n        Notification notification = createNotification();\n        notification.deliver(recipient, message);\n    }\n\n    protected abstract Notification createNotification();\n}\n\npublic final class EmailNotificationCreator extends NotificationCreator {\n    @Override protected Notification createNotification() { return new EmailNotification(); }\n}"
+        }
+      ],
+      "advantages": [
+        "Decouples callers from concrete classes (DIP & OCP).",
+        "Centralizes complex initialization logic in one place (SRP)."
+      ],
+      "disadvantages": [
+        "Requires extra creator subclasses for each product type if full GoF hierarchy is used."
+      ],
+      "commonMistakes": [
+        "Confusing Simple Factory (a single static `if/else` helper) with GoF Factory Method (polymorphic creation via subclasses/factories)."
+      ],
+      "interviewRelevance": "Frequently tested alongside Abstract Factory (\"When do you upgrade from Factory Method to Abstract Factory?\").",
+      "keyTakeaways": [
+        "Factory Method creates ONE product type polymorphically.",
+        "Encapsulates `new` so client workflows only see the Product interface."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Factory Method Pattern",
+          "url": "https://refactoring.guru/design-patterns/factory-method",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-abstract-factory",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-abstract-factory",
+    "categoryGroup": "Creational Patterns",
+    "title": "Abstract Factory Pattern",
+    "difficulty": "Intermediate",
+    "readMinutes": 13,
+    "sortOrder": 23,
+    "summary": "Create entire families of compatible, related objects without coupling client code to concrete classes.",
+    "content": {
+      "introduction": "Abstract Factory provides an interface for creating families of related or dependent objects without specifying their concrete classes.",
+      "whatItMeans": "When your system supports multiple coherent ecosystems — such as India Payments (`UpiPayment` + `GstInvoice`) vs US Payments (`AchPayment` + `SalesTaxInvoice`), or Light UI vs Dark UI components — Abstract Factory guarantees you never accidentally mix an India payment object with a US tax invoice!",
+      "whyImportant": "Prevents incompatible cross-family object combinations and keeps high-level orchestration completely independent of concrete regional or cloud-provider families.",
+      "howItWorks": [
+        "Define abstract product interfaces for each member of the family (`PaymentProcessor`, `TaxInvoiceGenerator`).",
+        "Define an `AbstractFactory` interface (`RegionBillingFactory`) declaring creation methods for every product in the family.",
+        "Implement concrete factories (`IndiaBillingFactory`, `UsBillingFactory`) that return matching, guaranteed-compatible instances."
+      ],
+      "whenToUse": [
+        "You need to produce multiple related products that MUST belong to the same theme, cloud provider (AWS vs GCP), OS, or region."
+      ],
+      "whenNotToUse": [
+        "You only create a single product type — use Factory Method instead.",
+        "You frequently add NEW product types to the family (adding a new method to AbstractFactory breaks every concrete factory subclass)."
+      ],
+      "realWorldAnalogy": "A furniture store offers Modern, Victorian, and Minimalist factories — ordering from `ModernFurnitureFactory` guarantees your Chair, Sofa, and CoffeeTable all match stylistically.",
+      "realWorldExamples": [
+        "Multi-Cloud Infrastructure SDK: `CloudProviderFactory` produces matching `(BlobStorage, QueueClient, SecretVault)` for either AWS or GCP.",
+        "Cross-Region Checkout: `IndiaCheckoutFactory` produces `(RazorpayProcessor, GstReceipt)` while `EuCheckoutFactory` produces `(StripeSepaProcessor, VatReceipt)`."
+      ],
+      "diagrams": [
+        {
+          "title": "Abstract Factory Pattern UML Class Diagram",
+          "caption": "BillingFactory creates matching PaymentGateway and InvoiceGenerator families for each region.",
+          "mermaid": "classDiagram\n    class BillingFactory {\n        <<interface>>\n        +createGateway() PaymentGateway\n        +createInvoiceGenerator() InvoiceGenerator\n    }\n    class IndiaBillingFactory {\n        +createGateway() PaymentGateway\n        +createInvoiceGenerator() InvoiceGenerator\n    }\n    class UsBillingFactory {\n        +createGateway() PaymentGateway\n        +createInvoiceGenerator() InvoiceGenerator\n    }\n    class PaymentGateway {\n        <<interface>>\n        +charge(long minorUnits) String\n    }\n    class InvoiceGenerator {\n        <<interface>>\n        +generateTaxInvoice(String orderId) String\n    }\n    BillingFactory <|.. IndiaBillingFactory\n    BillingFactory <|.. UsBillingFactory\n    IndiaBillingFactory ..> PaymentGateway : creates Razorpay\n    IndiaBillingFactory ..> InvoiceGenerator : creates GST\n    UsBillingFactory ..> PaymentGateway : creates Stripe\n    UsBillingFactory ..> InvoiceGenerator : creates SalesTax"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Regional Billing Abstract Factory",
+          "language": "java",
+          "filename": "RegionalBillingAbstractFactory.java",
+          "code": "public interface PaymentGateway { String charge(long minorUnits); }\npublic interface InvoiceGenerator { String generate(String orderId); }\n\npublic interface RegionalBillingFactory {\n    PaymentGateway createGateway();\n    InvoiceGenerator createInvoiceGenerator();\n}\n\npublic final class IndiaBillingFactory implements RegionalBillingFactory {\n    @Override public PaymentGateway createGateway() { return amt -> \"RAZORPAY-INR-\" + amt; }\n    @Override public InvoiceGenerator createInvoiceGenerator() { return id -> \"GST-INV-\" + id; }\n}\n\npublic final class CheckoutOrchestrator {\n    private final PaymentGateway gateway;\n    private final InvoiceGenerator invoiceGenerator;\n\n    // Guaranteed compatible family regardless of which region factory is injected\n    public CheckoutOrchestrator(RegionalBillingFactory factory) {\n        this.gateway = factory.createGateway();\n        this.invoiceGenerator = factory.createInvoiceGenerator();\n    }\n\n    public String complete(String orderId, long minorUnits) {\n        return gateway.charge(minorUnits) + \" | \" + invoiceGenerator.generate(orderId);\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Guarantees product compatibility within a family.",
+        "Isolates concrete implementation classes from client workflows."
+      ],
+      "disadvantages": [
+        "Adding a brand-new product slot to the factory interface requires updating every concrete factory implementation."
+      ],
+      "commonMistakes": [
+        "Using Abstract Factory when there is only one product (over-engineering)."
+      ],
+      "interviewRelevance": "Classic question: \"Compare Factory Method vs Abstract Factory\" — Factory Method creates ONE product via inheritance/overriding; Abstract Factory creates FAMILIES of related products via object composition.",
+      "keyTakeaways": [
+        "Choose Abstract Factory whenever multiple objects must be created consistently as a matched family."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Abstract Factory Pattern",
+          "url": "https://refactoring.guru/design-patterns/abstract-factory",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-builder",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-builder",
+    "categoryGroup": "Creational Patterns",
+    "title": "Builder Pattern",
+    "difficulty": "Beginner",
+    "readMinutes": 12,
+    "sortOrder": 24,
+    "summary": "Construct complex, immutable objects step-by-step without telescopic 10-argument constructors.",
+    "content": {
+      "introduction": "Builder separates the step-by-step construction of a complex object from its final representation, making objects readable, immutable, and validated at `build()` time.",
+      "whatItMeans": "Have you ever seen `new HttpRequest(\"https://...\", \"POST\", null, null, 5000, true, false, null)`? Telescopic constructors are unreadable and error-prone. Builder replaces that mess with a fluent API: `HttpRequest.builder(url).method(\"POST\").timeoutMs(5000).retry(true).build()`.",
+      "whyImportant": "Enables immutable domain objects (`final` fields, zero setters) even when an object has 5–15 optional configuration parameters.",
+      "howItWorks": [
+        "Keep the target object’s fields `private final` and its constructor `private` (taking the Builder).",
+        "Create a nested `public static class Builder` with required fields in its constructor and fluent setter methods returning `this` for optional fields.",
+        "Validate cross-field invariants inside `build()` before returning the immutable instance."
+      ],
+      "whenToUse": [
+        "Objects with 4+ parameters, especially optional ones or parameters of the same type (`String`, `int`, `boolean`).",
+        "When you want immutability after construction without sacrificing readability."
+      ],
+      "whenNotToUse": [
+        "Simple objects with 1–3 required fields — a clean constructor or Java `record` is much simpler."
+      ],
+      "realWorldAnalogy": "Ordering a custom Subway sandwich or pizza: you pick bread, sauce, toppings, and cheese step-by-step, and once baked (`build()`), the finished meal is immutable.",
+      "realWorldExamples": [
+        "`java.net.http.HttpRequest.newBuilder()`, `StringBuilder`, and Lombok `@Builder`.",
+        "Constructing complex `InterviewSessionConfig` or `NotificationMessage` objects with optional metadata, retries, and schedules."
+      ],
+      "diagrams": [
+        {
+          "title": "Fluent Static Builder Pattern UML Class Diagram",
+          "caption": "HttpRequest has a private constructor and immutable fields populated via HttpRequestBuilder.",
+          "mermaid": "classDiagram\n    class HttpRequest {\n        -final String url\n        -final String method\n        -final int timeoutMs\n        -final int maxRetries\n        -HttpRequest(Builder b)\n        +static builder(String url) Builder\n    }\n    class Builder {\n        -final String url\n        -String method\n        -int timeoutMs\n        -int maxRetries\n        +method(String m) Builder\n        +timeoutMs(int ms) Builder\n        +maxRetries(int n) Builder\n        +build() HttpRequest\n    }\n    HttpRequest *-- Builder : nested static builder\n    Builder ..> HttpRequest : constructs immutable"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Immutable NotificationMessage with Validated Static Builder",
+          "language": "java",
+          "filename": "NotificationMessageBuilder.java",
+          "code": "import java.util.Objects;\n\npublic final class NotificationMessage {\n    private final String recipient;\n    private final String body;\n    private final String subject;\n    private final int maxRetries;\n    private final boolean highPriority;\n\n    private NotificationMessage(Builder b) {\n        this.recipient = b.recipient;\n        this.body = b.body;\n        this.subject = b.subject;\n        this.maxRetries = b.maxRetries;\n        this.highPriority = b.highPriority;\n    }\n\n    public static Builder builder(String recipient, String body) {\n        return new Builder(recipient, body);\n    }\n\n    public static final class Builder {\n        private final String recipient;\n        private final String body;\n        private String subject = \"\";\n        private int maxRetries = 3;\n        private boolean highPriority = false;\n\n        private Builder(String recipient, String body) {\n            this.recipient = Objects.requireNonNull(recipient);\n            this.body = Objects.requireNonNull(body);\n        }\n\n        public Builder subject(String subject) { this.subject = subject; return this; }\n        public Builder maxRetries(int maxRetries) { this.maxRetries = maxRetries; return this; }\n        public Builder highPriority(boolean highPriority) { this.highPriority = highPriority; return this; }\n\n        public NotificationMessage build() {\n            if (maxRetries < 0 || maxRetries > 10) {\n                throw new IllegalStateException(\"maxRetries must be between 0 and 10\");\n            }\n            return new NotificationMessage(this);\n        }\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Self-documenting call sites and strict immutability.",
+        "Cross-field validation runs atomically in `build()`."
+      ],
+      "disadvantages": [
+        "Duplicates field declarations between target class and builder class (mitigated by clean code or tooling)."
+      ],
+      "commonMistakes": [
+        "Forgetting to validate invariants inside `build()`, allowing invalid objects to be created."
+      ],
+      "interviewRelevance": "Great to mention when constructing complex configuration objects (RateLimiterConfig, HttpRequest, QuerySpec) cleanly.",
+      "keyTakeaways": [
+        "Use Builder for complex, multi-optional-parameter objects to keep them readable and immutable.",
+        "Put mandatory arguments in the Builder constructor so callers cannot forget them at compile time."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Builder Pattern",
+          "url": "https://refactoring.guru/design-patterns/builder",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-prototype",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-prototype",
+    "categoryGroup": "Creational Patterns",
+    "title": "Prototype Pattern",
+    "difficulty": "Intermediate",
+    "readMinutes": 11,
+    "sortOrder": 25,
+    "summary": "Clone pre-configured prototype instances instead of repeating expensive initialization — with deep vs shallow copy mastery.",
+    "content": {
+      "introduction": "Prototype creates new objects by copying an existing configured instance (the prototype) rather than instantiating from scratch through constructors.",
+      "whatItMeans": "When constructing an object requires expensive setup (parsing a large game board layout, loading a document template, or computing a heavy config tree), you build a prototype once, register it, and call `prototype.copy()` to spawn independent clones cheaply.",
+      "whyImportant": "Eliminates costly repeated initialization and lets you duplicate polymorphic objects without knowing their exact concrete subclass.",
+      "howItWorks": [
+        "Define a `Prototype<T>` interface with an explicit `T deepCopy()` method (prefer explicit copy constructors/methods over Java’s quirky `Cloneable`).",
+        "Perform a DEEP copy of all mutable nested collections/objects so mutating the clone never corrupts the original prototype!",
+        "Optionally store named templates in a `PrototypeRegistry` map."
+      ],
+      "whenToUse": [
+        "Expensive object initialization (game maps, UI canvas shapes, pre-populated document/email templates).",
+        "Duplicating an object through a base interface without coupling to its concrete class."
+      ],
+      "whenNotToUse": [
+        "Objects with circular references or external OS handles (sockets, DB connections) where deep copying is fragile or meaningless."
+      ],
+      "realWorldAnalogy": "Photocopying a master exam paper or duplicating a Figma component template instead of redrawing every box from scratch.",
+      "realWorldExamples": [
+        "Document / Slide Editors (Google Slides / Figma): duplicating a styled shape or slide with nested child elements.",
+        "Game Engines: spawning 50 enemy units by cloning a pre-configured `EnemyPrototype`."
+      ],
+      "diagrams": [
+        {
+          "title": "Prototype Pattern with Registry UML Class Diagram",
+          "caption": "TemplateRegistry stores prototype instances and returns independent deep copies on demand.",
+          "mermaid": "classDiagram\n    class DocumentPrototype {\n        <<interface>>\n        +deepCopy() DocumentPrototype\n    }\n    class ResumeTemplate {\n        -String theme\n        -List~String~ sections\n        +deepCopy() DocumentPrototype\n    }\n    class TemplateRegistry {\n        -Map~String, DocumentPrototype~ prototypes\n        +register(String key, DocumentPrototype p) void\n        +createCopy(String key) DocumentPrototype\n    }\n    DocumentPrototype <|.. ResumeTemplate\n    TemplateRegistry o-- DocumentPrototype"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Safe Deep-Copy Prototype Without Java Cloneable Pitfalls",
+          "language": "java",
+          "filename": "DocumentPrototype.java",
+          "code": "import java.util.ArrayList;\nimport java.util.List;\n\npublic interface Copyable<T> {\n    T deepCopy();\n}\n\npublic final class ResumeTemplate implements Copyable<ResumeTemplate> {\n    private String theme;\n    private final List<String> sections;\n\n    public ResumeTemplate(String theme, List<String> sections) {\n        this.theme = theme;\n        this.sections = new ArrayList<>(sections);\n    }\n\n    // Deep copy: new List prevents clone mutations from corrupting the master prototype\n    @Override\n    public ResumeTemplate deepCopy() {\n        return new ResumeTemplate(this.theme, new ArrayList<>(this.sections));\n    }\n\n    public List<String> getSections() { return sections; }\n}"
+        }
+      ],
+      "advantages": [
+        "Avoids repeated heavy construction overhead.",
+        "Clones concrete objects cleanly behind an interface."
+      ],
+      "disadvantages": [
+        "Deep copying deeply nested or cyclic object graphs requires careful maintenance."
+      ],
+      "commonMistakes": [
+        "Doing a shallow copy (`Object.clone()`), which shares mutable `List`/`Map` references between original and clone!"
+      ],
+      "interviewRelevance": "Interviewers love asking \"Shallow copy vs Deep copy\" and why Effective Java recommends copy constructors or `deepCopy()` over `java.lang.Cloneable`.",
+      "keyTakeaways": [
+        "Always verify whether mutable nested fields require deep copies.",
+        "Prefer a typed `deepCopy()` method or copy constructor over `Cloneable`."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Prototype Pattern",
+          "url": "https://refactoring.guru/design-patterns/prototype",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-adapter",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-adapter",
+    "categoryGroup": "Structural Patterns",
+    "title": "Adapter Pattern",
+    "difficulty": "Beginner",
+    "readMinutes": 12,
+    "sortOrder": 26,
+    "summary": "Translate an incompatible third-party or legacy class interface into the exact contract your domain expects.",
+    "content": {
+      "introduction": "Adapter is a structural pattern that wraps an existing class with an incompatible interface so it can seamlessly satisfy the interface expected by your client code.",
+      "whatItMeans": "Your checkout domain defines `PaymentGateway.charge(orderId, amountPaise)`, but Razorpay’s SDK expects `RazorpayClient.orders.create(JSONObject)` and Stripe expects `PaymentIntent.create(params)`. An `Adapter` translates between your clean domain contract and each external SDK’s quirky API.",
+      "whyImportant": "Protects your core domain from third-party SDK changes, legacy APIs, and vendor lock-in without modifying external libraries you do not own.",
+      "howItWorks": [
+        "Define your clean target interface (`PaymentGateway`).",
+        "Create an Adapter class (`RazorpayGatewayAdapter`) that IMPLEMENTS the target interface and COMPOSES (wraps) the third-party Adaptee (`RazorpaySdkClient`).",
+        "Inside adapter methods, translate domain arguments into SDK calls and convert SDK responses/exceptions back into domain types."
+      ],
+      "whenToUse": [
+        "Integrating third-party SDKs (Razorpay, Stripe, Twilio, AWS S3, Judge0) or legacy codebases into a clean domain architecture."
+      ],
+      "whenNotToUse": [
+        "When you own both classes and can simply refactor them directly to share a clean interface."
+      ],
+      "realWorldAnalogy": "A travel power plug adapter lets your Indian 3-pin laptop charger plug into a European 2-pin wall socket without rewiring the laptop or the hotel wall.",
+      "realWorldExamples": [
+        "`java.io.InputStreamReader` adapts a byte `InputStream` into a character `Reader`.",
+        "In a Notification System, `TwilioSmsAdapter` and `SendGridEmailAdapter` adapt external vendor SDKs to `ChannelAdapter`."
+      ],
+      "diagrams": [
+        {
+          "title": "Object Adapter Pattern UML Class Diagram",
+          "caption": "RazorpayAdapter implements PaymentGateway and delegates translated calls to the external RazorpaySdk.",
+          "mermaid": "classDiagram\n    class CheckoutService {\n        -PaymentGateway gateway\n        +pay(String orderId, long paise) Receipt\n    }\n    class PaymentGateway {\n        <<interface>>\n        +charge(String orderId, long paise) Receipt\n    }\n    class RazorpayAdapter {\n        -RazorpaySdk sdk\n        +charge(String orderId, long paise) Receipt\n    }\n    class RazorpaySdk {\n        +createOrderJson(String payload) String\n    }\n    CheckoutService --> PaymentGateway\n    PaymentGateway <|.. RazorpayAdapter\n    RazorpayAdapter --> RazorpaySdk : translates calls"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Object Adapter Wrapping a Third-Party SMS SDK",
+          "language": "java",
+          "filename": "SmsAdapter.java",
+          "code": "// Clean domain target interface\npublic interface SmsSender {\n    boolean sendSms(String phoneE164, String message);\n}\n\n// External third-party SDK we cannot modify\npublic final class LegacyTwilioClient {\n    public int dispatchText(String destination, String body, boolean unicode) {\n        return 200; // HTTP 200 OK\n    }\n}\n\n// Adapter bridges our domain contract to the external SDK\npublic final class TwilioSmsAdapter implements SmsSender {\n    private final LegacyTwilioClient client;\n\n    public TwilioSmsAdapter(LegacyTwilioClient client) {\n        this.client = client;\n    }\n\n    @Override\n    public boolean sendSms(String phoneE164, String message) {\n        int status = client.dispatchText(phoneE164, message, true);\n        return status >= 200 && status < 300;\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Upholds SRP (translation logic lives solely in the adapter) and OCP (swap vendors without touching business services)."
+      ],
+      "disadvantages": [
+        "Adds an extra wrapper class when used unnecessarily for internal code you already control."
+      ],
+      "commonMistakes": [
+        "Confusing Adapter (changes the interface to make incompatible things fit) with Decorator (keeps the SAME interface while layering extra behavior)."
+      ],
+      "interviewRelevance": "Essential in Notification System, ATM (BankServiceAdapter), and Payment Gateway LLD designs.",
+      "keyTakeaways": [
+        "Prefer Object Adapter (composition) over Class Adapter (inheritance).",
+        "Adapter changes the interface; Decorator keeps the interface and adds behavior."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Adapter Pattern",
+          "url": "https://refactoring.guru/design-patterns/adapter",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-decorator",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-decorator",
+    "categoryGroup": "Structural Patterns",
+    "title": "Decorator Pattern",
+    "difficulty": "Intermediate",
+    "readMinutes": 13,
+    "sortOrder": 27,
+    "summary": "Dynamically layer composable responsibilities (logging, retries, encryption, toppings) onto objects without subclass explosion.",
+    "content": {
+      "introduction": "Decorator attaches additional responsibilities to an object dynamically at runtime by wrapping it inside layers that implement the exact same interface.",
+      "whatItMeans": "Suppose a `NotificationSender` can optionally add Retry, Rate-Limiting, Audit-Logging, and Encryption. Using inheritance would require 2^4 = 16 subclasses (`EncryptedRetryingLoggedSender`!). With Decorator, you write 4 small wrappers and stack them in any order at runtime.",
+      "whyImportant": "Prevents combinatorial subclass explosion while keeping every cross-cutting concern small, focused (SRP), and freely composable (OCP).",
+      "howItWorks": [
+        "Define a common Component interface (`Coffee`, `DataSource`, `NotificationSender`).",
+        "Implement the core Concrete Component (`BaseEmailSender`).",
+        "Create Decorators that BOTH implement the interface AND wrap a reference to another Component, executing extra logic before/after delegating to the wrapped component."
+      ],
+      "whenToUse": [
+        "When behaviors need to be combined flexibly in multiple permutations at runtime (streams, HTTP middleware, retries/logging/metrics wrappers, coffee/pizza toppings)."
+      ],
+      "whenNotToUse": [
+        "When behavior order cannot easily be stacked or when > 5 nested decorator layers make stack traces hard to debug."
+      ],
+      "realWorldAnalogy": "Putting on winter clothes: you start with a t-shirt, wrap it with a sweater, then wrap that with a waterproof raincoat — each layer adds warmth/protection while you are still a \"Person\".",
+      "realWorldExamples": [
+        "`java.io`: `new BufferedInputStream(new GZIPInputStream(new FileInputStream(\"data.gz\")))` is the most famous Decorator chain in Java.",
+        "Notification Pipeline: `new RetryDecorator(new MetricsDecorator(new EmailChannel()))`."
+      ],
+      "diagrams": [
+        {
+          "title": "Decorator Pattern UML Class Diagram",
+          "caption": "Decorators implement MessageSender AND wrap another MessageSender so behaviors stack dynamically.",
+          "mermaid": "classDiagram\n    class MessageSender {\n        <<interface>>\n        +send(String to, String body) boolean\n    }\n    class BaseEmailSender {\n        +send(String to, String body) boolean\n    }\n    class SenderDecorator {\n        <<abstract>>\n        #MessageSender wrapped\n        +send(String to, String body) boolean\n    }\n    class RetryDecorator {\n        -int maxAttempts\n        +send(String to, String body) boolean\n    }\n    class AuditLogDecorator {\n        +send(String to, String body) boolean\n    }\n    MessageSender <|.. BaseEmailSender\n    MessageSender <|.. SenderDecorator\n    SenderDecorator o-- MessageSender : wraps\n    SenderDecorator <|-- RetryDecorator\n    SenderDecorator <|-- AuditLogDecorator"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Stackable Retry + AuditLog Decorators on a Channel",
+          "language": "java",
+          "filename": "SenderDecorators.java",
+          "code": "public interface MessageSender {\n    boolean send(String to, String body);\n}\n\npublic final class BaseEmailSender implements MessageSender {\n    @Override public boolean send(String to, String body) { return true; }\n}\n\npublic final class RetrySenderDecorator implements MessageSender {\n    private final MessageSender delegate;\n    private final int maxAttempts;\n\n    public RetrySenderDecorator(MessageSender delegate, int maxAttempts) {\n        this.delegate = delegate;\n        this.maxAttempts = maxAttempts;\n    }\n\n    @Override\n    public boolean send(String to, String body) {\n        for (int attempt = 1; attempt <= maxAttempts; attempt++) {\n            if (delegate.send(to, body)) return true;\n        }\n        return false;\n    }\n}\n\npublic final class AuditLogDecorator implements MessageSender {\n    private final MessageSender delegate;\n    public AuditLogDecorator(MessageSender delegate) { this.delegate = delegate; }\n\n    @Override\n    public boolean send(String to, String body) {\n        boolean ok = delegate.send(to, body);\n        System.out.println(\"Audit: to=\" + to + \" delivered=\" + ok);\n        return ok;\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Replaces 2^N inheritance combinations with N small composable classes.",
+        "Add or remove responsibilities dynamically at runtime."
+      ],
+      "disadvantages": [
+        "Deeply nested constructor wiring can look verbose (often paired with a Builder or Factory)."
+      ],
+      "commonMistakes": [
+        "Forgetting that decorators MUST implement the same interface as the wrapped object so callers remain oblivious to the wrapping."
+      ],
+      "interviewRelevance": "Frequently contrasted with Adapter and Proxy; shines in Notification Systems, Logging Frameworks, and Pricing add-ons.",
+      "keyTakeaways": [
+        "Decorator = IS-A Component + HAS-A Component.",
+        "Replaces subclass explosion with runtime composition."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Decorator Pattern",
+          "url": "https://refactoring.guru/design-patterns/decorator",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-facade",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-facade",
+    "categoryGroup": "Structural Patterns",
+    "title": "Facade Pattern",
+    "difficulty": "Beginner",
+    "readMinutes": 10,
+    "sortOrder": 28,
+    "summary": "Provide a clean, unified entry-point interface that hides the coordination complexity of a multi-class subsystem.",
+    "content": {
+      "introduction": "Facade provides a simplified, high-level interface to a complex subsystem of collaborating classes, libraries, or workflows.",
+      "whatItMeans": "Booking a movie ticket requires coordinating `SeatLockManager`, `PricingEngine`, `CouponValidator`, `PaymentGateway`, `TicketRepository`, and `NotificationService`. Instead of forcing every controller or mobile client to orchestrate all 6 classes in the exact right order, a `BookingFacade` exposes one clean method: `bookTickets(request)`.",
+      "whyImportant": "Reduces coupling between callers and internal subsystem classes, letting you refactor internal orchestration freely without breaking external API consumers.",
+      "howItWorks": [
+        "Identify a subsystem whose callers repeatedly invoke 4+ classes in a fixed sequence.",
+        "Create a Facade class that composes those subsystem collaborators and exposes simple, intention-revealing methods.",
+        "Keep the Facade thin — delegate domain logic to the underlying classes rather than turning the Facade into a God Class."
+      ],
+      "whenToUse": [
+        "Simplifying entry points to complex domains (CheckoutFacade, ParkingLot, VideoConverterFacade, OrderOrchestrator)."
+      ],
+      "whenNotToUse": [
+        "Never let a Facade absorb business logic itself — it should coordinate, not compute."
+      ],
+      "realWorldAnalogy": "A hotel concierge desk: you make one call (\"book dinner and an airport cab\") and the concierge coordinates the restaurant, driver dispatch, and billing behind the scenes.",
+      "realWorldExamples": [
+        "SLF4J (`LoggerFactory`) acts as a clean Facade over complex logging backends.",
+        "In Parking Lot LLD, `ParkingLot` acts as a Facade coordinating `ParkingFloor`, `SpotAllocationStrategy`, `TicketService`, and `PaymentService`."
+      ],
+      "diagrams": [
+        {
+          "title": "Facade Pattern UML Class Diagram",
+          "caption": "OrderFacade shields Client from directly orchestrating Inventory, Payment, and Shipping subsystems.",
+          "mermaid": "classDiagram\n    class CheckoutController {\n        -OrderFacade facade\n        +checkout(OrderReq req) Receipt\n    }\n    class OrderFacade {\n        -InventoryService inventory\n        -PaymentService payment\n        -ShippingService shipping\n        +placeOrder(OrderReq req) Receipt\n    }\n    class InventoryService {\n        +reserve(String sku, int qty) boolean\n    }\n    class PaymentService {\n        +charge(String userId, long amount) String\n    }\n    class ShippingService {\n        +schedulePickup(String orderId) String\n    }\n    CheckoutController --> OrderFacade\n    OrderFacade --> InventoryService\n    OrderFacade --> PaymentService\n    OrderFacade --> ShippingService"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Clean OrderFacade Coordinating 3 Subsystems",
+          "language": "java",
+          "filename": "OrderFacade.java",
+          "code": "public final class OrderFacade {\n    private final InventoryService inventory;\n    private final PaymentService payment;\n    private final NotificationService notifications;\n\n    public OrderFacade(InventoryService inventory, PaymentService payment, NotificationService notifications) {\n        this.inventory = inventory;\n        this.payment = payment;\n        this.notifications = notifications;\n    }\n\n    public String placeOrder(String userId, String sku, int qty, long amountPaise) {\n        inventory.reserve(sku, qty);\n        String txnId = payment.charge(userId, amountPaise);\n        notifications.sendConfirmation(userId, txnId);\n        return txnId;\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Drastically simplifies caller code and minimizes subsystem coupling."
+      ],
+      "disadvantages": [
+        "Can accidentally grow into an over-bloated God Object if business rules are pasted into it."
+      ],
+      "commonMistakes": [
+        "Confusing Facade (simplifies a whole subsystem with a NEW simpler interface) with Proxy (controls access to ONE object using the SAME interface)."
+      ],
+      "interviewRelevance": "Common comparison question: \"Facade vs Adapter vs Proxy.\"",
+      "keyTakeaways": [
+        "Facade hides multi-class orchestration behind a clean, coarse-grained entry point.",
+        "Keep the Facade focused on coordination so underlying classes retain their single responsibilities."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Facade Pattern",
+          "url": "https://refactoring.guru/design-patterns/facade",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-proxy",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-proxy",
+    "categoryGroup": "Structural Patterns",
+    "title": "Proxy Pattern",
+    "difficulty": "Intermediate",
+    "readMinutes": 12,
+    "sortOrder": 29,
+    "summary": "Control access to a real object (caching, lazy loading, authorization, rate limiting) transparently behind the same interface.",
+    "content": {
+      "introduction": "Proxy provides a surrogate or placeholder object implementing the exact same interface as a real service to control access, cache results, defer heavy initialization, or enforce authorization checks.",
+      "whatItMeans": "Callers interact with `VideoCatalogService` without knowing whether they are talking directly to the database-backed service or a `CachingVideoCatalogProxy` that checks Redis first, enforces RBAC permissions, and only calls the real service on a cache miss.",
+      "whyImportant": "Separates access control, lazy initialization, and caching from core business logic without changing caller code.",
+      "howItWorks": [
+        "Define the shared Subject interface (`ReportService`).",
+        "Implement the RealSubject (`DatabaseReportService`).",
+        "Implement a Proxy (`AuthorizedCachingReportProxy`) holding a reference to RealSubject; inspect permissions/cache before delegating.",
+        "Common flavors: Protection Proxy (auth/RBAC), Virtual Proxy (lazy loading), Caching Proxy, Remote Proxy (RPC stub)."
+      ],
+      "whenToUse": [
+        "Enforcing authorization checks, lazy loading heavy resources, caching expensive read queries, or rate-limiting remote API calls."
+      ],
+      "whenNotToUse": [
+        "When the caller needs to dynamically compose arbitrary unrelated behaviors in variable stacks — use Decorator instead."
+      ],
+      "realWorldAnalogy": "A credit card is a Proxy for your bank account: it provides the same payment interface at a store while enforcing PIN verification, spending limits, and fraud checks before touching your funds.",
+      "realWorldExamples": [
+        "Spring `@Transactional`, `@PreAuthorize`, and `@Cacheable` dynamically generate JDK/CGLIB Proxies around your beans!",
+        "Hibernate lazy-loading entity proxies defer SQL queries until a collection is actually accessed."
+      ],
+      "diagrams": [
+        {
+          "title": "Protection & Caching Proxy UML Class Diagram",
+          "caption": "Client talks to VideoService; VideoServiceProxy enforces access checks and caching before delegating to RealVideoService.",
+          "mermaid": "classDiagram\n    class VideoService {\n        <<interface>>\n        +getVideoStreamUrl(String userId, String videoId) String\n    }\n    class RealVideoService {\n        +getVideoStreamUrl(String userId, String videoId) String\n    }\n    class VideoServiceProxy {\n        -RealVideoService realService\n        -Map~String, String~ cache\n        +getVideoStreamUrl(String userId, String videoId) String\n    }\n    VideoService <|.. RealVideoService\n    VideoService <|.. VideoServiceProxy\n    VideoServiceProxy --> RealVideoService : controls access"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Caching + Protection Proxy in Java",
+          "language": "java",
+          "filename": "ReportServiceProxy.java",
+          "code": "import java.util.Map;\nimport java.util.concurrent.ConcurrentHashMap;\n\npublic interface ReportService {\n    String fetchExecutiveReport(String role, String reportId);\n}\n\npublic final class DatabaseReportService implements ReportService {\n    @Override\n    public String fetchExecutiveReport(String role, String reportId) {\n        return \"Heavy DB Report Payload for \" + reportId;\n    }\n}\n\npublic final class SecureCachingReportProxy implements ReportService {\n    private final ReportService realService;\n    private final Map<String, String> cache = new ConcurrentHashMap<>();\n\n    public SecureCachingReportProxy(ReportService realService) {\n        this.realService = realService;\n    }\n\n    @Override\n    public String fetchExecutiveReport(String role, String reportId) {\n        if (!\"ADMIN\".equals(role)) {\n            throw new SecurityException(\"Access denied for role: \" + role);\n        }\n        return cache.computeIfAbsent(reportId, id -> realService.fetchExecutiveReport(role, id));\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Transparently adds security, caching, or lazy loading without modifying either the real service or callers."
+      ],
+      "disadvantages": [
+        "Introduces an extra layer of indirection and can hide latency/remote-call semantics if not documented clearly."
+      ],
+      "commonMistakes": [
+        "Confusing Proxy with Decorator: Proxy typically manages the lifecycle or controls access to a specific subject; Decorator lets clients dynamically stack extra behaviors."
+      ],
+      "interviewRelevance": "Directly powers Spring AOP (`@Transactional`, `@Cacheable`, `@PreAuthorize`) — explaining that connection impresses Java backend interviewers.",
+      "keyTakeaways": [
+        "Know the 4 Proxy types: Protection, Virtual (Lazy), Caching, and Remote.",
+        "Proxy keeps the exact same interface as the RealSubject."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Proxy Pattern",
+          "url": "https://refactoring.guru/design-patterns/proxy",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-composite",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-composite",
+    "categoryGroup": "Structural Patterns",
+    "title": "Composite Pattern",
+    "difficulty": "Intermediate",
+    "readMinutes": 12,
+    "sortOrder": 30,
+    "summary": "Treat individual leaf objects and recursive tree containers uniformly through a single component interface.",
+    "content": {
+      "introduction": "Composite composes objects into tree structures to represent part-whole hierarchies, allowing clients to treat individual leaf objects and groups of objects identically.",
+      "whatItMeans": "In a file system, both a single `File` and a `Directory` (containing files and nested subdirectories) answer `getSizeBytes()`. Because both implement `FileSystemNode`, callers compute total folder size with one clean recursive call — zero `if (node instanceof Directory)` checks!",
+      "whyImportant": "Simplifies recursive tree traversal across file systems, UI component trees, organization charts, arithmetic expressions, and permission groups.",
+      "howItWorks": [
+        "Define a uniform Component interface (`FileSystemNode` with `getSizeBytes()`).",
+        "Implement Leaf nodes (`FileLeaf`) that perform the base operation directly.",
+        "Implement Composite nodes (`FolderComposite`) storing `List<FileSystemNode>` children and delegating operations recursively to every child."
+      ],
+      "whenToUse": [
+        "Any domain naturally modeled as a tree: File Systems, Menu/Submenu trees, Org Hierarchies, Bundle Pricing (Product vs ProductBundle)."
+      ],
+      "whenNotToUse": [
+        "Flat 1-level lists with no nesting, or graphs containing cycles (which cause infinite recursion)."
+      ],
+      "realWorldAnalogy": "Shipping boxes: a box can contain individual products OR smaller boxes containing more products — asking for the total weight works identically whether you hold a single item or a nested pallet.",
+      "realWorldExamples": [
+        "HTML DOM & React Component Trees: every element and container renders recursively.",
+        "E-Commerce Bundles: `CatalogItem.getPrice()` works uniformly on a single `Product` and a `ComboBundle` containing multiple items."
+      ],
+      "diagrams": [
+        {
+          "title": "Composite Pattern UML Class Diagram — File System Tree",
+          "caption": "Both FileLeaf and DirectoryComposite implement FileSystemNode; Directory holds child FileSystemNodes.",
+          "mermaid": "classDiagram\n    class FileSystemNode {\n        <<interface>>\n        +getName() String\n        +getSizeBytes() long\n    }\n    class FileLeaf {\n        -String name\n        -long sizeBytes\n        +getName() String\n        +getSizeBytes() long\n    }\n    class DirectoryComposite {\n        -String name\n        -List~FileSystemNode~ children\n        +add(FileSystemNode node) void\n        +getName() String\n        +getSizeBytes() long\n    }\n    FileSystemNode <|.. FileLeaf\n    FileSystemNode <|.. DirectoryComposite\n    DirectoryComposite o-- FileSystemNode : children"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Uniform Recursive FileSystem Tree via Composite",
+          "language": "java",
+          "filename": "FileSystemComposite.java",
+          "code": "import java.util.ArrayList;\nimport java.util.List;\n\npublic interface FileSystemNode {\n    String getName();\n    long getSizeBytes();\n}\n\npublic final class FileLeaf implements FileSystemNode {\n    private final String name;\n    private final long sizeBytes;\n    public FileLeaf(String name, long sizeBytes) { this.name = name; this.sizeBytes = sizeBytes; }\n    @Override public String getName() { return name; }\n    @Override public long getSizeBytes() { return sizeBytes; }\n}\n\npublic final class DirectoryComposite implements FileSystemNode {\n    private final String name;\n    private final List<FileSystemNode> children = new ArrayList<>();\n    public DirectoryComposite(String name) { this.name = name; }\n\n    public void add(FileSystemNode node) { children.add(node); }\n    @Override public String getName() { return name; }\n    @Override public long getSizeBytes() {\n        return children.stream().mapToLong(FileSystemNode::getSizeBytes).sum();\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Eliminates type-checking branches when traversing recursive hierarchies.",
+        "Adding new Leaf or Composite types obeys OCP cleanly."
+      ],
+      "disadvantages": [
+        "Harder to enforce type-level restrictions if certain containers should only accept specific child kinds."
+      ],
+      "commonMistakes": [
+        "Putting `add()`/`remove()` on the base Component interface and throwing `UnsupportedOperationException` in Leaf classes (violates ISP & LSP!). Keep child-management methods on the Composite class."
+      ],
+      "interviewRelevance": "Frequently appears in File System LLD, Calculator Expression Trees, and RBAC Permission Group interviews.",
+      "keyTakeaways": [
+        "Use Composite for recursive part-whole trees where leaves and containers share a common operation.",
+        "Keep `add()`/`remove()` on the Composite class to preserve ISP and LSP."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Composite Pattern",
+          "url": "https://refactoring.guru/design-patterns/composite",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-bridge",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-bridge",
+    "categoryGroup": "Structural Patterns",
+    "title": "Bridge Pattern",
+    "difficulty": "Advanced",
+    "readMinutes": 12,
+    "sortOrder": 31,
+    "summary": "Decouple two independent dimensions of variation (Abstraction × Implementation) so they evolve separately without N×M subclasses.",
+    "content": {
+      "introduction": "Bridge splits a large class or closely related set of classes into two independent hierarchies — Abstraction (what high-level concept it is) and Implementation (how low-level work is executed) — connected via composition.",
+      "whatItMeans": "Imagine 3 Notification Types (`UrgentAlert`, `DailyDigest`, `PromoMessage`) × 4 Delivery Channels (`Email`, `SMS`, `Push`, `Slack`). Inheritance would explode into 3 × 4 = 12 subclasses! Bridge composes a `DeliveryChannel` inside `Notification` so you maintain only 3 + 4 = 7 clean classes.",
+      "whyImportant": "Prevents Cartesian product (N × M) class explosions whenever a system varies across two orthogonal axes.",
+      "howItWorks": [
+        "Identify the two independent axes of change (e.g., Message Type vs Transport Channel; Shape vs Rendering Engine).",
+        "Model the second axis as an Implementation interface (`DeliveryChannel`).",
+        "Give the Abstraction base class (`Notification`) a reference to `DeliveryChannel` (the \"bridge\") injected via constructor."
+      ],
+      "whenToUse": [
+        "When a hierarchy grows along two orthogonal dimensions (Platform × UI Control, Message Type × Channel, Payment Flow × Bank Gateway)."
+      ],
+      "whenNotToUse": [
+        "When there is only one dimension of variation — simple Strategy or Interface suffices."
+      ],
+      "realWorldAnalogy": "Remote Controls (BasicRemote, VoiceRemote) bridged to Devices (TV, Soundbar, Projector): you can invent a new remote without rewriting every TV model.",
+      "realWorldExamples": [
+        "Java JDBC API (`Connection` / `Statement` abstraction bridged to PostgreSQL/MySQL/Oracle driver implementations).",
+        "Cross-platform rendering engines separating `Shape` from `OpenGLRenderer` / `SvgRenderer`."
+      ],
+      "diagrams": [
+        {
+          "title": "Bridge Pattern UML Class Diagram (N + M Instead of N × M)",
+          "caption": "Notification abstraction delegates transport across the bridge reference to DeliveryChannel.",
+          "mermaid": "classDiagram\n    class Notification {\n        <<abstract>>\n        #DeliveryChannel channel\n        +send(String to, String msg)* void\n    }\n    class UrgentAlert {\n        +send(String to, String msg) void\n    }\n    class DigestNotification {\n        +send(String to, String msg) void\n    }\n    class DeliveryChannel {\n        <<interface>>\n        +transmit(String to, String payload) void\n    }\n    class EmailTransport {\n        +transmit(String to, String payload) void\n    }\n    class SmsTransport {\n        +transmit(String to, String payload) void\n    }\n    Notification <|-- UrgentAlert\n    Notification <|-- DigestNotification\n    Notification o-- DeliveryChannel : bridge\n    DeliveryChannel <|.. EmailTransport\n    DeliveryChannel <|.. SmsTransport"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Bridging Notification Types to Delivery Transports",
+          "language": "java",
+          "filename": "NotificationBridge.java",
+          "code": "public interface DeliveryChannel {\n    void transmit(String recipient, String payload);\n}\n\npublic abstract class Notification {\n    protected final DeliveryChannel channel;\n    protected Notification(DeliveryChannel channel) { this.channel = channel; }\n    public abstract void send(String recipient, String message);\n}\n\npublic final class UrgentAlert extends Notification {\n    public UrgentAlert(DeliveryChannel channel) { super(channel); }\n    @Override\n    public void send(String recipient, String message) {\n        channel.transmit(recipient, \"[URGENT] \" + message.toUpperCase());\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Turns N × M inheritance explosion into N + M independent classes.",
+        "Both dimensions can be extended independently (OCP)."
+      ],
+      "disadvantages": [
+        "Adds conceptual complexity if applied to a single-axis problem."
+      ],
+      "commonMistakes": [
+        "Confusing Bridge with Adapter: Bridge is designed UPFRONT to separate two growing dimensions; Adapter is applied AFTERWARD to make incompatible classes cooperate."
+      ],
+      "interviewRelevance": "High-signal pattern for senior LLD rounds when an interviewer introduces a second axis of variation.",
+      "keyTakeaways": [
+        "Spot an N × M inheritance matrix → split into two hierarchies connected by a composition Bridge."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Bridge Pattern",
+          "url": "https://refactoring.guru/design-patterns/bridge",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-flyweight",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-flyweight",
+    "categoryGroup": "Structural Patterns",
+    "title": "Flyweight Pattern",
+    "difficulty": "Advanced",
+    "readMinutes": 11,
+    "sortOrder": 32,
+    "summary": "Slash RAM usage when managing millions of fine-grained objects by sharing immutable intrinsic state across instances.",
+    "content": {
+      "introduction": "Flyweight minimizes memory consumption by sharing immutable, repeated (\"intrinsic\") data across thousands or millions of objects while passing unique (\"extrinsic\") data at method call time.",
+      "whatItMeans": "In a word processor with 1,000,000 characters or a game forest with 500,000 trees, storing font metrics or 3D bark textures inside every single object exhausts RAM. Flyweight extracts the shared immutable `TreeType` (mesh, texture, color) into a cached pool and lets each `Tree` store only `(x, y)` coordinates + a pointer to the shared `TreeType`.",
+      "whyImportant": "Critical for memory-constrained engines: text editors, game worlds, map tile renderers, and chess/board simulations.",
+      "howItWorks": [
+        "Split object state into Intrinsic State (immutable, shared across many instances) and Extrinsic State (unique per instance, passed in or kept tiny).",
+        "Create an immutable Flyweight class holding only intrinsic state.",
+        "Provide a `FlyweightFactory` cache (`ConcurrentHashMap`) that returns existing shared flyweights instead of allocating duplicates."
+      ],
+      "whenToUse": [
+        "Profiling proves your application allocates hundreds of thousands of objects whose memory is dominated by duplicated immutable data."
+      ],
+      "whenNotToUse": [
+        "Ordinary CRUD web apps with small object counts — Flyweight trades code clarity for RAM savings."
+      ],
+      "realWorldAnalogy": "A library book catalog where 100 physical copies share one immutable `BookMetadata` record (title, cover, synopsis) instead of duplicating 2 MB of cover art per copy.",
+      "realWorldExamples": [
+        "Java `Integer.valueOf(-128..127)` cache and JVM String Intern Pool (`String.intern()`).",
+        "Rich Text Editors sharing immutable `GlyphStyle(fontFamily, size, weight)` across millions of characters."
+      ],
+      "diagrams": [
+        {
+          "title": "Flyweight Pattern UML Class Diagram — Text Editor Glyphs",
+          "caption": "StyleFactory pools immutable CharacterStyle flyweights shared by millions of lightweight CharacterNode instances.",
+          "mermaid": "classDiagram\n    class CharacterStyle {\n        <<Flyweight>>\n        -final String fontFamily\n        -final int fontSize\n        -final String hexColor\n        +render(char ch, int row, int col) void\n    }\n    class StyleFactory {\n        -Map~String, CharacterStyle~ cache\n        +getStyle(String font, int size, String color) CharacterStyle\n    }\n    class DocumentChar {\n        -char symbol\n        -int row\n        -int col\n        -CharacterStyle style\n    }\n    StyleFactory o-- CharacterStyle : caches & reuses\n    DocumentChar --> CharacterStyle : shares intrinsic state"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Immutable Flyweight Style Pool in Java",
+          "language": "java",
+          "filename": "CharacterStyleFlyweight.java",
+          "code": "import java.util.Map;\nimport java.util.concurrent.ConcurrentHashMap;\n\n// Immutable intrinsic state shared across millions of characters\npublic record CharacterStyle(String fontFamily, int fontSize, String hexColor) {}\n\npublic final class CharacterStyleFactory {\n    private final Map<String, CharacterStyle> pool = new ConcurrentHashMap<>();\n\n    public CharacterStyle getStyle(String fontFamily, int fontSize, String hexColor) {\n        String key = fontFamily + \":\" + fontSize + \":\" + hexColor;\n        return pool.computeIfAbsent(key, k -> new CharacterStyle(fontFamily, fontSize, hexColor));\n    }\n\n    public int cachedStylesCount() { return pool.size(); }\n}"
+        }
+      ],
+      "advantages": [
+        "Can cut memory usage by 80–95% in object-heavy simulations and editors."
+      ],
+      "disadvantages": [
+        "Adds code complexity separating intrinsic vs extrinsic state; shared flyweights MUST stay strictly immutable."
+      ],
+      "commonMistakes": [
+        "Allowing mutable fields inside a shared Flyweight — mutating one object silently corrupts every other instance sharing it!"
+      ],
+      "interviewRelevance": "Favorite follow-up question in Word Processor, Chess/Game Map, or High-Throughput Cache LLD interviews.",
+      "keyTakeaways": [
+        "Flyweight = Intrinsic (shared, immutable) + Extrinsic (unique, contextual).",
+        "Only optimize with Flyweight when high object counts create real RAM pressure."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Flyweight Pattern",
+          "url": "https://refactoring.guru/design-patterns/flyweight",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  }
+]

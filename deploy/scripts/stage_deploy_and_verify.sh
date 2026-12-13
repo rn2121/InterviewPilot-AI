@@ -49,6 +49,6 @@ curl -fsS "http://127.0.0.1:${HTTP_PORT:-80}/healthz"
 curl -fsS "http://127.0.0.1:${HTTP_PORT:-80}/api/health"
 
 echo "=== Step 8: Run Playwright Browser E2E Suite ==="
-PLAYWRIGHT_BASE_URL="${PLAYWRIGHT_BASE_URL:-http://127.0.0.1:${HTTP_PORT:-80}}" npm run test:e2e
+PLAYWRIGHT_BASE_URL="${PLAYWRIGHT_BASE_URL:-http://127.0.0.1:${HTTP_PORT:-80}}" npm --prefix frontend run test:e2e
 
 echo "=== STAGING DEPLOYMENT & VERIFICATION COMPLETED ==="

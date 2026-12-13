@@ -15,7 +15,6 @@ import java.util.Locale;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 
 /**
  * Official Judge0 CE REST API Execution Provider.
@@ -28,7 +27,6 @@ import org.springframework.stereotype.Component;
  * - When `JUDGE0_BASE_URL` is unset, honestly reports `PROVIDER_UNCONFIGURED`
  *   and NEVER fabricates an Accepted verdict.
  */
-@Component
 public class Judge0CodeExecutionProvider implements CodeExecutionProvider {
 
     private static final Logger log = LoggerFactory.getLogger(Judge0CodeExecutionProvider.class);
@@ -119,7 +117,7 @@ public class Judge0CodeExecutionProvider implements CodeExecutionProvider {
             if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
                 log.warn("Judge0 returned HTTP status={}", resp.statusCode());
                 return new ExecutionResult(
-                        true, false, false, "Runtime Error",
+                        true, true, false, "Execution Provider Unavailable",
                         "", "Execution sandbox returned HTTP " + resp.statusCode(), "",
                         0, BigDecimal.ZERO, "JUDGE0"
                 );
@@ -153,7 +151,7 @@ public class Judge0CodeExecutionProvider implements CodeExecutionProvider {
         } catch (Exception ex) {
             log.warn("Judge0 execution call failed: {}", ex.getClass().getSimpleName());
             return new ExecutionResult(
-                    true, false, false, "Runtime Error",
+                    true, true, false, "Execution Provider Unavailable",
                     "", "Could not reach configured Judge0 execution sandbox.", "",
                     0, BigDecimal.ZERO, "JUDGE0"
             );

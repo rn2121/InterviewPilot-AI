@@ -10,6 +10,7 @@ public class AppProperties {
     private final Jwt jwt = new Jwt();
     private final Auth auth = new Auth();
     private final RateLimit rateLimit = new RateLimit();
+    private final Redis redis = new Redis();
     private final Payment payment = new Payment();
     private final CodeExecution codeExecution = new CodeExecution();
     private final Ai ai = new Ai();
@@ -17,11 +18,13 @@ public class AppProperties {
     private final Voice voice = new Voice();
     private final Email email = new Email();
     private final Storage storage = new Storage();
+    private final AdminBootstrap admin = new AdminBootstrap();
 
     public Cors getCors() { return cors; }
     public Jwt getJwt() { return jwt; }
     public Auth getAuth() { return auth; }
     public RateLimit getRateLimit() { return rateLimit; }
+    public Redis getRedis() { return redis; }
     public Payment getPayment() { return payment; }
     public CodeExecution getCodeExecution() { return codeExecution; }
     public Ai getAi() { return ai; }
@@ -29,6 +32,7 @@ public class AppProperties {
     public Voice getVoice() { return voice; }
     public Email getEmail() { return email; }
     public Storage getStorage() { return storage; }
+    public AdminBootstrap getAdmin() { return admin; }
 
     public static class Cors {
         private List<String> allowedOrigins = List.of("http://localhost:5173", "http://127.0.0.1:5173");
@@ -70,6 +74,7 @@ public class AppProperties {
         private boolean enabled = true;
         private int defaultRequestsPerMinute = 120;
         private int authRequestsPerMinute = 25;
+        private int adminAuthRequestsPerMinute = 15;
         private int codeExecRequestsPerMinute = 20;
         private int paymentRequestsPerMinute = 20;
         public boolean isEnabled() { return enabled; }
@@ -78,14 +83,23 @@ public class AppProperties {
         public void setDefaultRequestsPerMinute(int defaultRequestsPerMinute) { this.defaultRequestsPerMinute = defaultRequestsPerMinute; }
         public int getAuthRequestsPerMinute() { return authRequestsPerMinute; }
         public void setAuthRequestsPerMinute(int authRequestsPerMinute) { this.authRequestsPerMinute = authRequestsPerMinute; }
+        public int getAdminAuthRequestsPerMinute() { return adminAuthRequestsPerMinute; }
+        public void setAdminAuthRequestsPerMinute(int adminAuthRequestsPerMinute) { this.adminAuthRequestsPerMinute = adminAuthRequestsPerMinute; }
         public int getCodeExecRequestsPerMinute() { return codeExecRequestsPerMinute; }
         public void setCodeExecRequestsPerMinute(int codeExecRequestsPerMinute) { this.codeExecRequestsPerMinute = codeExecRequestsPerMinute; }
         public int getPaymentRequestsPerMinute() { return paymentRequestsPerMinute; }
         public void setPaymentRequestsPerMinute(int paymentRequestsPerMinute) { this.paymentRequestsPerMinute = paymentRequestsPerMinute; }
     }
 
+    public static class Redis {
+        private boolean enabled = true;
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    }
+
     public static class Payment {
-        private String provider = "razorpay";
+        private String provider = "local-test";
+        private boolean allowLocalTest = true;
         private String razorpayKeyId = "";
         private String razorpayKeySecret = "";
         private String razorpayWebhookSecret = "";
@@ -93,6 +107,8 @@ public class AppProperties {
         private String currency = "INR";
         public String getProvider() { return provider; }
         public void setProvider(String provider) { this.provider = provider; }
+        public boolean isAllowLocalTest() { return allowLocalTest; }
+        public void setAllowLocalTest(boolean allowLocalTest) { this.allowLocalTest = allowLocalTest; }
         public String getRazorpayKeyId() { return razorpayKeyId; }
         public void setRazorpayKeyId(String razorpayKeyId) { this.razorpayKeyId = razorpayKeyId; }
         public String getRazorpayKeySecret() { return razorpayKeySecret; }
@@ -106,6 +122,11 @@ public class AppProperties {
         public boolean isRazorpayConfigured() {
             return razorpayKeyId != null && !razorpayKeyId.isBlank()
                     && razorpayKeySecret != null && !razorpayKeySecret.isBlank();
+        }
+        public boolean isLocalTestActive() {
+            if (!allowLocalTest) return false;
+            if ("local-test".equalsIgnoreCase(provider) || "test".equalsIgnoreCase(provider)) return true;
+            return !isRazorpayConfigured();
         }
     }
 
@@ -140,9 +161,22 @@ public class AppProperties {
         private String provider = "deterministic";
         private String openaiApiKey = "";
         private String openaiBaseUrl = "https://api.openai.com/v1";
-        private String openaiModel = "gpt-4o-mini";
+        private String openaiModel = "gpt-4.1";
         private String geminiApiKey = "";
-        private String geminiModel = "gemini-2.0-flash";
+        private String geminiBaseUrl = "https://generativelanguage.googleapis.com";
+        private String geminiModel = "gemini-2.5-pro";
+        private String anthropicApiKey = "";
+        private String anthropicBaseUrl = "https://api.anthropic.com";
+        private String anthropicModel = "claude-sonnet-4-5";
+        private String anthropicVersion = "2023-06-01";
+        private int requestTimeoutSeconds = 45;
+        private int maxRetries = 2;
+        private int maxOutputTokens = 4096;
+        private int maxContextTurns = 16;
+        private int maxContextChars = 28000;
+        private boolean allowProviderFallback = true;
+        private boolean managerialRequireLiveProvider = false;
+
         public String getProvider() { return provider; }
         public void setProvider(String provider) { this.provider = provider; }
         public String getOpenaiApiKey() { return openaiApiKey; }
@@ -153,8 +187,32 @@ public class AppProperties {
         public void setOpenaiModel(String openaiModel) { this.openaiModel = openaiModel; }
         public String getGeminiApiKey() { return geminiApiKey; }
         public void setGeminiApiKey(String geminiApiKey) { this.geminiApiKey = geminiApiKey; }
+        public String getGeminiBaseUrl() { return geminiBaseUrl; }
+        public void setGeminiBaseUrl(String geminiBaseUrl) { this.geminiBaseUrl = geminiBaseUrl; }
         public String getGeminiModel() { return geminiModel; }
         public void setGeminiModel(String geminiModel) { this.geminiModel = geminiModel; }
+        public String getAnthropicApiKey() { return anthropicApiKey; }
+        public void setAnthropicApiKey(String anthropicApiKey) { this.anthropicApiKey = anthropicApiKey; }
+        public String getAnthropicBaseUrl() { return anthropicBaseUrl; }
+        public void setAnthropicBaseUrl(String anthropicBaseUrl) { this.anthropicBaseUrl = anthropicBaseUrl; }
+        public String getAnthropicModel() { return anthropicModel; }
+        public void setAnthropicModel(String anthropicModel) { this.anthropicModel = anthropicModel; }
+        public String getAnthropicVersion() { return anthropicVersion; }
+        public void setAnthropicVersion(String anthropicVersion) { this.anthropicVersion = anthropicVersion; }
+        public int getRequestTimeoutSeconds() { return requestTimeoutSeconds; }
+        public void setRequestTimeoutSeconds(int requestTimeoutSeconds) { this.requestTimeoutSeconds = requestTimeoutSeconds; }
+        public int getMaxRetries() { return maxRetries; }
+        public void setMaxRetries(int maxRetries) { this.maxRetries = maxRetries; }
+        public int getMaxOutputTokens() { return maxOutputTokens; }
+        public void setMaxOutputTokens(int maxOutputTokens) { this.maxOutputTokens = maxOutputTokens; }
+        public int getMaxContextTurns() { return maxContextTurns; }
+        public void setMaxContextTurns(int maxContextTurns) { this.maxContextTurns = maxContextTurns; }
+        public int getMaxContextChars() { return maxContextChars; }
+        public void setMaxContextChars(int maxContextChars) { this.maxContextChars = maxContextChars; }
+        public boolean isAllowProviderFallback() { return allowProviderFallback; }
+        public void setAllowProviderFallback(boolean allowProviderFallback) { this.allowProviderFallback = allowProviderFallback; }
+        public boolean isManagerialRequireLiveProvider() { return managerialRequireLiveProvider; }
+        public void setManagerialRequireLiveProvider(boolean managerialRequireLiveProvider) { this.managerialRequireLiveProvider = managerialRequireLiveProvider; }
     }
 
     public static class Avatar {
@@ -268,6 +326,7 @@ public class AppProperties {
         private String s3PublicBaseUrl = "";
         private Boolean s3PathStyleAccess;
         private long maxUploadBytes = 5_242_880L;
+        private int resumeRetentionDays = 90;
         public String getProvider() { return provider; }
         public void setProvider(String provider) { this.provider = provider; }
         public String getLocalRootDir() { return localRootDir; }
@@ -288,5 +347,28 @@ public class AppProperties {
         public void setS3PathStyleAccess(Boolean s3PathStyleAccess) { this.s3PathStyleAccess = s3PathStyleAccess; }
         public long getMaxUploadBytes() { return maxUploadBytes; }
         public void setMaxUploadBytes(long maxUploadBytes) { this.maxUploadBytes = maxUploadBytes; }
+        public int getResumeRetentionDays() { return resumeRetentionDays; }
+        public void setResumeRetentionDays(int resumeRetentionDays) { this.resumeRetentionDays = resumeRetentionDays; }
+    }
+
+    public static class AdminBootstrap {
+        private boolean bootstrapEnabled = false;
+        private String bootstrapEmail = "";
+        private String bootstrapPassword = "";
+        private String bootstrapName = "Platform Administrator";
+        private String bootstrapSecret = "";
+        private String mfaEncryptionKey = "";
+        public boolean isBootstrapEnabled() { return bootstrapEnabled; }
+        public void setBootstrapEnabled(boolean bootstrapEnabled) { this.bootstrapEnabled = bootstrapEnabled; }
+        public String getBootstrapEmail() { return bootstrapEmail; }
+        public void setBootstrapEmail(String bootstrapEmail) { this.bootstrapEmail = bootstrapEmail; }
+        public String getBootstrapPassword() { return bootstrapPassword; }
+        public void setBootstrapPassword(String bootstrapPassword) { this.bootstrapPassword = bootstrapPassword; }
+        public String getBootstrapName() { return bootstrapName; }
+        public void setBootstrapName(String bootstrapName) { this.bootstrapName = bootstrapName; }
+        public String getBootstrapSecret() { return bootstrapSecret; }
+        public void setBootstrapSecret(String bootstrapSecret) { this.bootstrapSecret = bootstrapSecret; }
+        public String getMfaEncryptionKey() { return mfaEncryptionKey; }
+        public void setMfaEncryptionKey(String mfaEncryptionKey) { this.mfaEncryptionKey = mfaEncryptionKey; }
     }
 }

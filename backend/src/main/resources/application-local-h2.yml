@@ -1,4 +1,5 @@
-# Local zero-Docker profile (H2 in PostgreSQL compatibility mode with identical Flyway migrations)
+# Ephemeral H2 compatibility profile for isolated smoke/offline testing ONLY.
+# Do NOT use this as a substitute for native local PostgreSQL development (use `local` profile instead).
 spring:
   datasource:
     url: jdbc:h2:file:./backend/data/interviewpilot_local;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;INIT=CREATE DOMAIN IF NOT EXISTS TIMESTAMPTZ AS TIMESTAMP WITH TIME ZONE

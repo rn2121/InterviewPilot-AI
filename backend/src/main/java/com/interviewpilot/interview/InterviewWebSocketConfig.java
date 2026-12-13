@@ -138,7 +138,7 @@ class InterviewSocketHandler extends TextWebSocketHandler {
 
             sendEvent(session, "turn.processing", Map.of("interviewId", interviewId));
             InterviewTurnResponse turn = orchestrator.submitTurn(
-                    principal.userId(), interviewId, new SubmitTurnRequest(text, idem, code)
+                    principal.userId(), interviewId, new SubmitTurnRequest(text, idem, code, null)
             );
 
             // Stream sentence chunks in deterministic sequence order followed by completion event

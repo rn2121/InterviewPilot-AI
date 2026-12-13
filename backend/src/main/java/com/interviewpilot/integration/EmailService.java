@@ -137,6 +137,32 @@ public class EmailService {
                 roleTitle + " interview evaluated at " + overallScore + "/100");
     }
 
+    public EmailDispatchResult sendContestReminderEmail(
+            String recipientEmail, String contestTitle, String scheduleIst, String contestPath
+    ) {
+        String contestUrl = resolveAbsoluteUrl(contestPath != null ? contestPath : "/contests");
+        String subject = "InterviewPilot Weekly Contest Reminder — " + contestTitle;
+        String plainBody = """
+                Your InterviewPilot Weekly Coding Contest is coming up!
+
+                Contest: %s
+                Start Time: %s
+
+                Register and join the Contest Arena here:
+                %s
+                """.formatted(contestTitle, scheduleIst, contestUrl);
+        String htmlBody = buildHtmlTemplate(
+                "Weekly Coding Contest Reminder",
+                "<strong>" + HtmlUtils.htmlEscape(contestTitle) + "</strong> is scheduled for <strong>"
+                        + HtmlUtils.htmlEscape(scheduleIst) + "</strong>.",
+                "Join Contest",
+                contestUrl,
+                "You can update your contest reminder preferences anytime inside InterviewPilot Weekly Contests."
+        );
+        return dispatch(recipientEmail, subject, plainBody, htmlBody,
+                "Weekly contest reminder for " + contestTitle);
+    }
+
     private EmailDispatchResult dispatch(
             String to,
             String subject,

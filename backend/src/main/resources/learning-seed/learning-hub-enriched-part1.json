@@ -1,0 +1,965 @@
+{
+  "courses": [
+    {
+      "id": "programming-oop",
+      "title": "Programming Fundamentals & OOP",
+      "subtitle": "Clean abstractions, encapsulation, inheritance, polymorphism, and SOLID principles",
+      "category": "Programming & OOP",
+      "level": "Beginner",
+      "estimatedHours": 10,
+      "isFree": true,
+      "priceInr": 0,
+      "sortOrder": 0,
+      "modules": [
+        { "id": "mod-oop-core", "title": "Core OOP & SOLID Design", "sortOrder": 1 }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "id": "oop-pillars-solid",
+      "courseId": "programming-oop",
+      "moduleId": "mod-oop-core",
+      "title": "Object-Oriented Programming & SOLID Principles",
+      "summary": "Build clean, modular, extensible software using encapsulation, abstraction, polymorphism, and SOLID design.",
+      "readMinutes": 14,
+      "difficulty": "Easy",
+      "isFree": true,
+      "priceInr": 0,
+      "sortOrder": 1,
+      "keyTakeaways": [
+        "Encapsulation hides internal state and exposes safe methods instead of public fields.",
+        "Abstraction lets callers depend on interfaces rather than concrete implementations.",
+        "SOLID principles keep classes small, testable, and open to new features without editing existing code.",
+        "Prefer composition over deep inheritance hierarchies to avoid tight coupling."
+      ],
+      "sections": [
+        {
+          "heading": "1. Introduction — What is Object-Oriented Programming?",
+          "content": "Object-Oriented Programming (OOP) is a way of organizing software around real-world entities called objects. Each object bundles related data (fields) together with the behaviors (methods) that safely operate on that data."
+        },
+        {
+          "heading": "2. Why Do We Need It?",
+          "content": "In small scripts, a few functions and global variables work fine. As an application grows to hundreds of files, unrestricted access to shared data causes hidden bugs. OOP creates clear boundaries so teams can change one module without breaking unrelated parts of the system."
+        },
+        {
+          "heading": "3. How Does It Work?",
+          "content": "OOP rests on four pillars: Encapsulation (protecting internal state), Abstraction (hiding complexity behind simple interfaces), Inheritance (reusing common structure), and Polymorphism (allowing one interface to behave differently depending on the concrete object). SOLID principles extend these four pillars into practical design rules for production code."
+        },
+        {
+          "heading": "4. Real-World Example",
+          "content": "Think of driving a car. You interact with a simple interface — steering wheel, accelerator, and brake pedal (Abstraction). You cannot accidentally touch the fuel injector while driving because the engine bay is enclosed (Encapsulation). Whether you drive a petrol car or an electric car, pressing the accelerator speeds it up using completely different internals (Polymorphism)."
+        },
+        {
+          "heading": "5. Technical Software Example",
+          "content": "In an e-commerce checkout service, instead of writing a giant if-else chain for UPI, Credit Card, and NetBanking, you define a PaymentProcessor interface with a single pay(amount) method. Each payment provider implements that interface independently, satisfying the Open/Closed Principle."
+        },
+        {
+          "heading": "6. Step-by-Step Working",
+          "content": "1) Identify domain nouns (Order, PaymentProcessor, NotificationService). 2) Define minimal interfaces describing what callers need. 3) Keep mutable fields private and validate invariants inside methods. 4) Inject dependencies through constructors so implementations can be swapped in tests or future releases."
+        },
+        {
+          "heading": "7. Concept Diagram",
+          "content": "How callers depend on an interface while concrete implementations remain interchangeable:",
+          "diagram": "CheckoutService ──(depends on)──▶ «interface» PaymentProcessor\n                                          ▲\n                     ┌────────────────────┼────────────────────┐\n               UpiProcessor         CardProcessor        WalletProcessor"
+        },
+        {
+          "heading": "8. Practical Code Example (Java)",
+          "content": "Applying Polymorphism and Open/Closed Principle to payment processing:",
+          "code": {
+            "filename": "CheckoutService.java",
+            "language": "java",
+            "snippet": "interface PaymentProcessor {\n    void pay(int amountInr);\n}\n\nclass UpiProcessor implements PaymentProcessor {\n    public void pay(int amountInr) {\n        System.out.println(\"Charged INR \" + amountInr + \" via UPI\");\n    }\n}\n\nclass CheckoutService {\n    private final PaymentProcessor processor; // Dependency Inversion\n    CheckoutService(PaymentProcessor processor) {\n        this.processor = processor;\n    }\n    void completeOrder(int totalInr) {\n        if (totalInr <= 0) throw new IllegalArgumentException(\"Amount must be positive\");\n        processor.pay(totalInr);\n    }\n}"
+          }
+        },
+        {
+          "heading": "9. Advantages",
+          "content": "Key engineering benefits of clean OOP + SOLID:",
+          "bullets": [
+            "Easier unit testing via constructor dependency injection and lightweight mocks.",
+            "Lower regression risk because new behaviors are added as new classes rather than editing old branches.",
+            "Clear domain modeling that maps naturally to business requirements."
+          ]
+        },
+        {
+          "heading": "10. Disadvantages & Trade-Offs",
+          "content": "Things to watch out for:",
+          "bullets": [
+            "Over-engineering simple logic into dozens of tiny interfaces hurts readability.",
+            "Deep inheritance trees create fragile base-class bugs when parent behavior changes."
+          ]
+        },
+        {
+          "heading": "11. When to Use It",
+          "content": "Use OOP and SOLID for long-lived backend services, domain-heavy applications, pluggable gateways (payments, storage, notifications), and machine-coding interviews."
+        },
+        {
+          "heading": "12. Common Mistakes",
+          "content": "Frequent beginner pitfalls:",
+          "bullets": [
+            "Confusing Abstraction (what an object does) with Encapsulation (how its data is hidden).",
+            "Using inheritance merely to reuse helper methods instead of composition.",
+            "Creating 'God Classes' that violate Single Responsibility by handling HTTP, SQL, and email in one class."
+          ]
+        },
+        {
+          "heading": "13. Frequently Asked Interview Questions",
+          "content": "High-frequency OOP & SOLID questions:",
+          "qa": [
+            {
+              "question": "Why should we prefer composition over inheritance?",
+              "answer": "Inheritance locks a subclass to one parent at compile time and exposes parent internals. Composition lets you combine focused behaviors flexibly at runtime and swap dependencies cleanly in unit tests."
+            },
+            {
+              "question": "Explain Liskov Substitution Principle (LSP) with an example.",
+              "answer": "Any subtype must honor the contract of its parent without surprising callers. Classic violation: making Square extend Rectangle where setWidth also mutates height, breaking callers expecting independent width and height."
+            }
+          ]
+        },
+        {
+          "heading": "15. Knowledge Check",
+          "content": "Test your understanding of SOLID design:",
+          "quiz": [
+            {
+              "id": "q-oop-1",
+              "prompt": "Adding a new NetBankingProcessor class that implements PaymentProcessor without modifying CheckoutService primarily demonstrates which SOLID principle?",
+              "options": [
+                "Open/Closed Principle (OCP)",
+                "Interface Segregation Principle (ISP)",
+                "Single Inheritance Rule",
+                "Premature Optimization"
+              ],
+              "correctIndex": 0,
+              "explanation": "Open/Closed Principle states software entities should be open for extension (new implementation class) but closed for modification (CheckoutService stays untouched)."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lesson-java-hashmap",
+      "courseId": "java-development",
+      "moduleId": "mod-java-core",
+      "title": "HashMap Internals & Treeification",
+      "summary": "Understand buckets, hashing, load factor 0.75, equals/hashCode contracts, resizing, and Java 8+ red-black tree bins.",
+      "readMinutes": 14,
+      "difficulty": "Medium",
+      "isFree": true,
+      "priceInr": 0,
+      "sortOrder": 1,
+      "keyTakeaways": [
+        "HashMap stores entries in an array of power-of-two buckets indexed via (n - 1) & spreadHash.",
+        "Always override both equals() and hashCode() consistently for custom keys.",
+        "Java 8+ converts long bucket chains (>= 8 nodes and capacity >= 64) into Red-Black Trees for O(log N) lookup.",
+        "Use immutable keys (like String or Integer) so a key's hash never changes after insertion."
+      ],
+      "sections": [
+        {
+          "heading": "1. Introduction — What is a HashMap?",
+          "content": "A HashMap is a key-value data structure in Java that lets you store, look up, update, and delete values in average O(1) constant time using a hash function to jump directly to the bucket where a key lives."
+        },
+        {
+          "heading": "2. Why Do We Need It?",
+          "content": "Searching an ArrayList or LinkedList of 100,000 users by userId requires scanning up to 100,000 items (O(N)). A HashMap computes an array index from the key directly, reducing lookups from milliseconds to nanoseconds."
+        },
+        {
+          "heading": "3. How Does It Work?",
+          "content": "Internally, Java's HashMap keeps a `Node<K,V>[] table` whose length is always a power of 2 (default 16). When you call `put(k, v)`, Java hashes `k`, mixes high bits into low bits (`h ^ (h >>> 16)`), computes `index = (table.length - 1) & hash`, and places the node in that bucket. When two different keys land in the same bucket (a hash collision), they are chained together — and since Java 8, buckets with 8+ entries (and table capacity >= 64) treeify into balanced Red-Black Trees."
+        },
+        {
+          "heading": "4. Real-World Example",
+          "content": "Think of a library coat check with 16 numbered shelves. Instead of searching every coat one by one, you take the ticket number modulo 16 to walk straight to the exact shelf. If several coats share a shelf, you scan just that small shelf."
+        },
+        {
+          "heading": "5. Technical Software Example",
+          "content": "In an API rate limiter or session cache, mapping `userId -> TokenBucket` in a HashMap (or ConcurrentHashMap for multi-threaded web servers) gives O(1) quota checks on every incoming HTTP request."
+        },
+        {
+          "heading": "6. Step-by-Step Working of put(key, value)",
+          "content": "1) Compute spread hash: `h = (key == null) ? 0 : (h = key.hashCode()) ^ (h >>> 16)`. 2) Find bucket `i = (n - 1) & h`. 3) If bucket is empty, insert new Node. 4) Otherwise walk the linked list or tree: if `e.hash == h && (e.key == key || key.equals(e.key))`, overwrite value; else append node. 5) If bucket size hits 8 and `n >= 64`, convert bucket to Red-Black Tree. 6) If `size > capacity * 0.75`, double table capacity and rehash entries."
+        },
+        {
+          "heading": "7. Internal Bucket Diagram",
+          "content": "Array of power-of-two buckets with chaining and Java 8+ treeification:",
+          "diagram": "table[0] ──▶ null\ntable[1] ──▶ [\"alice\":95] ──▶ [\"zoe\":88]  (Linked List, < 8 nodes)\ntable[2] ──▶ Red-Black Tree Root (Treeified when >= 8 nodes & capacity >= 64)\ntable[3] ──▶ [\"bob\":72]"
+        },
+        {
+          "heading": "8. Practical Code Example (Java)",
+          "content": "Correct immutable key implementation honoring the equals/hashCode contract:",
+          "code": {
+            "filename": "UserKeyExample.java",
+            "language": "java",
+            "snippet": "import java.util.*;\n\nrecord TenantUserKey(String tenantId, long userId) {} // Immutable + auto equals & hashCode\n\npublic class UserKeyExample {\n    public static void main(String[] args) {\n        Map<TenantUserKey, String> roles = new HashMap<>(32, 0.75f);\n        TenantUserKey key = new TenantUserKey(\"acme\", 42L);\n        roles.put(key, \"ADMIN\");\n        System.out.println(roles.get(new TenantUserKey(\"acme\", 42L))); // ADMIN\n    }\n}"
+          }
+        },
+        {
+          "heading": "9. Advantages",
+          "content": "Why HashMap is the default lookup map in Java:",
+          "bullets": [
+            "O(1) average time for get(), put(), and remove().",
+            "Worst-case O(log N) lookup under hash-flood attacks thanks to Java 8 Red-Black Tree bins.",
+            "Allows one null key and multiple null values."
+          ]
+        },
+        {
+          "heading": "10. Disadvantages & Trade-Offs",
+          "content": "Important limitations:",
+          "bullets": [
+            "Not thread-safe — concurrent writes can corrupt state (use ConcurrentHashMap instead).",
+            "Does not preserve insertion order (use LinkedHashMap) or sorted key order (use TreeMap).",
+            "Resizing pauses briefly to rehash all entries if initial capacity is grossly underestimated."
+          ]
+        },
+        {
+          "heading": "11. When to Use It",
+          "content": "Use HashMap for single-threaded O(1) key lookups, frequency counters, memoization caches, and index maps. Switch to ConcurrentHashMap for shared multi-threaded caches."
+        },
+        {
+          "heading": "12. Common Mistakes",
+          "content": "Mistakes that cause subtle production bugs:",
+          "bullets": [
+            "Overriding equals() without overriding hashCode(), causing get() to look in the wrong bucket.",
+            "Using mutable objects as keys and modifying a field used in hashCode() after insertion — the entry becomes unreachable forever."
+          ]
+        },
+        {
+          "heading": "13. Frequently Asked Interview Questions",
+          "content": "Common Java HashMap interview questions:",
+          "qa": [
+            {
+              "question": "Why is the default load factor 0.75 in Java HashMap?",
+              "answer": "0.75 balances memory footprint and collision probability. Lower values waste array slots and resize too often; higher values increase bucket collisions and degrade lookup speed."
+            },
+            {
+              "question": "Why must HashMap capacity always be a power of 2?",
+              "answer": "When capacity n is a power of 2, `(n - 1) & hash` computes the exact bucket index using a single fast bitwise AND instead of an expensive modulo division, and resizing splits each bucket cleanly into only two target indices (i or i + oldCap)."
+            }
+          ]
+        },
+        {
+          "heading": "15. Knowledge Check",
+          "content": "Verify your grasp of HashMap internals:",
+          "quiz": [
+            {
+              "id": "q-hashmap-1",
+              "prompt": "What happens in Java 8+ when a single HashMap bucket grows to 8 nodes while the table capacity is 64?",
+              "options": [
+                "The bucket converts from a linked list to a balanced Red-Black Tree",
+                "HashMap throws a HashCollisionException",
+                "Duplicate keys are silently deleted",
+                "Lookup time degrades permanently to O(N^2)"
+              ],
+              "correctIndex": 0,
+              "explanation": "Once a bucket exceeds TREEIFY_THRESHOLD (8) and table capacity >= MIN_TREEIFY_CAPACITY (64), HashMap treeifies the bucket for O(log N) worst-case lookup."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lesson-java-concurrency",
+      "courseId": "java-development",
+      "moduleId": "mod-java-core",
+      "title": "Java Concurrency, Thread Pools & ExecutorService",
+      "summary": "Understand thread safety, volatile vs synchronized, ConcurrentHashMap, and bounded ExecutorService thread pools.",
+      "readMinutes": 15,
+      "difficulty": "Medium",
+      "isFree": true,
+      "priceInr": 0,
+      "sortOrder": 2,
+      "keyTakeaways": [
+        "Never spawn unbounded raw `new Thread()` per request — use a bounded ThreadPoolExecutor.",
+        "`volatile` guarantees visibility across CPU caches, NOT compound atomicity (`count++`).",
+        "Use `AtomicLong` for lock-free counters and `ConcurrentHashMap` for shared concurrent caches.",
+        "Always shut down ExecutorService cleanly to prevent JVM memory/thread leaks."
+      ],
+      "sections": [
+        {
+          "heading": "1. Introduction — What is Concurrency in Java?",
+          "content": "Concurrency allows a Java application to make progress on multiple tasks at the same time — such as serving hundreds of simultaneous HTTP requests or running background email and report jobs without freezing the main request thread."
+        },
+        {
+          "heading": "2. Why Do We Need It?",
+          "content": "Modern servers have multiple CPU cores, and backend services spend much of their time waiting on databases or external APIs. Concurrency keeps CPU cores productive while other tasks wait on network I/O."
+        },
+        {
+          "heading": "3. How Does It Work?",
+          "content": "Multiple threads share the same JVM heap memory while each thread has its own call stack. Because CPU cores cache variables locally, Java provides the Java Memory Model (JMM) primitives — `volatile`, `synchronized`, `ReentrantLock`, and `java.util.concurrent` classes — to guarantee visibility and atomic updates."
+        },
+        {
+          "heading": "4. Real-World Example",
+          "content": "Imagine a coffee shop with 4 baristas (a fixed thread pool of size 4) taking orders from a ticket counter (a bounded work queue). Creating a brand-new barista for every single customer would quickly run out of floor space (OutOfMemoryError), whereas a fixed pool keeps throughput steady."
+        },
+        {
+          "heading": "5. Technical Software Example",
+          "content": "When a user submits a DSA solution or requests a PDF report, a Spring Boot backend delegates execution to a bounded `ExecutorService` with timeouts so one slow task can never starve the HTTP servlet threads."
+        },
+        {
+          "heading": "6. Step-by-Step Working",
+          "content": "1) Caller submits a `Callable` or `Runnable` to `ExecutorService`. 2) Task enters a bounded `BlockingQueue`. 3) An idle worker thread dequeues and executes the task. 4) The caller receives a `Future` or `CompletableFuture` to retrieve the result or apply a timeout."
+        },
+        {
+          "heading": "7. Thread Pool Architecture Diagram",
+          "content": "Bounded ExecutorService protecting server memory and CPU:",
+          "diagram": "Incoming Tasks ──▶ [ Bounded BlockingQueue ] ──▶ Worker Thread 1\n                                              ├──▶ Worker Thread 2\n                                              └──▶ Worker Thread N (Max Pool)"
+        },
+        {
+          "heading": "8. Practical Code Example (Java)",
+          "content": "Thread-safe counter and bounded ExecutorService with graceful shutdown:",
+          "code": {
+            "filename": "PoolExample.java",
+            "language": "java",
+            "snippet": "import java.util.concurrent.*;\nimport java.util.concurrent.atomic.AtomicInteger;\n\npublic class PoolExample {\n    public static void main(String[] args) throws Exception {\n        ExecutorService pool = Executors.newFixedThreadPool(4);\n        AtomicInteger completed = new AtomicInteger(0);\n        try {\n            Future<Integer> f = pool.submit(() -> completed.incrementAndGet());\n            System.out.println(\"Completed count: \" + f.get(2, TimeUnit.SECONDS));\n        } finally {\n            pool.shutdown();\n        }\n    }\n}"
+          }
+        },
+        {
+          "heading": "9. Advantages",
+          "content": "Why thread pools and concurrent collections are essential:",
+          "bullets": [
+            "Reuses threads, avoiding expensive OS thread creation overhead.",
+            "Caps memory usage and protects downstream databases with bounded concurrency.",
+            "High throughput via lock-free atomics and fine-grained locks in ConcurrentHashMap."
+          ]
+        },
+        {
+          "heading": "10. Disadvantages & Trade-Offs",
+          "content": "Concurrency introduces subtle hazards:",
+          "bullets": [
+            "Race conditions, deadlocks, and livelocks are harder to reproduce and debug than sequential bugs.",
+            "Too many threads cause excessive context switching, slowing throughput down."
+          ]
+        },
+        {
+          "heading": "11. When to Use It",
+          "content": "Use ExecutorService for parallel I/O fan-out, async notifications, and background jobs. Use Java 21 Virtual Threads when workloads are heavily I/O-bound."
+        },
+        {
+          "heading": "12. Common Mistakes",
+          "content": "Classic concurrency traps:",
+          "bullets": [
+            "Assuming `volatile int count` makes `count++` thread-safe (it does NOT — read-modify-write still races!).",
+            "Using `Executors.newCachedThreadPool()` under traffic spikes, spawning thousands of threads and crashing the JVM."
+          ]
+        },
+        {
+          "heading": "13. Frequently Asked Interview Questions",
+          "content": "Top Java concurrency interview Q&As:",
+          "qa": [
+            {
+              "question": "What is the difference between volatile and synchronized?",
+              "answer": "`volatile` guarantees cross-thread visibility and prevents instruction reordering for single reads/writes without locking, but does NOT provide atomicity for compound actions like `x++`. `synchronized` provides both mutual exclusion (atomicity) and visibility."
+            },
+            {
+              "question": "How do you prevent deadlocks when acquiring multiple locks?",
+              "answer": "Always acquire locks in a consistent global ordering (e.g., sort account IDs before locking transfers), or use `ReentrantLock.tryLock(timeout)` with backoff."
+            }
+          ]
+        },
+        {
+          "heading": "15. Knowledge Check",
+          "content": "Quick check on thread safety:",
+          "quiz": [
+            {
+              "id": "q-conc-1",
+              "prompt": "Two threads execute `counter++` 1,000 times each on a `volatile int counter = 0`. What is guaranteed at the end?",
+              "options": [
+                "The final value may be less than 2,000 because `counter++` is not atomic",
+                "The final value is always exactly 2,000",
+                "The JVM throws ConcurrentModificationException",
+                "The second thread blocks until the first finishes"
+              ],
+              "correctIndex": 0,
+              "explanation": "`counter++` performs three steps (read, add 1, write). `volatile` only ensures visibility, not mutual exclusion — use `AtomicInteger` or `synchronized`."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lesson-spring-jwt",
+      "courseId": "spring-boot",
+      "moduleId": "mod-spring-sec",
+      "title": "Stateless JWT & Refresh Token Rotation",
+      "summary": "Secure Spring Boot APIs with short-lived signed JWT access tokens, hashed DB refresh tokens, and token-family revocation.",
+      "readMinutes": 15,
+      "difficulty": "Hard",
+      "isFree": false,
+      "priceInr": 49,
+      "sortOrder": 1,
+      "keyTakeaways": [
+        "Keep access JWTs short-lived (10–15 minutes) so stolen tokens expire quickly.",
+        "Store only SHA-256 hashes of refresh tokens in PostgreSQL — never plaintext.",
+        "Rotate refresh tokens on every use and revoke the entire token family if a rotated token is replayed.",
+        "Always validate signature, expiry, issuer, and role claims on every protected request."
+      ],
+      "sections": [
+        {
+          "heading": "1. Introduction — What is JWT + Refresh Token Rotation?",
+          "content": "A JSON Web Token (JWT) is a digitally signed token that proves a user's identity and roles on every API call without querying a session table. Refresh Token Rotation pairs short-lived JWT access tokens with single-use refresh tokens stored safely on the server."
+        },
+        {
+          "heading": "2. Why Do We Need It?",
+          "content": "Long-lived JWTs cannot easily be revoked if a device is compromised. Short-lived access tokens (15 min) limit blast radius, while rotated refresh tokens let legitimate users stay signed in seamlessly AND detect token theft immediately."
+        },
+        {
+          "heading": "3. How Does It Work?",
+          "content": "On login, the server signs a short-lived JWT (`header.payload.signature`) with a secret key and creates a random opaque refresh token whose SHA-256 hash is saved in PostgreSQL. When the access token expires, the client exchanges the refresh token for a brand-new pair and marks the old refresh token as used."
+        },
+        {
+          "heading": "4. Real-World Example",
+          "content": "Think of a concert wristband (short-lived access token) combined with a single-use re-entry voucher (refresh token). Each time you re-enter, security tears up your old voucher and hands you a new one. If someone tries to reuse a torn voucher, security knows a copy was stolen and invalidates both."
+        },
+        {
+          "heading": "5. Technical Software Example",
+          "content": "In InterviewPilot AI's Spring Security filter chain, `JwtAuthenticationFilter` validates the `Authorization: Bearer <token>` header in memory in under 1 ms, while `/api/v1/auth/refresh` atomically rotates the hashed token in `refresh_tokens`."
+        },
+        {
+          "heading": "6. Step-by-Step Working",
+          "content": "1) User authenticates with email/password. 2) Server issues 15-min Access JWT + 7-day Refresh Token (storing only its SHA-256 hash). 3) Client calls APIs with Bearer JWT. 4) On 401 expiry, client posts refresh token to `/auth/refresh`. 5) Server verifies hash is active, revokes old row, issues new pair. 6) If an already-revoked token is presented (replay), server revokes the entire session family."
+        },
+        {
+          "heading": "7. Token Rotation Flow Diagram",
+          "content": "Authentication and reuse-detection lifecycle:",
+          "diagram": "Client ──(1) Login──▶ AuthController ──▶ Issue JWT (15m) + Refresh R1 (hash in DB)\nClient ──(2) API + JWT──▶ JwtAuthFilter (Verify Sig & Exp) ──▶ Protected Resource\nClient ──(3) /refresh (R1)──▶ Revoke R1, Issue JWT2 + R2\nAttacker ─(4) Replay R1──▶ Reuse Detected! ──▶ Revoke Entire Token Family"
+        },
+        {
+          "heading": "8. Practical Code Example (Java)",
+          "content": "Constant-time token hashing before database storage:",
+          "code": {
+            "filename": "RefreshTokenHash.java",
+            "language": "java",
+            "snippet": "import java.nio.charset.StandardCharsets;\nimport java.security.MessageDigest;\nimport java.util.HexFormat;\n\npublic class RefreshTokenHash {\n    public static String sha256Hex(String rawToken) throws Exception {\n        MessageDigest md = MessageDigest.getInstance(\"SHA-256\");\n        return HexFormat.of().formatHex(md.digest(rawToken.getBytes(StandardCharsets.UTF_8)));\n    }\n}"
+          }
+        },
+        {
+          "heading": "9. Advantages",
+          "content": "Security and scalability strengths:",
+          "bullets": [
+            "Stateless access verification scales horizontally across multiple backend nodes.",
+            "Immediate theft containment via refresh-token reuse detection.",
+            "Database leak does not expose usable refresh tokens because only hashes are stored."
+          ]
+        },
+        {
+          "heading": "10. Disadvantages & Trade-Offs",
+          "content": "Trade-offs to design for:",
+          "bullets": [
+            "Access tokens remain valid until expiry unless paired with a short TTL or Redis denylist.",
+            "Concurrent refresh requests from multiple browser tabs need careful client-side mutexing."
+          ]
+        },
+        {
+          "heading": "11. When to Use It",
+          "content": "Use for SPAs, mobile apps, and distributed microservices APIs requiring stateless request verification with revocable sessions."
+        },
+        {
+          "heading": "12. Common Mistakes",
+          "content": "Security mistakes to avoid:",
+          "bullets": [
+            "Putting passwords or sensitive PII in JWT payloads (JWT payloads are Base64-encoded, NOT encrypted!).",
+            "Setting access JWT expiry to 30 days with no refresh mechanism."
+          ]
+        },
+        {
+          "heading": "13. Frequently Asked Interview Questions",
+          "content": "Common security interview Q&As:",
+          "qa": [
+            {
+              "question": "Is a JWT payload encrypted by default?",
+              "answer": "No! Standard JWS tokens are only Base64Url-encoded and signed. Anyone with the token can decode and read the payload; the signature only prevents tampering."
+            },
+            {
+              "question": "How do you log out a user immediately when using JWTs?",
+              "answer": "Revoke their refresh token family in the database, keep access JWTs very short (5–15 min), and optionally add the access token's `jti` claim to a short-TTL Redis denylist."
+            }
+          ]
+        },
+        {
+          "heading": "15. Knowledge Check",
+          "content": "Verify your JWT security fundamentals:",
+          "quiz": [
+            {
+              "id": "q-jwt-1",
+              "prompt": "Why should refresh tokens be stored as SHA-256 hashes in the database rather than plaintext?",
+              "options": [
+                "So a read-only database breach cannot be used to mint new access tokens",
+                "Because PostgreSQL cannot store strings longer than 32 characters",
+                "To make JWT payloads encrypted automatically",
+                "To eliminate the need for HTTPS"
+              ],
+              "correctIndex": 0,
+              "explanation": "Hashing refresh tokens ensures that even if database backups or tables leak, attackers cannot present the stored hashes to `/auth/refresh`."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "be-api-gateway",
+      "courseId": "backend-development",
+      "moduleId": "mod-be-resilience",
+      "title": "API Gateway & Microservices Routing",
+      "summary": "Understand how an API Gateway acts as a single entry point for routing, authentication, rate limiting, and load balancing.",
+      "readMinutes": 13,
+      "difficulty": "Easy",
+      "isFree": true,
+      "priceInr": 0,
+      "sortOrder": 1,
+      "keyTakeaways": [
+        "An API Gateway is a single entry point through which client requests reach backend microservices.",
+        "Centralizes cross-cutting concerns: routing, JWT authentication, rate limiting, SSL termination, and logging.",
+        "Shields internal service hostnames, ports, and protocol details from external clients.",
+        "Must be stateless and horizontally scaled behind a Load Balancer so it never becomes a single point of failure."
+      ],
+      "sections": [
+        {
+          "heading": "1. Introduction — What is an API Gateway?",
+          "content": "An API Gateway is a single entry point through which client requests reach different backend services. Instead of a web or mobile app talking directly to 15 separate microservices on different ports, every request goes to one clean gateway URL."
+        },
+        {
+          "heading": "2. Why Do We Need It?",
+          "content": "Without an API Gateway, every microservice has to duplicate authentication, rate limiting, CORS, logging, and TLS termination, and frontend apps break whenever an internal service moves or splits into two services."
+        },
+        {
+          "heading": "3. How Does It Work?",
+          "content": "The gateway inspects each incoming request's URL path, headers, and HTTP method. It validates the user's JWT token, checks rate-limit quotas, and forwards the request to the appropriate downstream microservice instance using service discovery and load balancing."
+        },
+        {
+          "heading": "4. Real-World Example",
+          "content": "Think of a hotel front desk (concierge). Guests do not walk directly into the kitchen, laundry room, or maintenance basement. They speak to one reception desk, which verifies their room key (authentication), prevents spam requests (rate limiting), and routes each request to the right department."
+        },
+        {
+          "heading": "5. Technical Software Example",
+          "content": "In an e-commerce platform using Spring Cloud Gateway, Kong, or AWS API Gateway: `/api/orders/**` routes to Order Service, `/api/payments/**` routes to Payment Service, and `/api/catalog/**` routes to Catalog Service — all sharing one unified JWT auth filter and per-IP rate limiter."
+        },
+        {
+          "heading": "6. Step-by-Step Working",
+          "content": "1) Mobile or web client sends `GET https://api.example.com/api/orders/42` with a Bearer token. 2) Gateway terminates HTTPS/TLS. 3) Auth filter verifies the JWT signature and attaches `X-User-Id`. 4) Rate limiter checks Redis token bucket (returning 429 if exceeded). 5) Router matches `/api/orders/**` and forwards to a healthy Order Service replica. 6) Response returns to client with correlation ID headers."
+        },
+        {
+          "heading": "7. Architecture Diagram",
+          "content": "Single entry point routing to multiple backend microservices:",
+          "diagram": "Web / Mobile Client\n        │  HTTPS\n        ▼\n┌──────────────────────────────────────────┐\n│              API GATEWAY                 │\n│  Auth · Rate Limit · Routing · Logging   │\n└──────┬───────────────┬──────────────┬────┘\n       ▼               ▼              ▼\n  User Service   Order Service   Payment Service"
+        },
+        {
+          "heading": "8. Practical Configuration Example (Spring Cloud Gateway)",
+          "content": "Declarative routing with path matching and request rate limiting:",
+          "code": {
+            "filename": "application-gateway.yml",
+            "language": "yaml",
+            "snippet": "spring:\n  cloud:\n    gateway:\n      routes:\n        - id: order-service\n          uri: lb://ORDER-SERVICE\n          predicates:\n            - Path=/api/orders/**\n          filters:\n            - name: RequestRateLimiter\n              args:\n                redis-rate-limiter.replenishRate: 20\n                redis-rate-limiter.burstCapacity: 40"
+          }
+        },
+        {
+          "heading": "9. Advantages",
+          "content": "Why modern microservice systems rely on API Gateways:",
+          "bullets": [
+            "Decouples clients from internal microservice topology and refactors.",
+            "Eliminates duplicate auth, CORS, TLS, and rate-limiting boilerplate across services.",
+            "Supports protocol translation (e.g., external REST/JSON to internal gRPC)."
+          ]
+        },
+        {
+          "heading": "10. Disadvantages & Trade-Offs",
+          "content": "Architectural trade-offs to manage:",
+          "bullets": [
+            "Adds one extra network hop (typically 1–5 ms latency).",
+            "Can become a bottleneck or single point of failure if not replicated across availability zones.",
+            "Temptation to put heavy business logic inside the gateway (keep it thin!)."
+          ]
+        },
+        {
+          "heading": "11. When to Use It",
+          "content": "Use an API Gateway whenever you expose 3+ backend microservices to web, mobile, or third-party clients, or need centralized auth and rate limiting."
+        },
+        {
+          "heading": "12. Common Mistakes",
+          "content": "Anti-patterns to avoid:",
+          "bullets": [
+            "Putting complex business rules or database queries inside the gateway layer.",
+            "Deploying only a single gateway instance in production without health checks or autoscaling."
+          ]
+        },
+        {
+          "heading": "13. Frequently Asked Interview Questions",
+          "content": "Frequently asked API Gateway questions:",
+          "qa": [
+            {
+              "question": "How is an API Gateway different from a Load Balancer?",
+              "answer": "A Load Balancer distributes traffic across identical replicas of a service (L4/L7 routing). An API Gateway operates at Layer 7 and adds application-aware routing to different microservices, JWT authentication, rate limiting, request transformation, and API versioning."
+            },
+            {
+              "question": "How do you prevent the API Gateway from becoming a single point of failure?",
+              "answer": "Keep the gateway completely stateless, run multiple replicas across availability zones behind a Layer-4/DNS Load Balancer, and apply circuit breakers so one slow downstream service cannot exhaust gateway threads."
+            }
+          ]
+        },
+        {
+          "heading": "15. Knowledge Check",
+          "content": "Test your API Gateway knowledge:",
+          "quiz": [
+            {
+              "id": "q-apigw-1",
+              "prompt": "Which responsibility belongs INSIDE an API Gateway rather than inside every individual microservice?",
+              "options": [
+                "Centralized JWT verification, rate limiting, and path-based routing",
+                "Updating PostgreSQL order line-item tables directly",
+                "Running nightly machine learning training jobs",
+                "Storing long-term user passwords in local memory"
+              ],
+              "correctIndex": 0,
+              "explanation": "An API Gateway handles cross-cutting edge concerns (routing, auth, rate limiting, TLS) while keeping domain logic and database access strictly inside microservices."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "be-caching-patterns",
+      "courseId": "backend-development",
+      "moduleId": "mod-be-resilience",
+      "title": "Cache-Aside, Write-Through & Stampede Protection",
+      "summary": "Design low-latency Redis caching with TTL jitter, safe invalidation, and thundering-herd protection.",
+      "readMinutes": 14,
+      "difficulty": "Medium",
+      "isFree": true,
+      "priceInr": 0,
+      "sortOrder": 2,
+      "keyTakeaways": [
+        "Cache-Aside loads data into Redis on cache miss and evicts or updates deterministically on DB write.",
+        "Add random TTL jitter (±10%) so thousands of keys never expire at the exact same second.",
+        "Use single-flight locking or probabilistic early refresh to prevent cache stampedes on hot keys.",
+        "Never cache user-private records without scoping the cache key by userId."
+      ],
+      "sections": [
+        {
+          "heading": "1. Introduction — What is Application Caching?",
+          "content": "Caching stores frequently read data in ultra-fast in-memory storage (like Redis or Memcached) so repeated requests finish in ~1 ms instead of hitting disk-backed databases repeatedly."
+        },
+        {
+          "heading": "2. Why Do We Need It?",
+          "content": "Most web applications are read-heavy (often 90%+ reads). Without caching, sudden traffic spikes overload PostgreSQL CPU and connection pools even when every user is asking for the exact same product catalog or homepage."
+        },
+        {
+          "heading": "3. How Does It Work?",
+          "content": "In the popular **Cache-Aside (Lazy Loading)** pattern, the app checks Redis first. On a **cache hit**, it returns immediately. On a **cache miss**, it queries PostgreSQL, writes the result into Redis with a Time-To-Live (TTL), and returns it. On writes, the app commits to PostgreSQL first and then deletes the stale cache key."
+        },
+        {
+          "heading": "4. Real-World Example",
+          "content": "Imagine keeping your 5 most-used textbooks open on your desk (Redis RAM) instead of walking down to the basement archive (PostgreSQL disk) every time you look up a formula."
+        },
+        {
+          "heading": "5. Technical Software Example",
+          "content": "Caching public problem catalogs, leaderboards, or session permissions in Redis with a 5-minute TTL + 0–30 second random jitter cuts database read QPS by 85–95%."
+        },
+        {
+          "heading": "6. Step-by-Step Working (Cache-Aside)",
+          "content": "1) Request arrives for `product:101`. 2) App queries Redis `GET product:101`. 3) If found (hit), return immediately. 4) If null (miss), query PostgreSQL `SELECT * FROM products WHERE id = 101`. 5) Store JSON in Redis with `SETEX product:101 (300 + random(0,30)) json`. 6) On product update, commit DB transaction first, then call `DEL product:101`."
+        },
+        {
+          "heading": "7. Cache-Aside Flow Diagram",
+          "content": "Read path (hit vs miss) and write invalidation path:",
+          "diagram": "App ──(1) GET key──▶ Redis Cache\n │                     ├─ HIT  ──▶ Return (~1 ms)\n │                     └─ MISS ──▶ (2) SELECT from PostgreSQL (~15 ms)\n │                                  └─▶ (3) SETEX key + TTL jitter in Redis\n └─ On Update: (1) UPDATE PostgreSQL ──▶ (2) DEL key in Redis"
+        },
+        {
+          "heading": "8. Practical Code Example (Java)",
+          "content": "Cache-aside helper with TTL jitter to prevent synchronized expirations:",
+          "code": {
+            "filename": "ProductCacheService.java",
+            "language": "java",
+            "snippet": "Duration ttlWithJitter(int baseSeconds) {\n    int jitter = java.util.concurrent.ThreadLocalRandom.current().nextInt(0, 31);\n    return Duration.ofSeconds(baseSeconds + jitter);\n}\n\n// On write: update DB first, then evict cache\nvoid updateProductPrice(String id, int newPrice) {\n    productRepo.updatePrice(id, newPrice);\n    redis.delete(\"product:\" + id);\n}"
+          }
+        },
+        {
+          "heading": "9. Advantages",
+          "content": "Benefits of well-designed caching:",
+          "bullets": [
+            "10x–50x faster read latency for hot items.",
+            "Dramatically lowers primary database load and infrastructure cost.",
+            "Resilient fallback: if Redis restarts, Cache-Aside still serves correctly from PostgreSQL."
+          ]
+        },
+        {
+          "heading": "10. Disadvantages & Trade-Offs",
+          "content": "Key trade-offs:",
+          "bullets": [
+            "Eventual consistency: briefly stale data can appear until TTL expires or invalidation runs.",
+            "Cache stampede (thundering herd) if a popular key expires under heavy concurrency."
+          ]
+        },
+        {
+          "heading": "11. When to Use It",
+          "content": "Use for read-heavy, slowly changing data (catalogs, profiles, config, rate limits). Avoid caching financial ledger balances where strict real-time consistency is mandatory."
+        },
+        {
+          "heading": "12. Common Mistakes",
+          "content": "Pitfalls to avoid:",
+          "bullets": [
+            "Setting identical fixed TTLs on all bulk-loaded keys, causing all keys to expire simultaneously.",
+            "Caching unbounded objects without a max-memory eviction policy (like `allkeys-lru`)."
+          ]
+        },
+        {
+          "heading": "13. Frequently Asked Interview Questions",
+          "content": "High-frequency caching Q&As:",
+          "qa": [
+            {
+              "question": "What is a cache stampede and how do you stop it?",
+              "answer": "When a hot key expires and thousands of concurrent requests miss simultaneously, hammering the DB. Mitigate with TTL jitter, single-flight/mutex locking (one thread rebuilds while others wait), or background early refresh."
+            },
+            {
+              "question": "Cache-Aside vs Write-Through — when would you pick each?",
+              "answer": "Cache-Aside only caches actually read data (great general default). Write-Through updates cache and DB synchronously on every write — useful when read-after-write consistency is vital and write volume is modest."
+            }
+          ]
+        },
+        {
+          "heading": "15. Knowledge Check",
+          "content": "Check your caching intuition:",
+          "quiz": [
+            {
+              "id": "q-cache-1",
+              "prompt": "Why do engineers add random TTL jitter (e.g., 300s + random 0–30s) when storing keys in Redis?",
+              "options": [
+                "To prevent thousands of keys from expiring at the exact same second and overloading the database",
+                "To encrypt cached JSON values automatically",
+                "To make Redis persist data permanently to disk",
+                "To disable LRU eviction"
+              ],
+              "correctIndex": 0,
+              "explanation": "TTL jitter spreads expirations smoothly over time, preventing synchronized cache stampedes."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fe-rendering-vitals",
+      "courseId": "frontend-development",
+      "moduleId": "mod-fe-perf",
+      "title": "Eliminating Layout Shift & Optimizing Core Web Vitals",
+      "summary": "Understand LCP, INP, and CLS, critical rendering path optimization, and code-splitting strategies.",
+      "readMinutes": 12,
+      "difficulty": "Medium",
+      "isFree": true,
+      "priceInr": 0,
+      "sortOrder": 1,
+      "keyTakeaways": [
+        "LCP (< 2.5s) measures loading speed, INP (< 200ms) measures responsiveness, CLS (< 0.1) measures visual stability.",
+        "Always reserve explicit width/height or aspect-ratio on images and skeletons to eliminate CLS.",
+        "Lazy-load heavy routes (editors, charts) via React.lazy() to keep initial JS bundles slim."
+      ],
+      "sections": [
+        {
+          "heading": "1. Introduction — What are Core Web Vitals?",
+          "content": "Core Web Vitals are three user-centric metrics defined by Google to measure how fast and smooth a web page feels: Largest Contentful Paint (LCP), Interaction to Next Paint (INP), and Cumulative Layout Shift (CLS)."
+        },
+        {
+          "heading": "2. Why Do We Need It?",
+          "content": "Slow initial renders and jumping buttons frustrate users and hurt conversion rates and search rankings. Measuring real-user vitals ensures optimizations improve actual human experience, not just synthetic benchmarks."
+        },
+        {
+          "heading": "3. How Does It Work?",
+          "content": "The browser parses HTML into DOM, CSS into CSSOM, combines them into a Render Tree, computes Layout (positions), and Paints pixels. Render-blocking scripts, giant bundles, and unsized images stall this pipeline and trigger jarring reflows."
+        },
+        {
+          "heading": "4. Real-World Example",
+          "content": "CLS is like trying to tap 'Cancel' on a mobile checkout screen, only for a late-loading banner ad to push the button down right as your thumb lands — making you tap 'Buy' by mistake."
+        },
+        {
+          "heading": "5. Technical Software Example",
+          "content": "In InterviewPilot AI, Monaco Editor and Recharts are lazy-loaded only on DSA and Report routes, while skeleton placeholders match card heights so pages never jump as API data hydrates."
+        },
+        {
+          "heading": "6. Step-by-Step Optimization Flow",
+          "content": "1) Measure baseline in Chrome DevTools Lighthouse. 2) Split non-critical routes with dynamic `import()`. 3) Reserve explicit dimensions (`aspect-video`, `min-h-[...]`) for media and async cards. 4) Break long JS tasks (> 50ms) so clicks repaint promptly."
+        },
+        {
+          "heading": "7. Browser Rendering Pipeline Diagram",
+          "content": "Critical rendering path from bytes to pixels:",
+          "diagram": "HTML ─▶ DOM ───┐\n               ├──▶ Render Tree ──▶ Layout (Geometry) ──▶ Paint ──▶ Composite (GPU)\nCSS  ─▶ CSSOM ─┘"
+        },
+        {
+          "heading": "8. Practical Code Example (React)",
+          "content": "Route-level code splitting with Suspense:",
+          "code": {
+            "filename": "LazyRoute.tsx",
+            "language": "tsx",
+            "snippet": "import { lazy, Suspense } from 'react';\n\nconst DSAWorkspacePage = lazy(() => import('@/pages/dsa/DSAWorkspacePage'));\n\nexport function DsaRoute() {\n  return (\n    <Suspense fallback={<div className=\"min-h-[420px] animate-pulse rounded-2xl bg-muted\" />}>\n      <DSAWorkspacePage />\n    </Suspense>\n  );\n}"
+          }
+        },
+        {
+          "heading": "9. Advantages",
+          "content": "Impact of strong Web Vitals:",
+          "bullets": [
+            "Faster first load on slower mobile networks.",
+            "Snappy button clicks and form interactions (low INP).",
+            "Zero accidental taps from jumping layouts (CLS near 0)."
+          ]
+        },
+        {
+          "heading": "10. Disadvantages & Trade-Offs",
+          "content": "Keep balance in mind:",
+          "bullets": [
+            "Over-splitting into dozens of tiny chunks creates extra HTTP round-trips.",
+            "Aggressive memoization everywhere adds code complexity without measurable gain."
+          ]
+        },
+        {
+          "heading": "11. When to Use It",
+          "content": "Apply baseline dimension reservations and route splitting on every production web app; dive into flamegraphs when INP exceeds 200 ms."
+        },
+        {
+          "heading": "12. Common Mistakes",
+          "content": "Frequent frontend mistakes:",
+          "bullets": [
+            "Animating `top`/`left`/`width` instead of GPU-composited `transform` and `opacity`.",
+            "Importing entire icon or utility libraries instead of tree-shakeable named imports."
+          ]
+        },
+        {
+          "heading": "13. Frequently Asked Interview Questions",
+          "content": "Common frontend performance Q&As:",
+          "qa": [
+            {
+              "question": "Why is animating CSS `transform` smoother than animating `top` or `margin-top`?",
+              "answer": "Changing `top` or `margin-top` triggers full Layout recalculation and Repaint on the main thread every frame, whereas `transform` runs on the GPU compositor thread without re-laying out sibling elements."
+            }
+          ]
+        },
+        {
+          "heading": "15. Knowledge Check",
+          "content": "Check your Web Vitals mastery:",
+          "quiz": [
+            {
+              "id": "q-vitals-1",
+              "prompt": "Which Core Web Vital directly penalizes elements that jump unexpectedly on screen while images or ads load?",
+              "options": [
+                "Cumulative Layout Shift (CLS)",
+                "Time to First Byte (TTFB)",
+                "First Contentful Paint (FCP)",
+                "Bundle Gzip Ratio"
+              ],
+              "correctIndex": 0,
+              "explanation": "CLS measures unexpected layout shifts during a page's lifespan; reserving explicit dimensions eliminates it."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "react-server-client-state",
+      "courseId": "reactjs",
+      "moduleId": "mod-react-state",
+      "title": "Separating Server Cache from Client UI State",
+      "summary": "Use TanStack Query for async server state and Zustand strictly for client UI/session state.",
+      "readMinutes": 13,
+      "difficulty": "Medium",
+      "isFree": true,
+      "priceInr": 0,
+      "sortOrder": 1,
+      "keyTakeaways": [
+        "Server state is asynchronously owned by the backend and can become stale — manage it with TanStack Query.",
+        "Client state (theme, sidebar collapsed, open modals, draft editor text) belongs in Zustand or local React state.",
+        "Always invalidate query keys after mutations so the UI refreshes from the authoritative server."
+      ],
+      "sections": [
+        {
+          "heading": "1. Introduction — What is Server State vs Client State?",
+          "content": "In modern React apps, state falls into two distinct categories: **Server State** (remote database data fetched over APIs like problems, entitlements, and submissions) and **Client UI State** (local synchronous preferences like dark mode, active tab, or an open drawer)."
+        },
+        {
+          "heading": "2. Why Do We Need to Separate Them?",
+          "content": "Treating remote API data like local state forces you to hand-write loading flags, retry logic, caching, deduplication, and stale-data bugs in every store."
+        },
+        {
+          "heading": "3. How Does It Work?",
+          "content": "TanStack Query caches API responses by structured query keys (`['dsa-problem', id]`), deduplicates simultaneous requests, and refetches automatically when mutated. Zustand stays lightweight, holding only local UI state and auth session metadata."
+        },
+        {
+          "heading": "4. Real-World Example",
+          "content": "Think of a stock ticker display: the live stock prices belong to the stock exchange (Server State — needs refreshing), while whether your monitor is in dark mode or zoomed to 120% belongs only to your desk (Client State)."
+        },
+        {
+          "heading": "5. Technical Software Example",
+          "content": "When a user submits a DSA solution, `useMutation` posts to `/api/v1/dsa/problems/:id/submit` and calls `queryClient.invalidateQueries({ queryKey: ['dsa-submissions', id] })` so submission history refreshes cleanly from PostgreSQL."
+        },
+        {
+          "heading": "6. Step-by-Step Working",
+          "content": "1) Define query key and fetcher via `useQuery`. 2) Render loading/error/data states cleanly. 3) Trigger mutations via `useMutation` or async handlers. 4) Invalidate affected query keys so every subscribed component updates automatically."
+        },
+        {
+          "heading": "7. State Ownership Diagram",
+          "content": "Clean separation of responsibilities in React:",
+          "diagram": "Backend REST API ◀──(TanStack Query Cache)──▶ Async Data (Problems, Entitlements, History)\nBrowser Session  ◀──(Zustand / useState)────▶ UI State (Theme, Drawers, Unsaved Drafts)"
+        },
+        {
+          "heading": "8. Practical Code Example (TypeScript)",
+          "content": "Querying and invalidating server data cleanly:",
+          "code": {
+            "filename": "useProblemQuery.ts",
+            "language": "typescript",
+            "snippet": "import { useQuery, useQueryClient } from '@tanstack/react-query';\n\nexport function useDsaProblem(problemId: string) {\n  const queryClient = useQueryClient();\n  const query = useQuery({\n    queryKey: ['dsa-problem', problemId],\n    queryFn: () => fetch(`/api/v1/dsa/problems/${problemId}`).then((r) => r.json()),\n    staleTime: 30_000,\n  });\n  const refresh = () => queryClient.invalidateQueries({ queryKey: ['dsa-problem', problemId] });\n  return { ...query, refresh };\n}"
+          }
+        },
+        {
+          "heading": "9. Advantages",
+          "content": "Why teams standardize on Query + Zustand:",
+          "bullets": [
+            "Eliminates 70%+ of hand-rolled `useEffect` fetch boilerplate and race conditions.",
+            "Automatic request deduplication and background refresh.",
+            "Prevents stale localStorage from masking server truth (critical for payments & entitlements)."
+          ]
+        },
+        {
+          "heading": "10. Disadvantages & Trade-Offs",
+          "content": "Points to watch:",
+          "bullets": [
+            "Requires disciplined query-key naming so invalidations don't miss related caches.",
+            "Avoid copying `useQuery` data back into `useState` unless editing a form draft."
+          ]
+        },
+        {
+          "heading": "11. When to Use It",
+          "content": "Use TanStack Query for all REST/GraphQL reads & mutations; use Zustand/Context strictly for cross-component client UI state."
+        },
+        {
+          "heading": "12. Common Mistakes",
+          "content": "Common React state anti-patterns:",
+          "bullets": [
+            "Storing fetched backend lists inside Zustand and forgetting to sync after mutations.",
+            "Running `useEffect` that resets form/output state whenever `useQuery` returns a fresh object reference."
+          ]
+        },
+        {
+          "heading": "13. Frequently Asked Interview Questions",
+          "content": "Common React architecture Q&As:",
+          "qa": [
+            {
+              "question": "Why shouldn't you trust client-side Zustand state alone for paid entitlements?",
+              "answer": "Client state can become stale across tabs, reloads, or devices and can be tampered with in DevTools. Access control must always be enforced on the backend and hydrated from authoritative API responses."
+            }
+          ]
+        },
+        {
+          "heading": "15. Knowledge Check",
+          "content": "Check your state management judgment:",
+          "quiz": [
+            {
+              "id": "q-react-1",
+              "prompt": "Which piece of state belongs in Zustand/local React state rather than TanStack Query?",
+              "options": [
+                "Whether the floating Ask AI drawer is currently open or closed",
+                "The list of user payment transactions from PostgreSQL",
+                "The current contest leaderboard rankings",
+                "The user's DSA submission history"
+              ],
+              "correctIndex": 0,
+              "explanation": "Drawer visibility is synchronous client UI state owned solely by the browser, whereas transactions, leaderboards, and submissions are asynchronous server state."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

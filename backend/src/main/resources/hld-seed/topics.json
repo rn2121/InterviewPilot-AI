@@ -1,0 +1,132 @@
+[
+  {
+    "id": "hld-mod-intro",
+    "slug": "introduction-to-system-design",
+    "moduleNumber": 1,
+    "title": "Introduction to System Design",
+    "subtitle": "HLD vs LLD, monolithic vs distributed architectures, quality attributes, and architecture trade-offs",
+    "description": "Build the mental model for large-scale systems engineering: translate product goals into functional and non-functional requirements, reason about scalability, availability, reliability, performance, maintainability, and fault tolerance.",
+    "estimatedMinutes": 55,
+    "sortOrder": 1
+  },
+  {
+    "id": "hld-mod-requirements",
+    "slug": "requirement-gathering",
+    "moduleNumber": 2,
+    "title": "Requirement Gathering",
+    "subtitle": "Scoping ambiguous problems, functional/non-functional specs, user flows, constraints, and bottlenecks",
+    "description": "Master the critical opening 5–8 minutes of any system design interview or RFC: separate core vs out-of-scope features, define explicit system boundaries, surface hidden assumptions, and prioritize bottlenecks.",
+    "estimatedMinutes": 45,
+    "sortOrder": 2
+  },
+  {
+    "id": "hld-mod-capacity",
+    "slug": "capacity-estimation",
+    "moduleNumber": 3,
+    "title": "Capacity Estimation",
+    "subtitle": "DAU/MAU, RPS, read/write ratios, storage, bandwidth, cache memory, and back-of-the-envelope math",
+    "description": "Turn rough product scale numbers into concrete engineering constraints for compute fleets, database sharding, network egress, and Redis memory budgets using fast, repeatable estimation formulas.",
+    "estimatedMinutes": 50,
+    "sortOrder": 3
+  },
+  {
+    "id": "hld-mod-networking",
+    "slug": "networking-fundamentals",
+    "moduleNumber": 4,
+    "title": "Networking Fundamentals",
+    "subtitle": "DNS, TCP/UDP, TLS, HTTP/2 & HTTP/3, WebSockets, REST vs gRPC, latency, and connection pooling",
+    "description": "Understand how packets travel from client devices to backend services, why transport protocols dictate p99 tail latency, and when to choose REST, gRPC, or persistent WebSockets.",
+    "estimatedMinutes": 55,
+    "sortOrder": 4
+  },
+  {
+    "id": "hld-mod-api-design",
+    "slug": "api-design",
+    "moduleNumber": 5,
+    "title": "API Design",
+    "subtitle": "REST semantics, pagination, idempotency, rate limiting, authN/authZ, API Gateways, gRPC & GraphQL",
+    "description": "Design resilient, evolvable external and internal APIs with clean resource modeling, cursor pagination, idempotency keys, edge rate limiting, token-based security, and API Gateway routing.",
+    "estimatedMinutes": 55,
+    "sortOrder": 5
+  },
+  {
+    "id": "hld-mod-databases",
+    "slug": "database-architecture",
+    "moduleNumber": 6,
+    "title": "Database Architecture",
+    "subtitle": "SQL vs NoSQL, indexing, ACID isolation, normalization, replication, sharding, and connection pooling",
+    "description": "Choose the right storage engine for every access pattern, design B+Tree and LSM indexes, reason about MVCC isolation levels, and scale databases via read replicas, partitioning, and horizontal sharding.",
+    "estimatedMinutes": 75,
+    "sortOrder": 6
+  },
+  {
+    "id": "hld-mod-caching",
+    "slug": "caching",
+    "moduleNumber": 7,
+    "title": "Caching",
+    "subtitle": "Multi-tier caching, Redis, cache-aside/write-through/write-behind, invalidation, stampede, and LRU/LFU",
+    "description": "Cut p99 latency and protect primary databases using browser, CDN, application, and distributed Redis caches while defending against stale reads, thundering herds, and cache penetration.",
+    "estimatedMinutes": 60,
+    "sortOrder": 7
+  },
+  {
+    "id": "hld-mod-load-balancing",
+    "slug": "load-balancing-and-scaling",
+    "moduleNumber": 8,
+    "title": "Load Balancing and Scaling",
+    "subtitle": "L4 vs L7 load balancers, reverse proxies, routing algorithms, health checks, auto-scaling, and statelessness",
+    "description": "Distribute millions of concurrent connections cleanly across stateless server fleets using L4/L7 proxies, weighted and least-connections routing, active health checks, and predictive auto-scaling.",
+    "estimatedMinutes": 50,
+    "sortOrder": 8
+  },
+  {
+    "id": "hld-mod-messaging",
+    "slug": "message-queues-and-event-driven-architecture",
+    "moduleNumber": 9,
+    "title": "Message Queues and Event-Driven Architecture",
+    "subtitle": "Kafka, RabbitMQ, Pub/Sub, delivery guarantees, DLQs, ordering, idempotent consumers, and eventual consistency",
+    "description": "Decouple high-throughput producers from slow consumers, absorb traffic spikes safely, and guarantee reliable asynchronous processing with consumer groups, retries, dead-letter queues, and transactional outboxes.",
+    "estimatedMinutes": 65,
+    "sortOrder": 9
+  },
+  {
+    "id": "hld-mod-distributed",
+    "slug": "distributed-systems",
+    "moduleNumber": 10,
+    "title": "Distributed Systems",
+    "subtitle": "CAP theorem, consistency models, 2PC vs Saga, distributed locks, consensus, leader election, and clocks",
+    "description": "Reason rigorously about partial failures, network partitions, split-brain prevention, Raft/Paxos consensus, Saga compensation workflows, and why physical wall clocks cannot be trusted for global ordering.",
+    "estimatedMinutes": 70,
+    "sortOrder": 10
+  },
+  {
+    "id": "hld-mod-microservices",
+    "slug": "microservices-architecture",
+    "moduleNumber": 11,
+    "title": "Microservices Architecture",
+    "subtitle": "Service boundaries, discovery, database-per-service, orchestration vs choreography, circuit breakers & tracing",
+    "description": "Decompose monoliths without creating a distributed ball of mud: enforce bounded contexts, isolate failure domains with circuit breakers and bulkheads, and trace requests across service hops.",
+    "estimatedMinutes": 60,
+    "sortOrder": 11
+  },
+  {
+    "id": "hld-mod-reliability",
+    "slug": "reliability-security-and-observability",
+    "moduleNumber": 12,
+    "title": "Reliability, Security and Observability",
+    "subtitle": "High availability, disaster recovery, failover, DDoS defense, encryption, metrics/logs/traces, and SLOs",
+    "description": "Engineer production-hardened platforms with multi-AZ/multi-region failover, defense-in-depth security, zero-trust secrets management, Golden Signals observability, and error-budget-driven reliability.",
+    "estimatedMinutes": 60,
+    "sortOrder": 12
+  },
+  {
+    "id": "hld-mod-advanced",
+    "slug": "advanced-system-design-concepts",
+    "moduleNumber": 13,
+    "title": "Advanced System Design Concepts",
+    "subtitle": "CDN, object/file storage, Elasticsearch, Bloom filters, consistent hashing, geo-indexes, real-time & multi-region",
+    "description": "Master the specialized building blocks behind planetary-scale systems: consistent hashing rings, Bloom filters, inverted search indexes, QuadTrees/H3 geospatial grids, real-time push protocols, and multi-region FinOps.",
+    "estimatedMinutes": 75,
+    "sortOrder": 13
+  }
+]

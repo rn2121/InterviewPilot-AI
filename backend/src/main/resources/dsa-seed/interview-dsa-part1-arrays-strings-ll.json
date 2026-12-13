@@ -1,0 +1,2034 @@
+[
+  {
+    "id": "dsa-13",
+    "problemNumber": 13,
+    "title": "Best Time to Buy and Sell Stock",
+    "slug": "best-time-to-buy-and-sell-stock",
+    "difficulty": "Easy",
+    "topics": [
+      "Arrays",
+      "Greedy Algorithms"
+    ],
+    "subtopic": "Single-Pass Running Minimum",
+    "companies": [
+      "Amazon",
+      "Google",
+      "Meta",
+      "Microsoft",
+      "Goldman Sachs"
+    ],
+    "acceptanceRate": 54.6,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "You are given an array `prices` where `prices[i]` is the price of a given stock on the `i`-th day. You want to maximize your profit by choosing a single day to buy one stock and choosing a different day in the future to sell that stock. Return the maximum profit you can achieve from this transaction. If you cannot achieve any profit, return `0`.\n\n**Input Format**\nLine 1: Integer `N` (number of days).\nLine 2: `N` space-separated integers representing daily stock prices.\n\n**Output Format**\nA single integer representing the maximum achievable profit.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "0 <= prices[i] <= 10^4",
+      "You must buy before you sell"
+    ],
+    "examples": [
+      {
+        "input": "6\n7 1 5 3 6 4",
+        "output": "5",
+        "explanation": "Buy on day 2 (price = 1) and sell on day 5 (price = 6), profit = 6 - 1 = 5."
+      },
+      {
+        "input": "5\n7 6 4 3 1",
+        "output": "0",
+        "explanation": "Prices strictly decrease, so no profitable transaction is possible."
+      }
+    ],
+    "hints": [
+      "Think about what information from earlier days matters when considering selling on day i.",
+      "Track the minimum price seen so far as you scan left to right, and update maxProfit = max(maxProfit, prices[i] - minPrice).",
+      "Key insight: maintain the Single-Pass Running Minimum invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "Maintain `minPrice` initialized to infinity and `bestProfit = 0`. For each price `p`, update `minPrice = min(minPrice, p)` and `bestProfit = max(bestProfit, p - minPrice)`. Runs in O(N) time and O(1) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-13-tc-1",
+        "input": "6\n7 1 5 3 6 4",
+        "expectedOutput": "5",
+        "explanation": "Buy at 1, sell at 6",
+        "hidden": false
+      },
+      {
+        "id": "dsa-13-tc-2",
+        "input": "5\n7 6 4 3 1",
+        "expectedOutput": "0",
+        "explanation": "Decreasing prices",
+        "hidden": false
+      },
+      {
+        "id": "dsa-13-tc-3",
+        "input": "1\n10",
+        "expectedOutput": "0",
+        "explanation": "Single day edge case",
+        "hidden": true
+      },
+      {
+        "id": "dsa-13-tc-4",
+        "input": "6\n2 4 1 7 5 11",
+        "expectedOutput": "10",
+        "explanation": "Buy at 1, sell at 11",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `6`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `5`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Best Time to Buy and Sell Stock.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 15,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Best Time to Buy and Sell Stock\n\n**Core Pattern:** Arrays, Greedy Algorithms (Single-Pass Running Minimum)\n\n#### Intuition & Algorithm\nMaintain `minPrice` initialized to infinity and `bestProfit = 0`. For each price `p`, update `minPrice = min(minPrice, p)` and `bestProfit = max(bestProfit, p - minPrice)`. Runs in O(N) time and O(1) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Single-Pass Running Minimum technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Best Time to Buy and Sell Stock and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-14",
+    "problemNumber": 14,
+    "title": "Product of Array Except Self",
+    "slug": "product-of-array-except-self",
+    "difficulty": "Medium",
+    "topics": [
+      "Arrays"
+    ],
+    "subtopic": "Prefix & Suffix Products",
+    "companies": [
+      "Amazon",
+      "Meta",
+      "Apple",
+      "Microsoft",
+      "Uber"
+    ],
+    "acceptanceRate": 66.2,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Given an integer array `nums`, return an array `answer` such that `answer[i]` is equal to the product of all the elements of `nums` except `nums[i]`. You must solve it in O(N) time and without using the division operator.\n\n**Input Format**\nLine 1: Integer `N`.\nLine 2: `N` space-separated integers `nums[0..N-1]`.\n\n**Output Format**\n`N` space-separated integers representing `answer`.",
+    "constraints": [
+      "2 <= N <= 10^5",
+      "-30 <= nums[i] <= 30",
+      "The product of any prefix or suffix fits in a 32-bit signed integer",
+      "Do not use division"
+    ],
+    "examples": [
+      {
+        "input": "4\n1 2 3 4",
+        "output": "24 12 8 6",
+        "explanation": "For index 0: 2*3*4=24; index 1: 1*3*4=12; index 2: 1*2*4=8; index 3: 1*2*3=6."
+      },
+      {
+        "input": "5\n-1 1 0 -3 3",
+        "output": "0 0 9 0 0",
+        "explanation": "Only index 2 (where 0 sits) has a non-zero product: (-1)*1*(-3)*3 = 9."
+      }
+    ],
+    "hints": [
+      "Break the product around index i into two halves: product of everything to the left of i and product of everything to the right of i.",
+      "Store prefix products in the output array on a left-to-right pass, then multiply by a running suffix product on a right-to-left pass.",
+      "Key insight: maintain the Prefix & Suffix Products invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "First pass fills `ans[i]` with the product of elements strictly before `i`. Second pass scans backward maintaining a scalar `suffix = 1`, multiplying `ans[i] *= suffix` and `suffix *= nums[i]`. Achieves O(N) time and O(1) extra space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-14-tc-1",
+        "input": "4\n1 2 3 4",
+        "expectedOutput": "24 12 8 6",
+        "explanation": "Standard positive array",
+        "hidden": false
+      },
+      {
+        "id": "dsa-14-tc-2",
+        "input": "5\n-1 1 0 -3 3",
+        "expectedOutput": "0 0 9 0 0",
+        "explanation": "Contains a single zero",
+        "hidden": false
+      },
+      {
+        "id": "dsa-14-tc-3",
+        "input": "4\n0 0 2 3",
+        "expectedOutput": "0 0 0 0",
+        "explanation": "Contains multiple zeros",
+        "hidden": true
+      },
+      {
+        "id": "dsa-14-tc-4",
+        "input": "3\n-2 -3 -4",
+        "expectedOutput": "12 8 6",
+        "explanation": "All negative integers",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `4`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `24 12 8 6`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Product of Array Except Self.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Product of Array Except Self\n\n**Core Pattern:** Arrays (Prefix & Suffix Products)\n\n#### Intuition & Algorithm\nFirst pass fills `ans[i]` with the product of elements strictly before `i`. Second pass scans backward maintaining a scalar `suffix = 1`, multiplying `ans[i] *= suffix` and `suffix *= nums[i]`. Achieves O(N) time and O(1) extra space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Prefix & Suffix Products technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Product of Array Except Self and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-15",
+    "problemNumber": 15,
+    "title": "Container With Most Water",
+    "slug": "container-with-most-water",
+    "difficulty": "Medium",
+    "topics": [
+      "Arrays",
+      "Two Pointers",
+      "Greedy Algorithms"
+    ],
+    "subtopic": "Converging Two Pointers",
+    "companies": [
+      "Amazon",
+      "Google",
+      "Meta",
+      "Goldman Sachs"
+    ],
+    "acceptanceRate": 55.4,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "You are given an integer array `height` of length `N`. There are `N` vertical lines drawn such that the two endpoints of the `i`-th line are `(i, 0)` and `(i, height[i])`. Find two lines that together with the x-axis form a container that holds the maximum amount of water.\n\n**Input Format**\nLine 1: Integer `N`.\nLine 2: `N` space-separated non-negative integers representing `height`.\n\n**Output Format**\nA single integer representing the maximum water area.",
+    "constraints": [
+      "2 <= N <= 10^5",
+      "0 <= height[i] <= 10^4"
+    ],
+    "examples": [
+      {
+        "input": "9\n1 8 6 2 5 4 8 3 7",
+        "output": "49",
+        "explanation": "Lines at index 1 (height 8) and index 8 (height 7) form area min(8,7) * (8-1) = 49."
+      },
+      {
+        "input": "2\n1 1",
+        "output": "1",
+        "explanation": "Only two lines exist: min(1,1) * 1 = 1."
+      }
+    ],
+    "hints": [
+      "Start with the widest possible container using pointers at indices 0 and N - 1.",
+      "The container height is limited by the shorter wall — moving the taller wall inward can never increase the area.",
+      "Key insight: maintain the Converging Two Pointers invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "Place pointers `l = 0` and `r = N - 1`. At each step compute `min(height[l], height[r]) * (r - l)`, update the maximum, and advance whichever pointer has the smaller height. Runs in O(N) time and O(1) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-15-tc-1",
+        "input": "9\n1 8 6 2 5 4 8 3 7",
+        "expectedOutput": "49",
+        "explanation": "Classic example",
+        "hidden": false
+      },
+      {
+        "id": "dsa-15-tc-2",
+        "input": "2\n1 1",
+        "expectedOutput": "1",
+        "explanation": "Two equal walls",
+        "hidden": false
+      },
+      {
+        "id": "dsa-15-tc-3",
+        "input": "5\n4 3 2 1 4",
+        "expectedOutput": "16",
+        "explanation": "Tallest walls at both ends",
+        "hidden": true
+      },
+      {
+        "id": "dsa-15-tc-4",
+        "input": "6\n1 2 1 10 10 1",
+        "expectedOutput": "10",
+        "explanation": "Adjacent tall walls",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `9`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `49`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Container With Most Water.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Container With Most Water\n\n**Core Pattern:** Arrays, Two Pointers, Greedy Algorithms (Converging Two Pointers)\n\n#### Intuition & Algorithm\nPlace pointers `l = 0` and `r = N - 1`. At each step compute `min(height[l], height[r]) * (r - l)`, update the maximum, and advance whichever pointer has the smaller height. Runs in O(N) time and O(1) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Converging Two Pointers technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Container With Most Water and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-16",
+    "problemNumber": 16,
+    "title": "3Sum",
+    "slug": "three-sum",
+    "difficulty": "Medium",
+    "topics": [
+      "Arrays",
+      "Two Pointers",
+      "Sorting"
+    ],
+    "subtopic": "Sorted Triplet Deduplication",
+    "companies": [
+      "Meta",
+      "Amazon",
+      "Google",
+      "Microsoft",
+      "Apple"
+    ],
+    "acceptanceRate": 34.8,
+    "timeComplexityHint": "O(N^2)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Given an integer array `nums`, return all unique triplets `[nums[i], nums[j], nums[k]]` such that `i != j`, `i != k`, `j != k`, and `nums[i] + nums[j] + nums[k] == 0`. Output each triplet sorted in non-decreasing order, and sort all triplets lexicographically. If no triplet exists, output `NONE`.\n\n**Input Format**\nLine 1: Integer `N`.\nLine 2: `N` space-separated integers.\n\n**Output Format**\nOne triplet `a b c` per line in lexicographical order, or `NONE` if no valid triplet exists.",
+    "constraints": [
+      "3 <= N <= 3000",
+      "-10^5 <= nums[i] <= 10^5",
+      "Solution set must not contain duplicate triplets"
+    ],
+    "examples": [
+      {
+        "input": "6\n-1 0 1 2 -1 -4",
+        "output": "-1 -1 2\n-1 0 1",
+        "explanation": "After sorting [-4, -1, -1, 0, 1, 2], the two unique zero-sum triplets are (-1,-1,2) and (-1,0,1)."
+      },
+      {
+        "input": "3\n0 1 1",
+        "output": "NONE",
+        "explanation": "No three numbers sum to 0."
+      }
+    ],
+    "hints": [
+      "Sort the array first so you can use two pointers for the remaining pair and easily skip duplicate values.",
+      "Fix index i and solve two-sum for -nums[i] in the subarray [i+1 .. N-1], skipping repeated values of nums[i], nums[l], and nums[r].",
+      "Key insight: maintain the Sorted Triplet Deduplication invariant in a single pass or structured traversal to achieve O(N^2) time and O(1) space."
+    ],
+    "approachSummary": "Sort `nums`. Iterate `i` from `0` to `N-3` skipping duplicates (`i > 0 && nums[i] == nums[i-1]`). Use converging pointers `l = i + 1` and `r = N - 1` to find pairs summing to `-nums[i]`, advancing past duplicates on match. Runs in O(N^2) time.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-16-tc-1",
+        "input": "6\n-1 0 1 2 -1 -4",
+        "expectedOutput": "-1 -1 2\n-1 0 1",
+        "explanation": "Two distinct triplets",
+        "hidden": false
+      },
+      {
+        "id": "dsa-16-tc-2",
+        "input": "3\n0 1 1",
+        "expectedOutput": "NONE",
+        "explanation": "No zero-sum triplet",
+        "hidden": false
+      },
+      {
+        "id": "dsa-16-tc-3",
+        "input": "4\n0 0 0 0",
+        "expectedOutput": "0 0 0",
+        "explanation": "All zeros deduplicated to one triplet",
+        "hidden": true
+      },
+      {
+        "id": "dsa-16-tc-4",
+        "input": "5\n-2 0 1 1 2",
+        "expectedOutput": "-2 0 2\n-2 1 1",
+        "explanation": "Multiple triplets with shared first element",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `6`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `-1 -1 2\n-1 0 1`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for 3Sum.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N^2) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N^2) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — 3Sum\n\n**Core Pattern:** Arrays, Two Pointers, Sorting (Sorted Triplet Deduplication)\n\n#### Intuition & Algorithm\nSort `nums`. Iterate `i` from `0` to `N-3` skipping duplicates (`i > 0 && nums[i] == nums[i-1]`). Use converging pointers `l = i + 1` and `r = N - 1` to find pairs summing to `-nums[i]`, advancing past duplicates on match. Runs in O(N^2) time.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Sorted Triplet Deduplication technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for 3Sum and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N^2)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-17",
+    "problemNumber": 17,
+    "title": "Subarray Sum Equals K",
+    "slug": "subarray-sum-equals-k",
+    "difficulty": "Medium",
+    "topics": [
+      "Arrays",
+      "Hashing"
+    ],
+    "subtopic": "Prefix Sum Frequency Map",
+    "companies": [
+      "Meta",
+      "Amazon",
+      "Google",
+      "Bloomberg"
+    ],
+    "acceptanceRate": 44.1,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(N)",
+    "description": "Given an array of integers `nums` and an integer `k`, return the total number of contiguous subarrays whose sum equals `k`.\n\n**Input Format**\nLine 1: Two integers `N` and `k`.\nLine 2: `N` space-separated integers `nums[0..N-1]`.\n\n**Output Format**\nA single integer — the count of contiguous subarrays with sum equal to `k`.",
+    "constraints": [
+      "1 <= N <= 2 * 10^4",
+      "-1000 <= nums[i] <= 1000",
+      "-10^7 <= k <= 10^7"
+    ],
+    "examples": [
+      {
+        "input": "3 2\n1 1 1",
+        "output": "2",
+        "explanation": "Subarrays [1,1] at indices (0..1) and (1..2) both sum to 2."
+      },
+      {
+        "input": "3 3\n1 2 3",
+        "output": "2",
+        "explanation": "Subarrays [1,2] and [3] sum to 3."
+      }
+    ],
+    "hints": [
+      "Sliding window fails when negative numbers exist. How can prefix sums help?",
+      "If prefix[j] - prefix[i] == k, then the subarray (i+1..j) sums to k. Maintain a hash map of prefix sum frequencies initialized with {0: 1}.",
+      "Key insight: maintain the Prefix Sum Frequency Map invariant in a single pass or structured traversal to achieve O(N) time and O(N) space."
+    ],
+    "approachSummary": "Maintain `runningSum` and a map `freq` initialized with `{0: 1}`. For each element `x`, update `runningSum += x`, add `freq.getOrDefault(runningSum - k, 0)` to `count`, and increment `freq[runningSum]`. O(N) time and space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-17-tc-1",
+        "input": "3 2\n1 1 1",
+        "expectedOutput": "2",
+        "explanation": "Two overlapping windows",
+        "hidden": false
+      },
+      {
+        "id": "dsa-17-tc-2",
+        "input": "3 3\n1 2 3",
+        "expectedOutput": "2",
+        "explanation": "[1,2] and [3]",
+        "hidden": false
+      },
+      {
+        "id": "dsa-17-tc-3",
+        "input": "5 0\n1 -1 1 -1 0",
+        "expectedOutput": "7",
+        "explanation": "Negative values and zero",
+        "hidden": true
+      },
+      {
+        "id": "dsa-17-tc-4",
+        "input": "4 3\n3 4 -7 3",
+        "expectedOutput": "3",
+        "explanation": "Subarrays [3], [3,4,-7,3], and [3]",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `3 2`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `2`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Subarray Sum Equals K.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(N) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(N) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Subarray Sum Equals K\n\n**Core Pattern:** Arrays, Hashing (Prefix Sum Frequency Map)\n\n#### Intuition & Algorithm\nMaintain `runningSum` and a map `freq` initialized with `{0: 1}`. For each element `x`, update `runningSum += x`, add `freq.getOrDefault(runningSum - k, 0)` to `count`, and increment `freq[runningSum]`. O(N) time and space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Prefix Sum Frequency Map technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Subarray Sum Equals K and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(N)`\n"
+  },
+  {
+    "id": "dsa-18",
+    "problemNumber": 18,
+    "title": "Valid Anagram",
+    "slug": "valid-anagram",
+    "difficulty": "Easy",
+    "topics": [
+      "Strings",
+      "Hashing"
+    ],
+    "subtopic": "Character Frequency Counting",
+    "companies": [
+      "Amazon",
+      "Google",
+      "Bloomberg",
+      "Spotify"
+    ],
+    "acceptanceRate": 64.9,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Given two strings `s` and `t`, return `true` if `t` is an anagram of `s`, and `false` otherwise.\n\n**Input Format**\nLine 1: String `s` (lowercase English letters).\nLine 2: String `t` (lowercase English letters).\n\n**Output Format**\n`true` or `false`.",
+    "constraints": [
+      "1 <= s.length, t.length <= 5 * 10^4",
+      "s and t consist of lowercase English letters"
+    ],
+    "examples": [
+      {
+        "input": "anagram\nnagaram",
+        "output": "true",
+        "explanation": "Both strings have identical character counts."
+      },
+      {
+        "input": "rat\ncar",
+        "output": "false",
+        "explanation": "Character 't' is absent in 'car'."
+      }
+    ],
+    "hints": [
+      "Check string lengths first — different lengths can never be anagrams.",
+      "Use a fixed-size array of 26 counts: increment for characters in s and decrement for characters in t.",
+      "Key insight: maintain the Character Frequency Counting invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "If `s.length != t.length`, return `false`. Use an `int[26]` array to increment for `s[i]` and decrement for `t[i]`. Return `true` iff every bucket is zero. O(N) time and O(1) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-18-tc-1",
+        "input": "anagram\nnagaram",
+        "expectedOutput": "true",
+        "explanation": "Valid anagram",
+        "hidden": false
+      },
+      {
+        "id": "dsa-18-tc-2",
+        "input": "rat\ncar",
+        "expectedOutput": "false",
+        "explanation": "Not an anagram",
+        "hidden": false
+      },
+      {
+        "id": "dsa-18-tc-3",
+        "input": "aacc\nccac",
+        "expectedOutput": "false",
+        "explanation": "Same alphabet different counts",
+        "hidden": true
+      },
+      {
+        "id": "dsa-18-tc-4",
+        "input": "listen\nsilent",
+        "expectedOutput": "true",
+        "explanation": "Classic anagram pair",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `anagram`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `true`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Valid Anagram.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 15,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Valid Anagram\n\n**Core Pattern:** Strings, Hashing (Character Frequency Counting)\n\n#### Intuition & Algorithm\nIf `s.length != t.length`, return `false`. Use an `int[26]` array to increment for `s[i]` and decrement for `t[i]`. Return `true` iff every bucket is zero. O(N) time and O(1) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Character Frequency Counting technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Valid Anagram and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-19",
+    "problemNumber": 19,
+    "title": "Valid Palindrome",
+    "slug": "valid-palindrome",
+    "difficulty": "Easy",
+    "topics": [
+      "Strings",
+      "Two Pointers"
+    ],
+    "subtopic": "Alphanumeric Filtering Two Pointers",
+    "companies": [
+      "Meta",
+      "Microsoft",
+      "Amazon",
+      "Apple"
+    ],
+    "acceptanceRate": 48.2,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "A phrase is a palindrome if, after converting all uppercase letters into lowercase letters and removing all non-alphanumeric characters, it reads the same forward and backward. Given a string `s`, return `true` if it is a palindrome, or `false` otherwise.\n\n**Input Format**\nA single line containing string `s`.\n\n**Output Format**\n`true` or `false`.",
+    "constraints": [
+      "1 <= s.length <= 2 * 10^5",
+      "s consists only of printable ASCII characters"
+    ],
+    "examples": [
+      {
+        "input": "A man, a plan, a canal: Panama",
+        "output": "true",
+        "explanation": "'amanaplanacanalpanama' is a palindrome."
+      },
+      {
+        "input": "race a car",
+        "output": "false",
+        "explanation": "'raceacar' is not a palindrome."
+      }
+    ],
+    "hints": [
+      "Use two pointers starting at both ends of the string and skip non-alphanumeric characters in place.",
+      "Compare lowercased characters at both pointers; return false on the first mismatch.",
+      "Key insight: maintain the Alphanumeric Filtering Two Pointers invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "Advance `l` forward and `r` backward skipping non-alphanumeric characters. Compare `toLower(s[l])` and `toLower(s[r])`. If all pairs match, return `true`. O(N) time and O(1) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-19-tc-1",
+        "input": "A man, a plan, a canal: Panama",
+        "expectedOutput": "true",
+        "explanation": "Punctuation and case ignored",
+        "hidden": false
+      },
+      {
+        "id": "dsa-19-tc-2",
+        "input": "race a car",
+        "expectedOutput": "false",
+        "explanation": "Mismatch at e vs a",
+        "hidden": false
+      },
+      {
+        "id": "dsa-19-tc-3",
+        "input": "0P",
+        "expectedOutput": "false",
+        "explanation": "Alphanumeric digits must be compared",
+        "hidden": true
+      },
+      {
+        "id": "dsa-19-tc-4",
+        "input": ".,!?",
+        "expectedOutput": "true",
+        "explanation": "Empty after filtering is palindrome",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Single line containing the encoded input parameters (Example 1: `A man, a plan, a canal: Panama`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `true`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Valid Palindrome.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 15,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Valid Palindrome\n\n**Core Pattern:** Strings, Two Pointers (Alphanumeric Filtering Two Pointers)\n\n#### Intuition & Algorithm\nAdvance `l` forward and `r` backward skipping non-alphanumeric characters. Compare `toLower(s[l])` and `toLower(s[r])`. If all pairs match, return `true`. O(N) time and O(1) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Alphanumeric Filtering Two Pointers technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Valid Palindrome and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-20",
+    "problemNumber": 20,
+    "title": "Longest Palindromic Substring",
+    "slug": "longest-palindromic-substring",
+    "difficulty": "Medium",
+    "topics": [
+      "Strings",
+      "Two Pointers",
+      "Dynamic Programming"
+    ],
+    "subtopic": "Expand Around Center",
+    "companies": [
+      "Amazon",
+      "Google",
+      "Microsoft",
+      "Meta",
+      "Adobe"
+    ],
+    "acceptanceRate": 34.3,
+    "timeComplexityHint": "O(N^2)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Given a string `s`, return the longest palindromic substring in `s`. If multiple palindromic substrings share the maximum length, return the one that appears earliest (smallest starting index).\n\n**Input Format**\nA single line containing string `s`.\n\n**Output Format**\nThe earliest longest palindromic substring.",
+    "constraints": [
+      "1 <= s.length <= 1000",
+      "s consists of digits and English letters"
+    ],
+    "examples": [
+      {
+        "input": "babad",
+        "output": "bab",
+        "explanation": "'bab' and 'aba' both have length 3; 'bab' appears earliest."
+      },
+      {
+        "input": "cbbd",
+        "output": "bb",
+        "explanation": "'bb' is the longest palindromic substring."
+      }
+    ],
+    "hints": [
+      "Every palindrome mirrors around a center — either a single character (odd length) or between two adjacent characters (even length).",
+      "Expand outward from all 2N - 1 centers and update bestStart/bestLen strictly when the new length is greater than bestLen.",
+      "Key insight: maintain the Expand Around Center invariant in a single pass or structured traversal to achieve O(N^2) time and O(1) space."
+    ],
+    "approachSummary": "For each index `i`, expand around `(i, i)` for odd palindromes and `(i, i+1)` for even palindromes. Only replace the recorded answer when `len > bestLen` (preserving earliest start). O(N^2) time and O(1) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-20-tc-1",
+        "input": "babad",
+        "expectedOutput": "bab",
+        "explanation": "Earliest max-length palindrome",
+        "hidden": false
+      },
+      {
+        "id": "dsa-20-tc-2",
+        "input": "cbbd",
+        "expectedOutput": "bb",
+        "explanation": "Even-length palindrome",
+        "hidden": false
+      },
+      {
+        "id": "dsa-20-tc-3",
+        "input": "a",
+        "expectedOutput": "a",
+        "explanation": "Single character",
+        "hidden": true
+      },
+      {
+        "id": "dsa-20-tc-4",
+        "input": "forgeeksskeegfor",
+        "expectedOutput": "geeksskeeg",
+        "explanation": "Long centered even palindrome",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Single line containing the encoded input parameters (Example 1: `babad`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `bab`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Longest Palindromic Substring.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N^2) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N^2) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Longest Palindromic Substring\n\n**Core Pattern:** Strings, Two Pointers, Dynamic Programming (Expand Around Center)\n\n#### Intuition & Algorithm\nFor each index `i`, expand around `(i, i)` for odd palindromes and `(i, i+1)` for even palindromes. Only replace the recorded answer when `len > bestLen` (preserving earliest start). O(N^2) time and O(1) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Expand Around Center technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Longest Palindromic Substring and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N^2)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-21",
+    "problemNumber": 21,
+    "title": "Group Anagrams",
+    "slug": "group-anagrams",
+    "difficulty": "Medium",
+    "topics": [
+      "Strings",
+      "Hashing"
+    ],
+    "subtopic": "Canonical Key Bucketing",
+    "companies": [
+      "Amazon",
+      "Meta",
+      "Google",
+      "Uber",
+      "Goldman Sachs"
+    ],
+    "acceptanceRate": 69.1,
+    "timeComplexityHint": "O(N * K log K)",
+    "spaceComplexityHint": "O(N * K)",
+    "description": "Given an array of lowercase strings, group the anagrams together. Sort strings inside each group alphabetically, and sort the groups lexicographically by their first string.\n\n**Input Format**\nLine 1: Integer `N`.\nLine 2: `N` space-separated lowercase strings.\n\n**Output Format**\nOne group per line with space-separated sorted words, groups ordered by their first word.",
+    "constraints": [
+      "1 <= N <= 10^4",
+      "1 <= strs[i].length <= 100"
+    ],
+    "examples": [
+      {
+        "input": "6\neat tea tan ate nat bat",
+        "output": "ate eat tea\nbat\nnat tan",
+        "explanation": "Three anagram groups sorted internally and ordered by first element: ate, bat, nat."
+      },
+      {
+        "input": "2\nab ba",
+        "output": "ab ba",
+        "explanation": "Both strings share the canonical key 'ab'."
+      }
+    ],
+    "hints": [
+      "Two strings are anagrams if and only if their sorted character strings (or 26-letter frequency signatures) are identical.",
+      "Group strings in a hash map keyed by canonical signature, sort each bucket, then sort the buckets by bucket[0].",
+      "Key insight: maintain the Canonical Key Bucketing invariant in a single pass or structured traversal to achieve O(N * K log K) time and O(N * K) space."
+    ],
+    "approachSummary": "Map each word to its sorted-character key (or 26-count tuple), collect buckets in a hash map, sort each bucket, and sort all buckets by their first element.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-21-tc-1",
+        "input": "6\neat tea tan ate nat bat",
+        "expectedOutput": "ate eat tea\nbat\nnat tan",
+        "explanation": "Standard grouping",
+        "hidden": false
+      },
+      {
+        "id": "dsa-21-tc-2",
+        "input": "2\nab ba",
+        "expectedOutput": "ab ba",
+        "explanation": "Single pair",
+        "hidden": false
+      },
+      {
+        "id": "dsa-21-tc-3",
+        "input": "3\nxyz zyx yxz",
+        "expectedOutput": "xyz yxz zyx",
+        "explanation": "All belong to one group",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `6`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `ate eat tea\nbat\nnat tan`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Group Anagrams.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N * K log K) time and O(N * K) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N * K log K) time and O(N * K) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Group Anagrams\n\n**Core Pattern:** Strings, Hashing (Canonical Key Bucketing)\n\n#### Intuition & Algorithm\nMap each word to its sorted-character key (or 26-count tuple), collect buckets in a hash map, sort each bucket, and sort all buckets by their first element.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Canonical Key Bucketing technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Group Anagrams and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N * K log K)`\n- **Space Complexity:** `O(N * K)`\n"
+  },
+  {
+    "id": "dsa-22",
+    "problemNumber": 22,
+    "title": "String Compression",
+    "slug": "string-compression",
+    "difficulty": "Medium",
+    "topics": [
+      "Strings",
+      "Two Pointers"
+    ],
+    "subtopic": "Run-Length Encoding",
+    "companies": [
+      "Amazon",
+      "Microsoft",
+      "Goldman Sachs",
+      "Apple"
+    ],
+    "acceptanceRate": 55.8,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Given a string `s`, compress consecutive repeating characters using run-length encoding: for each group of consecutive repeating characters, append the character followed by the group's length if the length is greater than `1`. Return the compressed string.\n\n**Input Format**\nA single line containing string `s`.\n\n**Output Format**\nThe run-length compressed string.",
+    "constraints": [
+      "1 <= s.length <= 2000",
+      "s contains lowercase and uppercase English letters"
+    ],
+    "examples": [
+      {
+        "input": "aabbccc",
+        "output": "a2b2c3",
+        "explanation": "'aa'->a2, 'bb'->b2, 'ccc'->c3."
+      },
+      {
+        "input": "abbbbbbbbbbbb",
+        "output": "ab12",
+        "explanation": "'a' stays 'a' (count 1 omitted), 12 'b's become 'b12'."
+      }
+    ],
+    "hints": [
+      "Use a read pointer to measure each contiguous run of identical characters.",
+      "Emit the character once, and only emit digits of the run length when count > 1.",
+      "Key insight: maintain the Run-Length Encoding invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "Scan with index `i`; advance `j` while `s[j] == s[i]`. Append `s[i]`, and if `j - i > 1` append `String(j - i)`. Set `i = j` and repeat. O(N) time.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-22-tc-1",
+        "input": "aabbccc",
+        "expectedOutput": "a2b2c3",
+        "explanation": "Multiple groups",
+        "hidden": false
+      },
+      {
+        "id": "dsa-22-tc-2",
+        "input": "abbbbbbbbbbbb",
+        "expectedOutput": "ab12",
+        "explanation": "Multi-digit run length",
+        "hidden": false
+      },
+      {
+        "id": "dsa-22-tc-3",
+        "input": "a",
+        "expectedOutput": "a",
+        "explanation": "Single character",
+        "hidden": true
+      },
+      {
+        "id": "dsa-22-tc-4",
+        "input": "aaabbaa",
+        "expectedOutput": "a3b2a2",
+        "explanation": "Non-adjacent identical runs stay separate",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Single line containing the encoded input parameters (Example 1: `aabbccc`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `a2b2c3`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for String Compression.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — String Compression\n\n**Core Pattern:** Strings, Two Pointers (Run-Length Encoding)\n\n#### Intuition & Algorithm\nScan with index `i`; advance `j` while `s[j] == s[i]`. Append `s[i]`, and if `j - i > 1` append `String(j - i)`. Set `i = j` and repeat. O(N) time.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Run-Length Encoding technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for String Compression and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-23",
+    "problemNumber": 23,
+    "title": "Minimum Window Substring",
+    "slug": "minimum-window-substring",
+    "difficulty": "Hard",
+    "topics": [
+      "Strings",
+      "Sliding Window",
+      "Hashing"
+    ],
+    "subtopic": "Variable Window Frequency Matching",
+    "companies": [
+      "Meta",
+      "Google",
+      "Amazon",
+      "Airbnb",
+      "Uber"
+    ],
+    "acceptanceRate": 43.2,
+    "timeComplexityHint": "O(M + N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Given two strings `s` and `t`, return the minimum window substring of `s` such that every character in `t` (including duplicates) is included in the window. If there is no such substring, return `EMPTY`.\n\n**Input Format**\nLine 1: String `s`.\nLine 2: String `t`.\n\n**Output Format**\nThe shortest covering substring of `s`, or `EMPTY` if none exists.",
+    "constraints": [
+      "1 <= s.length, t.length <= 10^5",
+      "s and t consist of uppercase and lowercase English letters"
+    ],
+    "examples": [
+      {
+        "input": "ADOBECODEBANC\nABC",
+        "output": "BANC",
+        "explanation": "'BANC' is the shortest substring containing A, B, and C."
+      },
+      {
+        "input": "a\naa",
+        "output": "EMPTY",
+        "explanation": "'s' does not contain two 'a' characters."
+      }
+    ],
+    "hints": [
+      "Expand the right pointer until the window satisfies all required character frequencies of t.",
+      "Once satisfied, contract the left pointer greedily to minimize length while maintaining validity, tracking how many required characters remain unmet.",
+      "Key insight: maintain the Variable Window Frequency Matching invariant in a single pass or structured traversal to achieve O(M + N) time and O(1) space."
+    ],
+    "approachSummary": "Store required counts of `t` in an ASCII array `need[128]` and `missing = t.length()`. Expand `r`, decrementing `missing` whenever `need[s[r]] > 0`. When `missing == 0`, shrink `l` while updating the minimum window.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-23-tc-1",
+        "input": "ADOBECODEBANC\nABC",
+        "expectedOutput": "BANC",
+        "explanation": "Classic example",
+        "hidden": false
+      },
+      {
+        "id": "dsa-23-tc-2",
+        "input": "a\naa",
+        "expectedOutput": "EMPTY",
+        "explanation": "Insufficient characters",
+        "hidden": false
+      },
+      {
+        "id": "dsa-23-tc-3",
+        "input": "a\na",
+        "expectedOutput": "a",
+        "explanation": "Exact single-char match",
+        "hidden": true
+      },
+      {
+        "id": "dsa-23-tc-4",
+        "input": "aaflslflsldkalskaaa\naaa",
+        "expectedOutput": "aaa",
+        "explanation": "Duplicate multiplicity requirement",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `ADOBECODEBANC`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `BANC`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Minimum Window Substring.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(M + N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 40,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(M + N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Minimum Window Substring\n\n**Core Pattern:** Strings, Sliding Window, Hashing (Variable Window Frequency Matching)\n\n#### Intuition & Algorithm\nStore required counts of `t` in an ASCII array `need[128]` and `missing = t.length()`. Expand `r`, decrementing `missing` whenever `need[s[r]] > 0`. When `missing == 0`, shrink `l` while updating the minimum window.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Variable Window Frequency Matching technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Minimum Window Substring and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(M + N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-24",
+    "problemNumber": 24,
+    "title": "Longest Common Prefix",
+    "slug": "longest-common-prefix",
+    "difficulty": "Easy",
+    "topics": [
+      "Strings"
+    ],
+    "subtopic": "Horizontal / Vertical Prefix Scan",
+    "companies": [
+      "Amazon",
+      "Google",
+      "Apple",
+      "Meta"
+    ],
+    "acceptanceRate": 43.7,
+    "timeComplexityHint": "O(S)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Write a function to find the longest common prefix string amongst an array of strings. If there is no common prefix, return `NONE`.\n\n**Input Format**\nLine 1: Integer `N`.\nLine 2: `N` space-separated strings.\n\n**Output Format**\nThe longest common prefix, or `NONE` if empty.",
+    "constraints": [
+      "1 <= N <= 200",
+      "1 <= strs[i].length <= 200"
+    ],
+    "examples": [
+      {
+        "input": "3\nflower flow flight",
+        "output": "fl",
+        "explanation": "'fl' is shared by all three words."
+      },
+      {
+        "input": "3\ndog racecar car",
+        "output": "NONE",
+        "explanation": "No common prefix exists."
+      }
+    ],
+    "hints": [
+      "Start with the first string as your candidate prefix and trim it against each subsequent string.",
+      "Alternatively, compare character column i across all strings and stop at the first mismatch or end of string.",
+      "Key insight: maintain the Horizontal / Vertical Prefix Scan invariant in a single pass or structured traversal to achieve O(S) time and O(1) space."
+    ],
+    "approachSummary": "Initialize `prefix = strs[0]`. For each string `w`, shrink `prefix` while `!w.startsWith(prefix)`. Return `prefix.isEmpty() ? \"NONE\" : prefix`. Runs in O(S) total characters.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-24-tc-1",
+        "input": "3\nflower flow flight",
+        "expectedOutput": "fl",
+        "explanation": "Shared prefix fl",
+        "hidden": false
+      },
+      {
+        "id": "dsa-24-tc-2",
+        "input": "3\ndog racecar car",
+        "expectedOutput": "NONE",
+        "explanation": "No shared prefix",
+        "hidden": false
+      },
+      {
+        "id": "dsa-24-tc-3",
+        "input": "3\ninterview internet internal",
+        "expectedOutput": "inter",
+        "explanation": "5-character prefix",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `3`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `fl`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Longest Common Prefix.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(S) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 15,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(S) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Longest Common Prefix\n\n**Core Pattern:** Strings (Horizontal / Vertical Prefix Scan)\n\n#### Intuition & Algorithm\nInitialize `prefix = strs[0]`. For each string `w`, shrink `prefix` while `!w.startsWith(prefix)`. Return `prefix.isEmpty() ? \"NONE\" : prefix`. Runs in O(S) total characters.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Horizontal / Vertical Prefix Scan technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Longest Common Prefix and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(S)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-25",
+    "problemNumber": 25,
+    "title": "Find All Anagrams in a String",
+    "slug": "find-all-anagrams-in-a-string",
+    "difficulty": "Medium",
+    "topics": [
+      "Strings",
+      "Sliding Window",
+      "Hashing"
+    ],
+    "subtopic": "Fixed-Width Frequency Window",
+    "companies": [
+      "Meta",
+      "Amazon",
+      "Google",
+      "Microsoft"
+    ],
+    "acceptanceRate": 51.3,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Given two strings `s` and `p`, return all start indices of `p`'s anagrams in `s` in ascending order. If no anagram exists, output `NONE`.\n\n**Input Format**\nLine 1: String `s`.\nLine 2: String `p`.\n\n**Output Format**\nSpace-separated 0-based starting indices, or `NONE`.",
+    "constraints": [
+      "1 <= s.length, p.length <= 3 * 10^4",
+      "s and p consist of lowercase English letters"
+    ],
+    "examples": [
+      {
+        "input": "cbaebabacd\nabc",
+        "output": "0 6",
+        "explanation": "'cba' at index 0 and 'bac' at index 6 are anagrams of 'abc'."
+      },
+      {
+        "input": "abab\nab",
+        "output": "0 1 2",
+        "explanation": "'ab', 'ba', and 'ab' all match."
+      }
+    ],
+    "hints": [
+      "Maintain a fixed sliding window of size len(p) over s using two 26-element frequency arrays.",
+      "Slide one character in and one character out at each step, recording the left index whenever the two frequency arrays match.",
+      "Key insight: maintain the Fixed-Width Frequency Window invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "Maintain 26-bucket frequency counts for `p` and the current window of size `|p|` in `s`. Slide the window across `s` in O(N) time and record every index where frequency counts match.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-25-tc-1",
+        "input": "cbaebabacd\nabc",
+        "expectedOutput": "0 6",
+        "explanation": "Two disjoint anagram windows",
+        "hidden": false
+      },
+      {
+        "id": "dsa-25-tc-2",
+        "input": "abab\nab",
+        "expectedOutput": "0 1 2",
+        "explanation": "Overlapping anagram windows",
+        "hidden": false
+      },
+      {
+        "id": "dsa-25-tc-3",
+        "input": "hello\nxyz",
+        "expectedOutput": "NONE",
+        "explanation": "No matches",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `cbaebabacd`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `0 6`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Find All Anagrams in a String.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Find All Anagrams in a String\n\n**Core Pattern:** Strings, Sliding Window, Hashing (Fixed-Width Frequency Window)\n\n#### Intuition & Algorithm\nMaintain 26-bucket frequency counts for `p` and the current window of size `|p|` in `s`. Slide the window across `s` in O(N) time and record every index where frequency counts match.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Fixed-Width Frequency Window technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Find All Anagrams in a String and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-26",
+    "problemNumber": 26,
+    "title": "Reverse Linked List",
+    "slug": "reverse-linked-list",
+    "difficulty": "Easy",
+    "topics": [
+      "Linked Lists"
+    ],
+    "subtopic": "In-Place Pointer Reversal",
+    "companies": [
+      "Amazon",
+      "Microsoft",
+      "Apple",
+      "Meta",
+      "Google"
+    ],
+    "acceptanceRate": 77.1,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Given the head of a singly linked list (provided as space-separated node values), reverse the list and return the reversed sequence of node values.\n\n**Input Format**\nLine 1: Integer `N` (number of nodes).\nLine 2: `N` space-separated integers representing the linked list from head to tail.\n\n**Output Format**\nSpace-separated node values of the reversed linked list.",
+    "constraints": [
+      "1 <= N <= 5000",
+      "-5000 <= Node.val <= 5000"
+    ],
+    "examples": [
+      {
+        "input": "5\n1 2 3 4 5",
+        "output": "5 4 3 2 1",
+        "explanation": "Reversing 1->2->3->4->5 yields 5->4->3->2->1."
+      },
+      {
+        "input": "2\n1 2",
+        "output": "2 1",
+        "explanation": "Two-node swap."
+      }
+    ],
+    "hints": [
+      "Build a ListNode chain (or maintain three pointers: prev, curr, next) so you reverse each next link in one pass.",
+      "Save curr.next before mutating curr.next = prev.",
+      "Key insight: maintain the In-Place Pointer Reversal invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "Use three pointers `prev = null`, `curr = head`. While `curr != null`, store `next = curr.next`, redirect `curr.next = prev`, advance `prev = curr`, `curr = next`. Runs in O(N) time and O(1) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-26-tc-1",
+        "input": "5\n1 2 3 4 5",
+        "expectedOutput": "5 4 3 2 1",
+        "explanation": "5-node list",
+        "hidden": false
+      },
+      {
+        "id": "dsa-26-tc-2",
+        "input": "2\n1 2",
+        "expectedOutput": "2 1",
+        "explanation": "2-node list",
+        "hidden": false
+      },
+      {
+        "id": "dsa-26-tc-3",
+        "input": "1\n42",
+        "expectedOutput": "42",
+        "explanation": "Single node",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `5`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `5 4 3 2 1`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Reverse Linked List.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 15,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Reverse Linked List\n\n**Core Pattern:** Linked Lists (In-Place Pointer Reversal)\n\n#### Intuition & Algorithm\nUse three pointers `prev = null`, `curr = head`. While `curr != null`, store `next = curr.next`, redirect `curr.next = prev`, advance `prev = curr`, `curr = next`. Runs in O(N) time and O(1) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core In-Place Pointer Reversal technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Reverse Linked List and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-27",
+    "problemNumber": 27,
+    "title": "Detect Cycle in Linked List",
+    "slug": "detect-cycle-in-linked-list",
+    "difficulty": "Easy",
+    "topics": [
+      "Linked Lists",
+      "Two Pointers"
+    ],
+    "subtopic": "Floyd's Tortoise and Hare",
+    "companies": [
+      "Amazon",
+      "Microsoft",
+      "Meta",
+      "Oracle"
+    ],
+    "acceptanceRate": 50.8,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Given a singly linked list of `N` nodes and an integer `pos` indicating the 0-based index where the tail connects back (`pos = -1` means no cycle), construct the linked list and determine whether it contains a cycle using Floyd's slow/fast pointer algorithm.\n\n**Input Format**\nLine 1: Two integers `N` and `pos`.\nLine 2: `N` space-separated node values.\n\n**Output Format**\n`true` if a cycle exists, `false` otherwise.",
+    "constraints": [
+      "1 <= N <= 10^4",
+      "-1 <= pos < N"
+    ],
+    "examples": [
+      {
+        "input": "4 1\n3 2 0 -4",
+        "output": "true",
+        "explanation": "Tail (-4) links back to index 1 (value 2), creating a cycle."
+      },
+      {
+        "input": "1 -1\n1",
+        "output": "false",
+        "explanation": "Tail points to null (pos = -1), so no cycle exists."
+      }
+    ],
+    "hints": [
+      "Construct the linked list with tail.next pointing to node[pos] when pos >= 0.",
+      "Advance slow by 1 step and fast by 2 steps; if they meet, a cycle exists. If fast hits null, no cycle exists.",
+      "Key insight: maintain the Floyd's Tortoise and Hare invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "Wire node pointers including the back-edge when `0 <= pos < N`. Run `slow = slow.next`, `fast = fast.next.next`. Meeting proves a cycle in O(N) time and O(1) auxiliary space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-27-tc-1",
+        "input": "4 1\n3 2 0 -4",
+        "expectedOutput": "true",
+        "explanation": "Cycle to index 1",
+        "hidden": false
+      },
+      {
+        "id": "dsa-27-tc-2",
+        "input": "1 -1\n1",
+        "expectedOutput": "false",
+        "explanation": "No cycle",
+        "hidden": false
+      },
+      {
+        "id": "dsa-27-tc-3",
+        "input": "2 0\n1 2",
+        "expectedOutput": "true",
+        "explanation": "2-node full loop",
+        "hidden": true
+      },
+      {
+        "id": "dsa-27-tc-4",
+        "input": "5 -1\n10 20 30 40 50",
+        "expectedOutput": "false",
+        "explanation": "Acyclic 5-node list",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `4 1`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `true`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Detect Cycle in Linked List.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 15,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Detect Cycle in Linked List\n\n**Core Pattern:** Linked Lists, Two Pointers (Floyd's Tortoise and Hare)\n\n#### Intuition & Algorithm\nWire node pointers including the back-edge when `0 <= pos < N`. Run `slow = slow.next`, `fast = fast.next.next`. Meeting proves a cycle in O(N) time and O(1) auxiliary space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Floyd's Tortoise and Hare technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Detect Cycle in Linked List and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-28",
+    "problemNumber": 28,
+    "title": "Merge Two Sorted Lists",
+    "slug": "merge-two-sorted-lists",
+    "difficulty": "Easy",
+    "topics": [
+      "Linked Lists",
+      "Two Pointers"
+    ],
+    "subtopic": "Dummy-Head Pointer Merge",
+    "companies": [
+      "Amazon",
+      "Microsoft",
+      "Meta",
+      "Google",
+      "Apple"
+    ],
+    "acceptanceRate": 64.5,
+    "timeComplexityHint": "O(N + M)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Merge two sorted singly linked lists into one sorted linked list by splicing together the nodes of both lists.\n\n**Input Format**\nLine 1: Integer `N` followed by `N` sorted integers (if `N == 0`, line has just `0`).\nLine 2: Integer `M` followed by `M` sorted integers (if `M == 0`, line has just `0`).\n\n**Output Format**\nSpace-separated values of the merged sorted list (or `EMPTY` if both are empty).",
+    "constraints": [
+      "0 <= N, M <= 50",
+      "-100 <= Node.val <= 100",
+      "Both input lists are sorted in non-decreasing order"
+    ],
+    "examples": [
+      {
+        "input": "3 1 2 4\n3 1 3 4",
+        "output": "1 1 2 3 4 4",
+        "explanation": "Merging [1,2,4] and [1,3,4] produces [1,1,2,3,4,4]."
+      },
+      {
+        "input": "0\n1 0",
+        "output": "0",
+        "explanation": "One list is empty; return the non-empty list."
+      }
+    ],
+    "hints": [
+      "Use a sentinel/dummy node so appending the first node needs no special-case code.",
+      "Compare list1.val and list2.val, attach the smaller node to tail, and finally attach whichever list remains non-null.",
+      "Key insight: maintain the Dummy-Head Pointer Merge invariant in a single pass or structured traversal to achieve O(N + M) time and O(1) space."
+    ],
+    "approachSummary": "Create a dummy head and `tail = dummy`. Repeatedly attach the smaller of `p1` or `p2` to `tail.next` and advance. Attach the remaining suffix once one pointer hits null. O(N + M) time.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-28-tc-1",
+        "input": "3 1 2 4\n3 1 3 4",
+        "expectedOutput": "1 1 2 3 4 4",
+        "explanation": "Standard merge",
+        "hidden": false
+      },
+      {
+        "id": "dsa-28-tc-2",
+        "input": "0\n1 0",
+        "expectedOutput": "0",
+        "explanation": "First list empty",
+        "hidden": false
+      },
+      {
+        "id": "dsa-28-tc-3",
+        "input": "0\n0",
+        "expectedOutput": "EMPTY",
+        "explanation": "Both lists empty",
+        "hidden": true
+      },
+      {
+        "id": "dsa-28-tc-4",
+        "input": "3 -5 0 7\n2 -3 10",
+        "expectedOutput": "-5 -3 0 7 10",
+        "explanation": "Negative values included",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `3 1 2 4`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `1 1 2 3 4 4`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Merge Two Sorted Lists.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N + M) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 15,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N + M) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Merge Two Sorted Lists\n\n**Core Pattern:** Linked Lists, Two Pointers (Dummy-Head Pointer Merge)\n\n#### Intuition & Algorithm\nCreate a dummy head and `tail = dummy`. Repeatedly attach the smaller of `p1` or `p2` to `tail.next` and advance. Attach the remaining suffix once one pointer hits null. O(N + M) time.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Dummy-Head Pointer Merge technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Merge Two Sorted Lists and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N + M)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-29",
+    "problemNumber": 29,
+    "title": "Remove Nth Node From End",
+    "slug": "remove-nth-node-from-end",
+    "difficulty": "Medium",
+    "topics": [
+      "Linked Lists",
+      "Two Pointers"
+    ],
+    "subtopic": "Fixed-Gap Two Pointers",
+    "companies": [
+      "Meta",
+      "Amazon",
+      "Google",
+      "Microsoft"
+    ],
+    "acceptanceRate": 46.1,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Given a singly linked list of length `L` and an integer `n`, remove the `n`-th node from the end of the list in one pass and output the remaining node values (or `EMPTY` if the resulting list is empty).\n\n**Input Format**\nLine 1: Two integers `L` and `n`.\nLine 2: `L` space-separated node values.\n\n**Output Format**\nSpace-separated values of the updated list, or `EMPTY`.",
+    "constraints": [
+      "1 <= L <= 100",
+      "1 <= n <= L"
+    ],
+    "examples": [
+      {
+        "input": "5 2\n1 2 3 4 5",
+        "output": "1 2 3 5",
+        "explanation": "Removing the 2nd node from the end removes value 4."
+      },
+      {
+        "input": "1 1\n1",
+        "output": "EMPTY",
+        "explanation": "Removing the sole node leaves an empty list."
+      }
+    ],
+    "hints": [
+      "Attach a dummy node before head so removing the head node (when n == L) works seamlessly.",
+      "Move fast pointer n steps ahead of slow, then advance both until fast reaches the tail — slow.next is the target node.",
+      "Key insight: maintain the Fixed-Gap Two Pointers invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "Use `dummy -> head`, advance `fast` by `n` steps, then step `slow` and `fast` together until `fast.next == null`. Rewire `slow.next = slow.next.next`. Single-pass O(L) time, O(1) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-29-tc-1",
+        "input": "5 2\n1 2 3 4 5",
+        "expectedOutput": "1 2 3 5",
+        "explanation": "Remove middle-right node",
+        "hidden": false
+      },
+      {
+        "id": "dsa-29-tc-2",
+        "input": "1 1\n1",
+        "expectedOutput": "EMPTY",
+        "explanation": "Single node removed",
+        "hidden": false
+      },
+      {
+        "id": "dsa-29-tc-3",
+        "input": "2 2\n10 20",
+        "expectedOutput": "20",
+        "explanation": "Remove head node",
+        "hidden": true
+      },
+      {
+        "id": "dsa-29-tc-4",
+        "input": "4 1\n1 2 3 4",
+        "expectedOutput": "1 2 3",
+        "explanation": "Remove tail node",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `5 2`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `1 2 3 5`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Remove Nth Node From End.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Remove Nth Node From End\n\n**Core Pattern:** Linked Lists, Two Pointers (Fixed-Gap Two Pointers)\n\n#### Intuition & Algorithm\nUse `dummy -> head`, advance `fast` by `n` steps, then step `slow` and `fast` together until `fast.next == null`. Rewire `slow.next = slow.next.next`. Single-pass O(L) time, O(1) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Fixed-Gap Two Pointers technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Remove Nth Node From End and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-30",
+    "problemNumber": 30,
+    "title": "Middle of the Linked List",
+    "slug": "middle-of-the-linked-list",
+    "difficulty": "Easy",
+    "topics": [
+      "Linked Lists",
+      "Two Pointers"
+    ],
+    "subtopic": "Slow & Fast Pointer Midpoint",
+    "companies": [
+      "Amazon",
+      "Google",
+      "Adobe",
+      "Bloomberg"
+    ],
+    "acceptanceRate": 78.6,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Given the head of a singly linked list, return the node values starting from the middle node to the end. If there are two middle nodes (even length), start from the second middle node.\n\n**Input Format**\nLine 1: Integer `N`.\nLine 2: `N` space-separated node values.\n\n**Output Format**\nSpace-separated values from the middle node through the tail.",
+    "constraints": [
+      "1 <= N <= 100",
+      "1 <= Node.val <= 100"
+    ],
+    "examples": [
+      {
+        "input": "5\n1 2 3 4 5",
+        "output": "3 4 5",
+        "explanation": "Middle node is 3."
+      },
+      {
+        "input": "6\n1 2 3 4 5 6",
+        "output": "4 5 6",
+        "explanation": "Two middle nodes are 3 and 4; return from the second middle node (4)."
+      }
+    ],
+    "hints": [
+      "Advance slow by 1 and fast by 2 while fast != null && fast.next != null.",
+      "When fast reaches the end, slow sits exactly on the required middle node.",
+      "Key insight: maintain the Slow & Fast Pointer Midpoint invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "Initialize `slow = head`, `fast = head`. While `fast != null && fast.next != null`, set `slow = slow.next` and `fast = fast.next.next`. Output values from `slow` onward. O(N) time, O(1) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-30-tc-1",
+        "input": "5\n1 2 3 4 5",
+        "expectedOutput": "3 4 5",
+        "explanation": "Odd length list",
+        "hidden": false
+      },
+      {
+        "id": "dsa-30-tc-2",
+        "input": "6\n1 2 3 4 5 6",
+        "expectedOutput": "4 5 6",
+        "explanation": "Even length returns second middle",
+        "hidden": false
+      },
+      {
+        "id": "dsa-30-tc-3",
+        "input": "1\n9",
+        "expectedOutput": "9",
+        "explanation": "Single node",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `5`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `3 4 5`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Middle of the Linked List.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 15,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Middle of the Linked List\n\n**Core Pattern:** Linked Lists, Two Pointers (Slow & Fast Pointer Midpoint)\n\n#### Intuition & Algorithm\nInitialize `slow = head`, `fast = head`. While `fast != null && fast.next != null`, set `slow = slow.next` and `fast = fast.next.next`. Output values from `slow` onward. O(N) time, O(1) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Slow & Fast Pointer Midpoint technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Middle of the Linked List and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-31",
+    "problemNumber": 31,
+    "title": "Intersection of Two Linked Lists",
+    "slug": "intersection-of-two-linked-lists",
+    "difficulty": "Easy",
+    "topics": [
+      "Linked Lists",
+      "Two Pointers"
+    ],
+    "subtopic": "Dual-Traversal Pointer Alignment",
+    "companies": [
+      "Amazon",
+      "Microsoft",
+      "Airbnb",
+      "Bloomberg"
+    ],
+    "acceptanceRate": 58.4,
+    "timeComplexityHint": "O(M + N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Two singly linked lists have prefix segments `A` and `B` and optionally share a common suffix segment `C` (creating a Y-shaped intersection). Find the value of the first intersecting node, or output `NONE` if the two lists do not intersect.\n\n**Input Format**\nLine 1: Integer `aLen` followed by `aLen` values of List A's unique prefix.\nLine 2: Integer `bLen` followed by `bLen` values of List B's unique prefix.\nLine 3: Integer `cLen` followed by `cLen` values of the shared intersecting suffix (`0` if no intersection).\n\n**Output Format**\nThe value of the first intersecting node, or `NONE`.",
+    "constraints": [
+      "0 <= aLen, bLen, cLen <= 10^4",
+      "aLen + cLen >= 1 and bLen + cLen >= 1"
+    ],
+    "examples": [
+      {
+        "input": "2 4 1\n3 5 6 1\n3 8 4 5",
+        "output": "8",
+        "explanation": "Lists intersect at the first shared node with value 8."
+      },
+      {
+        "input": "3 2 6 4\n2 1 5\n0",
+        "output": "NONE",
+        "explanation": "Shared suffix length is 0, so the lists do not intersect."
+      }
+    ],
+    "hints": [
+      "Build the shared suffix nodes once and link both list A's tail and list B's tail to the same head of C.",
+      "Walk pointer pA through A then B, and pB through B then A — both travel (aLen + bLen + cLen) steps and meet at the exact intersection node or null.",
+      "Key insight: maintain the Dual-Traversal Pointer Alignment invariant in a single pass or structured traversal to achieve O(M + N) time and O(1) space."
+    ],
+    "approachSummary": "Run `pA = headA`, `pB = headB`. While `pA != pB`, set `pA = pA == null ? headB : pA.next` and `pB = pB == null ? headA : pB.next`. They meet at the intersection node in O(M + N) time and O(1) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-31-tc-1",
+        "input": "2 4 1\n3 5 6 1\n3 8 4 5",
+        "expectedOutput": "8",
+        "explanation": "Standard Y intersection",
+        "hidden": false
+      },
+      {
+        "id": "dsa-31-tc-2",
+        "input": "3 2 6 4\n2 1 5\n0",
+        "expectedOutput": "NONE",
+        "explanation": "Disjoint lists",
+        "hidden": false
+      },
+      {
+        "id": "dsa-31-tc-3",
+        "input": "0\n2 7 9\n2 3 4",
+        "expectedOutput": "3",
+        "explanation": "List A starts at intersection",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (3 line(s) in Example 1, e.g. `2 4 1`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `8`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Intersection of Two Linked Lists.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(M + N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 15,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(M + N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Intersection of Two Linked Lists\n\n**Core Pattern:** Linked Lists, Two Pointers (Dual-Traversal Pointer Alignment)\n\n#### Intuition & Algorithm\nRun `pA = headA`, `pB = headB`. While `pA != pB`, set `pA = pA == null ? headB : pA.next` and `pB = pB == null ? headA : pB.next`. They meet at the intersection node in O(M + N) time and O(1) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Dual-Traversal Pointer Alignment technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Intersection of Two Linked Lists and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(M + N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-32",
+    "problemNumber": 32,
+    "title": "Add Two Numbers",
+    "slug": "add-two-numbers",
+    "difficulty": "Medium",
+    "topics": [
+      "Linked Lists"
+    ],
+    "subtopic": "Digit-by-Digit Carry Addition",
+    "companies": [
+      "Amazon",
+      "Google",
+      "Meta",
+      "Microsoft",
+      "Bloomberg"
+    ],
+    "acceptanceRate": 43.9,
+    "timeComplexityHint": "O(max(N, M))",
+    "spaceComplexityHint": "O(max(N, M))",
+    "description": "You are given two non-empty linked lists representing two non-negative integers. The digits are stored in reverse order, and each node contains a single digit. Add the two numbers and return the sum as a linked list in reverse digit order.\n\n**Input Format**\nLine 1: Space-separated digits of number 1 (least significant digit first).\nLine 2: Space-separated digits of number 2 (least significant digit first).\n\n**Output Format**\nSpace-separated digits of the sum (least significant digit first).",
+    "constraints": [
+      "1 <= number of nodes <= 100",
+      "0 <= Node.val <= 9",
+      "Numbers have no leading zeros except the number 0 itself"
+    ],
+    "examples": [
+      {
+        "input": "2 4 3\n5 6 4",
+        "output": "7 0 8",
+        "explanation": "342 + 465 = 807 -> reversed digits 7 0 8."
+      },
+      {
+        "input": "9 9 9 9 9 9 9\n9 9 9 9",
+        "output": "8 9 9 9 0 0 0 1",
+        "explanation": "9999999 + 9999 = 10009998."
+      }
+    ],
+    "hints": [
+      "Simulate elementary school column addition from head to tail keeping a carry variable.",
+      "Do not forget to emit a final node if carry > 0 after both lists are exhausted.",
+      "Key insight: maintain the Digit-by-Digit Carry Addition invariant in a single pass or structured traversal to achieve O(max(N, M)) time and O(max(N, M)) space."
+    ],
+    "approachSummary": "Walk both lists simultaneously while `p1 != null || p2 != null || carry > 0`. Compute `sum = d1 + d2 + carry`, append `sum % 10`, and set `carry = sum / 10`. O(max(N, M)) time.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-32-tc-1",
+        "input": "2 4 3\n5 6 4",
+        "expectedOutput": "7 0 8",
+        "explanation": "342 + 465 = 807",
+        "hidden": false
+      },
+      {
+        "id": "dsa-32-tc-2",
+        "input": "9 9 9 9 9 9 9\n9 9 9 9",
+        "expectedOutput": "8 9 9 9 0 0 0 1",
+        "explanation": "Carry propagation across uneven lengths",
+        "hidden": false
+      },
+      {
+        "id": "dsa-32-tc-3",
+        "input": "0\n0",
+        "expectedOutput": "0",
+        "explanation": "Zero plus zero",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `2 4 3`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `7 0 8`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Add Two Numbers.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(max(N, M)) time and O(max(N, M)) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(max(N, M)) time and O(max(N, M)) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Add Two Numbers\n\n**Core Pattern:** Linked Lists (Digit-by-Digit Carry Addition)\n\n#### Intuition & Algorithm\nWalk both lists simultaneously while `p1 != null || p2 != null || carry > 0`. Compute `sum = d1 + d2 + carry`, append `sum % 10`, and set `carry = sum / 10`. O(max(N, M)) time.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Digit-by-Digit Carry Addition technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Add Two Numbers and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(max(N, M))`\n- **Space Complexity:** `O(max(N, M))`\n"
+  },
+  {
+    "id": "dsa-33",
+    "problemNumber": 33,
+    "title": "Palindrome Linked List",
+    "slug": "palindrome-linked-list",
+    "difficulty": "Easy",
+    "topics": [
+      "Linked Lists",
+      "Two Pointers"
+    ],
+    "subtopic": "Midpoint Split & Second-Half Reversal",
+    "companies": [
+      "Amazon",
+      "Meta",
+      "Microsoft",
+      "Apple"
+    ],
+    "acceptanceRate": 53.7,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Given the head of a singly linked list, return `true` if it is a palindrome or `false` otherwise.\n\n**Input Format**\nLine 1: Integer `N`.\nLine 2: `N` space-separated node values.\n\n**Output Format**\n`true` or `false`.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "0 <= Node.val <= 9"
+    ],
+    "examples": [
+      {
+        "input": "4\n1 2 2 1",
+        "output": "true",
+        "explanation": "Reads 1-2-2-1 forward and backward."
+      },
+      {
+        "input": "2\n1 2",
+        "output": "false",
+        "explanation": "1 != 2."
+      }
+    ],
+    "hints": [
+      "Find the middle of the linked list with slow/fast pointers.",
+      "Reverse the second half in place and compare node-by-node against the first half for O(1) space.",
+      "Key insight: maintain the Midpoint Split & Second-Half Reversal invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "Locate the midpoint with slow/fast pointers, reverse the second half in O(1) space, and compare both halves node by node. Runs in O(N) time and O(1) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-33-tc-1",
+        "input": "4\n1 2 2 1",
+        "expectedOutput": "true",
+        "explanation": "Even palindrome",
+        "hidden": false
+      },
+      {
+        "id": "dsa-33-tc-2",
+        "input": "2\n1 2",
+        "expectedOutput": "false",
+        "explanation": "Non-palindrome",
+        "hidden": false
+      },
+      {
+        "id": "dsa-33-tc-3",
+        "input": "5\n1 2 3 2 1",
+        "expectedOutput": "true",
+        "explanation": "Odd palindrome",
+        "hidden": true
+      },
+      {
+        "id": "dsa-33-tc-4",
+        "input": "1\n7",
+        "expectedOutput": "true",
+        "explanation": "Single node",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `4`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `true`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Palindrome Linked List.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 15,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Palindrome Linked List\n\n**Core Pattern:** Linked Lists, Two Pointers (Midpoint Split & Second-Half Reversal)\n\n#### Intuition & Algorithm\nLocate the midpoint with slow/fast pointers, reverse the second half in O(1) space, and compare both halves node by node. Runs in O(N) time and O(1) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Midpoint Split & Second-Half Reversal technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Palindrome Linked List and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-34",
+    "problemNumber": 34,
+    "title": "Reverse Nodes in K-Group",
+    "slug": "reverse-nodes-in-k-group",
+    "difficulty": "Hard",
+    "topics": [
+      "Linked Lists"
+    ],
+    "subtopic": "Segmented Pointer Rewiring",
+    "companies": [
+      "Amazon",
+      "Microsoft",
+      "Meta",
+      "Google",
+      "ByteDance"
+    ],
+    "acceptanceRate": 60.1,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "Given a singly linked list of length `N` and an integer `k`, reverse the nodes of the list `k` at a time and return the modified list. If the number of remaining nodes at the end is fewer than `k`, leave those trailing nodes in their original order.\n\n**Input Format**\nLine 1: Two integers `N` and `k`.\nLine 2: `N` space-separated node values.\n\n**Output Format**\nSpace-separated node values of the transformed linked list.",
+    "constraints": [
+      "1 <= k <= N <= 5000",
+      "0 <= Node.val <= 1000"
+    ],
+    "examples": [
+      {
+        "input": "5 2\n1 2 3 4 5",
+        "output": "2 1 4 3 5",
+        "explanation": "Groups [1,2] and [3,4] reverse; trailing [5] stays intact."
+      },
+      {
+        "input": "5 3\n1 2 3 4 5",
+        "output": "3 2 1 4 5",
+        "explanation": "First group [1,2,3] reverses; trailing [4,5] has fewer than 3 nodes so stays unchanged."
+      }
+    ],
+    "hints": [
+      "Before reversing a group, walk k steps ahead to confirm at least k nodes remain.",
+      "Reverse exactly k nodes, reconnect the previous group's tail to the new group head, and advance groupPrev to the new group tail.",
+      "Key insight: maintain the Segmented Pointer Rewiring invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "Maintain `groupPrev` starting at a dummy node. Verify `k` nodes exist (`kth`), save `groupNext = kth.next`, reverse `[groupPrev.next .. kth]`, link `groupPrev.next = kth`, and move `groupPrev` to the old group start. O(N) time, O(1) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-34-tc-1",
+        "input": "5 2\n1 2 3 4 5",
+        "expectedOutput": "2 1 4 3 5",
+        "explanation": "k = 2 with remainder 1",
+        "hidden": false
+      },
+      {
+        "id": "dsa-34-tc-2",
+        "input": "5 3\n1 2 3 4 5",
+        "expectedOutput": "3 2 1 4 5",
+        "explanation": "k = 3 with remainder 2",
+        "hidden": false
+      },
+      {
+        "id": "dsa-34-tc-3",
+        "input": "4 4\n10 20 30 40",
+        "expectedOutput": "40 30 20 10",
+        "explanation": "k equals N",
+        "hidden": true
+      },
+      {
+        "id": "dsa-34-tc-4",
+        "input": "4 1\n1 2 3 4",
+        "expectedOutput": "1 2 3 4",
+        "explanation": "k = 1 leaves list unchanged",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `5 2`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `2 1 4 3 5`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Reverse Nodes in K-Group.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 40,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Reverse Nodes in K-Group\n\n**Core Pattern:** Linked Lists (Segmented Pointer Rewiring)\n\n#### Intuition & Algorithm\nMaintain `groupPrev` starting at a dummy node. Verify `k` nodes exist (`kth`), save `groupNext = kth.next`, reverse `[groupPrev.next .. kth]`, link `groupPrev.next = kth`, and move `groupPrev` to the old group start. O(N) time, O(1) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Segmented Pointer Rewiring technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Reverse Nodes in K-Group and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "dsa-35",
+    "problemNumber": 35,
+    "title": "Copy List With Random Pointer",
+    "slug": "copy-list-with-random-pointer",
+    "difficulty": "Medium",
+    "topics": [
+      "Linked Lists",
+      "Hashing"
+    ],
+    "subtopic": "Deep Clone With Arbitrary Pointers",
+    "companies": [
+      "Amazon",
+      "Meta",
+      "Microsoft",
+      "Bloomberg"
+    ],
+    "acceptanceRate": 57.6,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "A linked list of length `N` is given where each node has a `val` and a `random` pointer pointing to any node index `0..N-1` or `-1` (null). Construct a deep copy of the linked list and verify it by outputting each cloned node's `val` and its cloned `random` target's value (or `null` if `-1`).\n\n**Input Format**\nLine 1: Integer `N`.\nNext `N` lines: Two integers `val randomIndex` per node.\n\n**Output Format**\n`N` lines, each showing `val randomVal` (where `randomVal` is `null` if `randomIndex == -1`).",
+    "constraints": [
+      "1 <= N <= 1000",
+      "-10^4 <= val <= 10^4",
+      "-1 <= randomIndex < N"
+    ],
+    "examples": [
+      {
+        "input": "3\n7 -1\n13 0\n11 2",
+        "output": "7 null\n13 7\n11 11",
+        "explanation": "Node 0 has null random, Node 1 points to Node 0 (val 7), Node 2 points to itself (val 11)."
+      },
+      {
+        "input": "2\n1 1\n2 1",
+        "output": "1 2\n2 2",
+        "explanation": "Both nodes' random pointers target Node 1 (val 2)."
+      }
+    ],
+    "hints": [
+      "A two-pass hash map mapping originalNode -> clonedNode handles arbitrary forward, backward, and self random pointers cleanly.",
+      "For O(1) extra space, interleave cloned nodes directly after each original node, wire copy.random = orig.random.next, then unweave the two lists.",
+      "Key insight: maintain the Deep Clone With Arbitrary Pointers invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "Interleave `orig -> copy -> orig.next`, assign `copy.random = orig.random != null ? orig.random.next : null`, then separate the interleaved lists to obtain an independent deep copy in O(N) time and O(1) extra space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-35-tc-1",
+        "input": "3\n7 -1\n13 0\n11 2",
+        "expectedOutput": "7 null\n13 7\n11 11",
+        "explanation": "Null, backward, and self random links",
+        "hidden": false
+      },
+      {
+        "id": "dsa-35-tc-2",
+        "input": "2\n1 1\n2 1",
+        "expectedOutput": "1 2\n2 2",
+        "explanation": "Forward and self random links",
+        "hidden": false
+      },
+      {
+        "id": "dsa-35-tc-3",
+        "input": "5\n7 -1\n13 0\n11 4\n10 2\n1 0",
+        "expectedOutput": "7 null\n13 7\n11 1\n10 11\n1 7",
+        "explanation": "5-node classic deep copy",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (4 line(s) in Example 1, e.g. `3`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `7 null\n13 7\n11 11`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for Copy List With Random Pointer.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — Copy List With Random Pointer\n\n**Core Pattern:** Linked Lists, Hashing (Deep Clone With Arbitrary Pointers)\n\n#### Intuition & Algorithm\nInterleave `orig -> copy -> orig.next`, assign `copy.random = orig.random != null ? orig.random.next : null`, then separate the interleaved lists to obtain an independent deep copy in O(N) time and O(1) extra space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Deep Clone With Arbitrary Pointers technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for Copy List With Random Pointer and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  }
+]

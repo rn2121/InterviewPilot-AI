@@ -15,7 +15,12 @@ public final class DsaDtos {
     public record DsaTopicView(
             String id,
             String name,
-            long problemCount
+            long problemCount,
+            long solvedCount,
+            long easyCount,
+            long mediumCount,
+            long hardCount,
+            int completionPercent
     ) {}
 
     public record DsaProblemSummaryView(
@@ -25,15 +30,19 @@ public final class DsaDtos {
             String slug,
             String difficulty,
             List<String> topics,
+            String subtopic,
             List<String> companies,
             BigDecimal acceptanceRate,
+            int estimatedMinutes,
+            String externalUrl,
             boolean isFree,
             int priceInr,
             String accessStatus,
             boolean unlocked,
             String userStatus, // UNATTEMPTED | ATTEMPTED | SOLVED
             int attemptsCount,
-            Integer bestRuntimeMs
+            Integer bestRuntimeMs,
+            boolean bookmarked
     ) {}
 
     public record DsaPublicTestCaseView(
@@ -43,6 +52,14 @@ public final class DsaDtos {
             String explanation
     ) {}
 
+    public record SimilarProblemView(
+            String id,
+            int problemNumber,
+            String title,
+            String difficulty,
+            List<String> topics
+    ) {}
+
     public record DsaProblemDetailView(
             String id,
             int problemNumber,
@@ -50,23 +67,33 @@ public final class DsaDtos {
             String slug,
             String difficulty,
             List<String> topics,
+            String subtopic,
             List<String> companies,
             BigDecimal acceptanceRate,
+            int estimatedMinutes,
             String timeComplexityHint,
             String spaceComplexityHint,
+            String externalUrl,
             String description,
+            String inputFormat,
+            String outputFormat,
             List<String> constraints,
             List<Map<String, Object>> examples,
+            List<String> edgeCases,
+            List<String> acceptanceCriteria,
             List<String> hints,
             Map<String, String> starterCode,
-            String approachSummary, // null until problem is solved so reference solution isn't prematurely leaked
+            String approachSummary,   // null until solved or explicitly revealed
+            String editorialMarkdown, // null until solved or explicitly revealed
+            boolean editorialUnlocked,
             boolean isFree,
             int priceInr,
             String accessStatus,
             boolean unlocked,
             String userStatus,
             List<DsaPublicTestCaseView> sampleTestCases,
-            int hiddenTestCaseCount
+            int hiddenTestCaseCount,
+            List<SimilarProblemView> similarProblems
     ) {}
 
     public record CodeExecutionRequest(

@@ -85,6 +85,15 @@ public class AuthoritativePriceResolver {
             return new ResolvedCatalogItem(cid, "aptitude_test", "Aptitude Test " + cid, "Aptitude Test", tierPrice, false);
         }
 
+        // 3b. Core subject mock tests (`core-*-mock-1` free, `core-*-mock-2` paid ₹49)
+        if (cid.startsWith("core-") && cid.contains("-mock-")) {
+            boolean isFreeMock = cid.endsWith("-mock-1");
+            String subjectLabel = cid.replaceFirst("^core-", "").replaceFirst("-mock-\\d+$", "").toUpperCase();
+            return new ResolvedCatalogItem(
+                    cid, "core_subject_mock", subjectLabel + " Interview Mock Test",
+                    "Core Subject Mock", isFreeMock ? 0 : 49, isFreeMock);
+        }
+
         // 4. Core subjects / topics
         List<Map<String, Object>> subTopic = jdbc.queryForList(
                 "SELECT id, title, is_free, price_inr FROM subject_topics WHERE id = ?", cid);

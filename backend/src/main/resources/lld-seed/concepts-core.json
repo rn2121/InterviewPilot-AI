@@ -1,0 +1,1586 @@
+[
+  {
+    "id": "lld-intro-to-lld",
+    "topicId": "topic-intro-lld",
+    "slug": "introduction-to-low-level-design",
+    "categoryGroup": "Foundations",
+    "title": "Introduction to Low-Level Design (LLD)",
+    "difficulty": "Beginner",
+    "readMinutes": 14,
+    "sortOrder": 1,
+    "summary": "Learn what Low-Level Design is, how it differs from HLD and System Architecture, and how requirements become clean classes, interfaces, and object interactions.",
+    "content": {
+      "introduction": "Low-Level Design (LLD) is the engineering discipline of translating product requirements into clean, modular, object-oriented code structures — specifically classes, interfaces, method signatures, data structures, relationships, and runtime object interactions. Before a team writes thousands of lines of production code, LLD ensures that every module has a clear job and can evolve safely without breaking neighboring features.",
+      "whatItMeans": "Whereas High-Level Design (HLD) decides which distributed services, databases, caches, and queues exist across machines, Low-Level Design zooms inside a single service or library. LLD answers: What domain entities exist? Which class owns which state invariant? Which interfaces isolate volatile business rules? How do objects collaborate step-by-step under concurrent requests?",
+      "whyImportant": "Most real-world software failures in day-to-day engineering are not caused by missing Kafka clusters — they are caused by tangled classes, leaking state, rigid if-else chains, and unmaintainable god objects. Strong LLD reduces defect rates, accelerates onboarding, makes unit testing trivial, and is one of the highest-signal interview rounds for SDE-1, SDE-2, and Senior Engineer roles.",
+      "howItWorks": [
+        "1. Clarify Functional Requirements (what the system must do: e.g., book a seat, issue a ticket, apply discount rules) and Non-Functional Requirements (thread safety, extensibility, low latency in memory, testability).",
+        "2. Identify core domain nouns (candidate classes/entities) and verbs (candidate methods/collaborations), separating stateful domain models from stateless orchestration services.",
+        "3. Assign cohesive responsibilities and define strict relationships (Composition, Aggregation, Association, Dependency, Inheritance) while hiding volatile rules behind interfaces.",
+        "4. Validate object interactions with Sequence/State diagrams and verify concurrency invariants before writing clean, testable Java code."
+      ],
+      "whenToUse": [
+        "Designing a new domain module, library, SDK, or microservice internal architecture.",
+        "Refactoring a growing codebase where every new feature forces edits across 10+ files.",
+        "Preparing for machine coding and object-oriented design interview rounds (45–90 minutes)."
+      ],
+      "whenNotToUse": [
+        "One-off 30-line throwaway scripts where introducing 6 interfaces creates pure over-engineering.",
+        "Macro capacity planning across regions, CDNs, and multi-datacenter replication — that belongs in HLD."
+      ],
+      "comparisonTable": {
+        "title": "LLD vs HLD vs System Architecture",
+        "headers": [
+          "Dimension",
+          "Low-Level Design (LLD)",
+          "High-Level Design (HLD)",
+          "Enterprise System Architecture"
+        ],
+        "rows": [
+          [
+            "Primary Focus",
+            "Classes, interfaces, design patterns, state invariants, thread safety",
+            "Services, databases, caches, queues, load balancers, sharding",
+            "Cross-org governance, cloud topology, security, compliance, cost"
+          ],
+          [
+            "Abstraction Level",
+            "Component & code level (inside a service)",
+            "Distributed infrastructure & API boundaries",
+            "Multi-product platform & organizational boundaries"
+          ],
+          [
+            "Key Diagrams",
+            "UML Class, Sequence, State, Activity, Object diagrams",
+            "System block diagrams, data flow, replication topologies",
+            "C4 Context/Container, network & security zone diagrams"
+          ],
+          [
+            "Primary Quality Goals",
+            "Maintainability, extensibility, reusability, testability",
+            "Scalability, high availability, fault tolerance, latency",
+            "Reliability, security, vendor risk, total cost of ownership"
+          ]
+        ]
+      },
+      "realWorldExamples": [
+        "Stripe & Razorpay SDKs: Clean PaymentGateway interfaces isolate provider HTTP details so merchants swap payment channels without touching checkout orchestration.",
+        "Java Collections Framework: Clear separation between interfaces (List, Map, Queue), implementations (ArrayList, HashMap), and algorithms (Collections.sort) enables immense reusability.",
+        "Spring Framework: Dependency Injection and Strategy abstractions allow teams to plug in custom authentication filters, serializers, and caches without editing framework code."
+      ],
+      "diagrams": [
+        {
+          "title": "From Business Requirements to Clean Object-Oriented Code",
+          "caption": "How functional and non-functional requirements flow systematically into interfaces, domain classes, relationships, and runtime collaborations.",
+          "mermaid": "flowchart TD\n    A[Business & Functional Requirements] --> B[Identify Core Entities & Use Cases]\n    N[Non-Functional Goals: Thread Safety, Extensibility] --> B\n    B --> C[Define Interfaces & Contracts]\n    B --> D[Design Cohesive Domain Classes]\n    C --> E[Wire Relationships: Composition & DI]\n    D --> E\n    E --> F[Validate Object Interactions & State Flows]\n    F --> G[Clean Maintainable Java Implementation]"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Turning a Checkout Requirement into Clean Interfaces & Cohesive Classes",
+          "language": "java",
+          "filename": "OrderCheckoutLld.java",
+          "code": "// Contract isolates volatile discount calculation rules (Extensibility)\npublic interface DiscountPolicy {\n    long applyDiscountPaise(long subtotalPaise);\n}\n\n// Cohesive domain entity enforcing its own invariants (Maintainability)\npublic final class Order {\n    private final String orderId;\n    private final long subtotalPaise;\n    private long payablePaise;\n\n    public Order(String orderId, long subtotalPaise) {\n        if (subtotalPaise < 0) throw new IllegalArgumentException(\"Subtotal cannot be negative\");\n        this.orderId = orderId;\n        this.subtotalPaise = subtotalPaise;\n        this.payablePaise = subtotalPaise;\n    }\n\n    public void apply(DiscountPolicy policy) {\n        this.payablePaise = Math.max(0, policy.applyDiscountPaise(this.subtotalPaise));\n    }\n\n    public long getPayablePaise() { return payablePaise; }\n    public String getOrderId() { return orderId; }\n}"
+        }
+      ],
+      "advantages": [
+        "Dramatically lowers the cost of adding new features without regressing existing code.",
+        "Makes unit testing fast because interfaces allow clean fake/stub implementations.",
+        "Clarifies ownership across teams by giving every class a crisp boundary."
+      ],
+      "disadvantages": [
+        "Premature abstraction before requirements are understood can add indirection without value.",
+        "Requires upfront design thinking instead of jumping immediately into ad-hoc coding."
+      ],
+      "commonMistakes": [
+        "Jumping straight into database tables or REST endpoints before defining domain classes and object invariants.",
+        "Confusing LLD with HLD by talking about Kafka and Redis when asked to design a Parking Lot class model.",
+        "Over-engineering simple problems with 15 patterns when 2 well-placed interfaces solve the requirement cleanly."
+      ],
+      "interviewRelevance": "In LLD interviews, interviewers evaluate structured requirement clarification, clean domain modeling, adherence to SOLID, appropriate (never forced) design patterns, thread safety, and the ability to extend your design when a surprise requirement is introduced at minute 35.",
+      "keyTakeaways": [
+        "LLD focuses on maintainability, extensibility, reusability, and correctness inside a software system.",
+        "Start every LLD task by separating Functional Requirements from Non-Functional Requirements.",
+        "Good LLD models domain behavior alongside the data it protects, avoiding giant procedural utility classes."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Software Design & Patterns Guide",
+          "url": "https://refactoring.guru/design-patterns",
+          "source": "Refactoring.Guru"
+        },
+        {
+          "title": "Martin Fowler — Software Architecture & Design Essays",
+          "url": "https://martinfowler.com/design.html",
+          "source": "Martin Fowler"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-oop-encapsulation",
+    "topicId": "topic-oop",
+    "slug": "oop-encapsulation",
+    "categoryGroup": "OOP Pillars",
+    "title": "Encapsulation — Data Hiding & Invariant Protection",
+    "difficulty": "Beginner",
+    "readMinutes": 12,
+    "sortOrder": 2,
+    "summary": "Master data hiding, access modifiers, domain invariants, and why blind getters/setters violate true encapsulation.",
+    "content": {
+      "introduction": "Encapsulation is the practice of bundling an object’s internal state (fields) together with the behavior (methods) that operates on that state, while restricting direct outside access to the internal representation.",
+      "whatItMeans": "Think of encapsulation as a protective boundary around an object’s invariants. An invariant is a rule that must ALWAYS remain true — for example, a bank account balance cannot become negative on a standard debit, or a booking cannot move directly from CANCELLED to CONFIRMED. Access modifiers (private, protected, package-private, public) enforce that callers can only change state through validated domain methods.",
+      "whyImportant": "Without encapsulation, any class in a 200,000-line codebase can directly mutate fields, creating subtle corruption bugs that are nearly impossible to trace. Encapsulation also lets you change internal data structures (e.g., switching from List to Map) without breaking callers.",
+      "howItWorks": [
+        "Mark fields `private` (and `final` whenever immutable) so external classes cannot silently corrupt them.",
+        "Use Java access modifiers intentionally: `private` (class only), package-private (same package), `protected` (subclasses & package), `public` (stable API contract).",
+        "Expose intention-revealing domain methods (`debit(amount)`, `cancel(reason)`) rather than raw `setBalance(...)` or `setStatus(...)`.",
+        "Return defensive copies or unmodifiable views (`List.copyOf(...)`) for internal collections so callers cannot mutate internal state indirectly."
+      ],
+      "whenToUse": [
+        "Every stateful domain entity (Account, Order, ParkingSpot, Seat, UserSession) that enforces business rules.",
+        "Libraries and SDKs where internal storage formats may evolve across versions."
+      ],
+      "whenNotToUse": [
+        "Simple immutable data-transfer records (`record Point(int x, int y)`) where all fields are final and carry no complex transition invariants."
+      ],
+      "realWorldExamples": [
+        "java.util.ArrayList hides its internal `Object[] elementData` array and resizing threshold behind `add()` and `get()`.",
+        "A Digital Wallet service guards `balancePaise` inside `WalletAccount` so every debit checks balance, enforces currency precision, and logs an audit entry atomically."
+      ],
+      "diagrams": [
+        {
+          "title": "Encapsulation Boundary & Access Modifiers (UML Class Diagram)",
+          "caption": "Private fields (-) and internal validation helpers are shielded inside BankAccount; callers interact exclusively through public (+) behavioral methods.",
+          "mermaid": "classDiagram\n    class BankAccount {\n        -String accountId\n        -long balancePaise\n        -List~String~ auditTrail\n        +deposit(long amountPaise) void\n        +withdraw(long amountPaise) void\n        +getBalancePaise() long\n        +getAuditTrail() List~String~\n        -validatePositive(long amount) void\n    }\n    class AtmController {\n        +processWithdrawal(BankAccount acc, long amount) void\n    }\n    AtmController --> BankAccount : calls public methods only"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "True Encapsulation vs Broken Setter-Based Encapsulation",
+          "language": "java",
+          "filename": "BankAccount.java",
+          "code": "import java.util.ArrayList;\nimport java.util.Collections;\nimport java.util.List;\n\npublic final class BankAccount {\n    private final String accountId;\n    private long balancePaise;\n    private final List<String> auditTrail = new ArrayList<>();\n\n    public BankAccount(String accountId, long openingBalancePaise) {\n        if (openingBalancePaise < 0) throw new IllegalArgumentException(\"Opening balance cannot be negative\");\n        this.accountId = accountId;\n        this.balancePaise = openingBalancePaise;\n    }\n\n    // Intention-revealing method protects the non-negative balance invariant\n    public synchronized void withdraw(long amountPaise) {\n        validatePositive(amountPaise);\n        if (amountPaise > balancePaise) {\n            throw new IllegalStateException(\"Insufficient funds for account \" + accountId);\n        }\n        balancePaise -= amountPaise;\n        auditTrail.add(\"DEBIT:\" + amountPaise);\n    }\n\n    public synchronized void deposit(long amountPaise) {\n        validatePositive(amountPaise);\n        balancePaise += amountPaise;\n        auditTrail.add(\"CREDIT:\" + amountPaise);\n    }\n\n    public synchronized long getBalancePaise() { return balancePaise; }\n\n    // Defensive unmodifiable copy prevents callers from doing getAuditTrail().clear()\n    public synchronized List<String> getAuditTrail() {\n        return Collections.unmodifiableList(new ArrayList<>(auditTrail));\n    }\n\n    private void validatePositive(long amount) {\n        if (amount <= 0) throw new IllegalArgumentException(\"Amount must be positive\");\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Centralizes validation and invariants in one class instead of duplicating checks across callers.",
+        "Decouples callers from internal field names and data structures.",
+        "Simplifies thread safety because synchronized methods guard private state cleanly."
+      ],
+      "disadvantages": [
+        "Over-encapsulating trivial immutable DTOs adds boilerplate (solved cleanly in modern Java with `record`)."
+      ],
+      "commonMistakes": [
+        "Marking fields `private` and then blindly generating public getters and setters for every field — this creates an anemic data bag and breaks invariant protection.",
+        "Returning a raw reference to a mutable internal `List` or `Date`, allowing callers to mutate internal state behind the object’s back."
+      ],
+      "interviewRelevance": "Interviewers frequently probe whether you understand the difference between \"making fields private with setters\" and \"protecting domain invariants + returning defensive copies.\"",
+      "keyTakeaways": [
+        "Encapsulation = state + behavior + enforced invariants + controlled visibility.",
+        "Tell, Don’t Ask: tell an object to `withdraw(amount)` instead of pulling `balance`, subtracting externally, and calling `setBalance(...)`.",
+        "Always protect mutable collections with unmodifiable copies."
+      ],
+      "externalResources": [
+        {
+          "title": "Oracle Java Tutorials — Controlling Access to Members of a Class",
+          "url": "https://docs.oracle.com/javase/tutorial/java/javaOO/accesscontrol.html",
+          "source": "Oracle Java Docs"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-oop-abstraction",
+    "topicId": "topic-oop",
+    "slug": "oop-abstraction",
+    "categoryGroup": "OOP Pillars",
+    "title": "Abstraction — Hiding Complexity Behind Clean Contracts",
+    "difficulty": "Beginner",
+    "readMinutes": 12,
+    "sortOrder": 3,
+    "summary": "Learn how abstraction separates WHAT a component does from HOW it works, and when to choose interfaces vs abstract classes.",
+    "content": {
+      "introduction": "Abstraction is the design technique of exposing only essential capabilities (what an object does) while hiding complex, volatile implementation details (how it does it).",
+      "whatItMeans": "When you press the brake pedal in a car, you rely on a simple abstraction: \"slow down.\" You do not care whether the underlying implementation uses hydraulic disc brakes, regenerative EV braking, or ABS modulation. In Java, abstraction is achieved primarily through `interface` contracts and `abstract class` base templates.",
+      "whyImportant": "Large systems collapse when high-level business workflows know low-level HTTP, SQL, or vendor SDK specifics. Abstraction creates clean seams where implementations can be swapped, mocked in tests, or upgraded independently.",
+      "howItWorks": [
+        "Use an `interface` to define a pure behavioral capability (`PaymentGateway`, `NotificationChannel`, `StorageClient`) that unrelated classes can implement (Java allows multiple interface implementation).",
+        "Use an `abstract class` when closely related subclasses share common state (instance fields), constructor initialization, or a fixed skeletal algorithm (Template Method).",
+        "Depend on the abstraction in client constructors and method parameters so concrete classes remain hidden."
+      ],
+      "whenToUse": [
+        "When multiple implementations exist or are anticipated (Stripe vs Razorpay, S3 vs Local File Storage, Email vs SMS).",
+        "When isolating third-party libraries so vendor lock-in cannot infect core business logic."
+      ],
+      "whenNotToUse": [
+        "Creating a single-implementation `FooService` + `FooServiceImpl` pair purely out of habit when no polymorphism, mocking boundary, or variation is needed."
+      ],
+      "comparisonTable": {
+        "title": "Interface vs Abstract Class in Java",
+        "headers": [
+          "Feature",
+          "Interface",
+          "Abstract Class"
+        ],
+        "rows": [
+          [
+            "Primary Purpose",
+            "Define a capability / contract (\"can-do\")",
+            "Share base state & partial template (\"is-a\")"
+          ],
+          [
+            "Multiple Inheritance",
+            "A class can implement many interfaces",
+            "A class can extend only ONE abstract class"
+          ],
+          [
+            "Instance Fields",
+            "Only `public static final` constants",
+            "Can hold private/protected mutable instance state"
+          ],
+          [
+            "Constructors",
+            "No constructors",
+            "Has constructors invoked by subclasses via `super(...)`"
+          ],
+          [
+            "Default Behavior",
+            "Supports `default` and `static` helper methods",
+            "Supports concrete methods + abstract hook methods"
+          ]
+        ]
+      },
+      "realWorldExamples": [
+        "JDBC (`Connection`, `PreparedStatement`, `ResultSet`): Your application writes standard JDBC code while PostgreSQL, MySQL, and H2 drivers hide wire-protocol details.",
+        "Spring Data `CrudRepository`: Business services call `save()` and `findById()` without knowing SQL dialects or connection pooling internals."
+      ],
+      "diagrams": [
+        {
+          "title": "Abstraction via Interface vs Shared Abstract Base",
+          "caption": "CheckoutService depends solely on PaymentGateway; AbstractHttpGateway shares retry boilerplate for HTTP-based providers.",
+          "mermaid": "classDiagram\n    class CheckoutService {\n        -PaymentGateway gateway\n        +checkout(String orderId, long amount) Receipt\n    }\n    class PaymentGateway {\n        <<interface>>\n        +charge(String orderId, long amount) Receipt\n        +refund(String txnId) boolean\n    }\n    class AbstractHttpGateway {\n        <<abstract>>\n        #int timeoutMs\n        #executeWithRetry(String url) String\n        +charge(String orderId, long amount)* Receipt\n    }\n    class RazorpayGateway {\n        +charge(String orderId, long amount) Receipt\n        +refund(String txnId) boolean\n    }\n    class StripeGateway {\n        +charge(String orderId, long amount) Receipt\n        +refund(String txnId) boolean\n    }\n    CheckoutService --> PaymentGateway : depends on contract\n    PaymentGateway <|.. AbstractHttpGateway\n    AbstractHttpGateway <|-- RazorpayGateway\n    AbstractHttpGateway <|-- StripeGateway"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Clean Interface Contract + Shared Abstract Base",
+          "language": "java",
+          "filename": "StorageAbstraction.java",
+          "code": "public interface FileStorage {\n    String upload(String key, byte[] bytes, String contentType);\n    byte[] download(String key);\n}\n\npublic abstract class BaseValidatedStorage implements FileStorage {\n    private final long maxBytes;\n\n    protected BaseValidatedStorage(long maxBytes) {\n        this.maxBytes = maxBytes;\n    }\n\n    @Override\n    public final String upload(String key, byte[] bytes, String contentType) {\n        if (bytes == null || bytes.length > maxBytes) {\n            throw new IllegalArgumentException(\"Payload exceeds limit: \" + maxBytes);\n        }\n        return doUpload(key, bytes, contentType);\n    }\n\n    protected abstract String doUpload(String key, byte[] bytes, String contentType);\n}\n\npublic final class S3FileStorage extends BaseValidatedStorage {\n    public S3FileStorage() { super(5 * 1024 * 1024); }\n\n    @Override\n    protected String doUpload(String key, byte[] bytes, String contentType) {\n        return \"s3://interviewpilot-assets/\" + key;\n    }\n\n    @Override\n    public byte[] download(String key) { return new byte[0]; }\n}"
+        }
+      ],
+      "advantages": [
+        "Dramatically reduces cognitive load — callers only read a 3-method interface instead of 800 lines of SDK code.",
+        "Enables parallel team development once interfaces are agreed upon.",
+        "Makes unit testing trivial using lightweight in-memory fakes."
+      ],
+      "disadvantages": [
+        "Leaky abstractions (where implementation details like SQL exceptions escape through the interface) force callers to couple to internals anyway."
+      ],
+      "commonMistakes": [
+        "Confusing Abstraction (hiding complexity at the design boundary) with Encapsulation (hiding mutable state at the implementation boundary).",
+        "Using an abstract class when an interface would suffice, wasting the subclass’s single inheritance slot."
+      ],
+      "interviewRelevance": "Expect direct questions comparing Abstraction vs Encapsulation and Interface vs Abstract Class, especially when modeling pluggable components like payment gateways or rate-limiter stores.",
+      "keyTakeaways": [
+        "Abstraction focuses on WHAT contract is exposed; Encapsulation focuses on HOW internal state is protected.",
+        "Prefer interfaces for behavioral capabilities; use abstract classes only to share state or skeletal template logic across a tight family."
+      ],
+      "externalResources": [
+        {
+          "title": "Oracle Java Tutorials — Abstract Methods and Classes",
+          "url": "https://docs.oracle.com/javase/tutorial/java/IandI/abstract.html",
+          "source": "Oracle Java Docs"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-oop-inheritance",
+    "topicId": "topic-oop",
+    "slug": "oop-inheritance",
+    "categoryGroup": "OOP Pillars",
+    "title": "Inheritance — Hierarchies, Method Overriding & Pitfalls",
+    "difficulty": "Beginner",
+    "readMinutes": 13,
+    "sortOrder": 4,
+    "summary": "Understand types of inheritance, parent-child relationships, method overriding, and why excessive inheritance causes fragile base classes.",
+    "content": {
+      "introduction": "Inheritance allows a new class (subclass/child) to acquire fields and methods from an existing class (superclass/parent), representing a strict \"IS-A\" taxonomic relationship.",
+      "whatItMeans": "When `ElectricCar extends Vehicle`, `ElectricCar` inherits common vehicle identity (licensePlate, vehicleType) while adding battery-specific properties and optionally overriding base methods to specialize behavior. Java supports Single, Multilevel, and Hierarchical class inheritance, and Multiple Inheritance of types via interfaces (avoiding the C++ Diamond Problem for mutable state).",
+      "whyImportant": "Used sparingly for true IS-A relationships, inheritance eliminates duplicated boilerplate and enables subtype polymorphism. Misused for code reuse alone, however, inheritance becomes the #1 cause of brittle legacy codebases.",
+      "howItWorks": [
+        "Single Inheritance: `Dog extends Animal`. Multilevel: `ElectricCar extends Car extends Vehicle`. Hierarchical: `Car`, `Truck`, and `Motorcycle` all extend `Vehicle`.",
+        "Method Overriding (`@Override`): A subclass provides a specialized implementation of a superclass method with the same signature.",
+        "Constructor Chaining (`super(...)`): Every subclass constructor initializes its parent class state first.",
+        "The Fragile Base Class Problem: Changing a helper method in a parent class can unexpectedly break dozens of subclasses that depended on internal parent call order."
+      ],
+      "whenToUse": [
+        "A genuine, permanent IS-A relationship where every subclass fulfills the parent’s behavioral contract (Liskov Substitution holds).",
+        "Shallow hierarchies (1–2 levels max) sharing immutable domain structure or a Template Method skeleton."
+      ],
+      "whenNotToUse": [
+        "When you only want to reuse utility methods from another class — use Composition instead.",
+        "When behavior varies across multiple orthogonal axes (e.g., VehicleType × FuelType × PricingMode) — inheritance causes a combinatorial class explosion."
+      ],
+      "realWorldExamples": [
+        "Java Exception Hierarchy: `RuntimeException extends Exception extends Throwable` cleanly models exception taxonomies.",
+        "Chess Pieces: `King`, `Queen`, `Rook`, `Bishop`, `Knight`, and `Pawn` all extend abstract `Piece` — each genuinely IS-A Piece and overrides `canMove(Board, Cell, Cell)`."
+      ],
+      "diagrams": [
+        {
+          "title": "Hierarchical Inheritance & Overriding vs Combinatorial Pitfall",
+          "caption": "A clean 1-level Vehicle hierarchy where each subclass genuinely IS-A Vehicle and overrides requiredSpotType().",
+          "mermaid": "classDiagram\n    class Vehicle {\n        <<abstract>>\n        -String licensePlate\n        +getLicensePlate() String\n        +requiredSpotType()* SpotType\n    }\n    class Motorcycle {\n        +requiredSpotType() SpotType\n    }\n    class Car {\n        +requiredSpotType() SpotType\n    }\n    class ElectricCar {\n        -int batteryKwh\n        +requiredSpotType() SpotType\n    }\n    Vehicle <|-- Motorcycle\n    Vehicle <|-- Car\n    Car <|-- ElectricCar"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Clean Shallow Inheritance with @Override",
+          "language": "java",
+          "filename": "VehicleHierarchy.java",
+          "code": "public abstract class Vehicle {\n    private final String licensePlate;\n\n    protected Vehicle(String licensePlate) {\n        this.licensePlate = licensePlate;\n    }\n\n    public String getLicensePlate() { return licensePlate; }\n\n    // Subclasses specialize parking requirements polymorphically\n    public abstract String requiredSpotType();\n}\n\npublic class Car extends Vehicle {\n    public Car(String licensePlate) { super(licensePlate); }\n\n    @Override\n    public String requiredSpotType() { return \"COMPACT\"; }\n}\n\npublic final class ElectricCar extends Car {\n    private final int batteryCapacityKwh;\n\n    public ElectricCar(String licensePlate, int batteryCapacityKwh) {\n        super(licensePlate);\n        this.batteryCapacityKwh = batteryCapacityKwh;\n    }\n\n    @Override\n    public String requiredSpotType() { return \"EV_CHARGING\"; }\n\n    public int getBatteryCapacityKwh() { return batteryCapacityKwh; }\n}"
+        }
+      ],
+      "advantages": [
+        "Eliminates repeated fields/methods across closely related domain types.",
+        "Enables polymorphic collections (`List<Vehicle>`) and uniform handling."
+      ],
+      "disadvantages": [
+        "Tightest form of coupling in OOP — subclasses break when parent internals change.",
+        "Static at compile time — an object cannot change its superclass at runtime (unlike Strategy composition).",
+        "Deep trees (4+ levels) become unreadable and hard to debug."
+      ],
+      "commonMistakes": [
+        "Extending `ArrayList` or `HashMap` just to add one custom method instead of composing a private list inside your own domain class.",
+        "Creating `Square extends Rectangle` where setting width mutates height and breaks caller expectations."
+      ],
+      "interviewRelevance": "Senior interviewers intentionally test whether you blindly use inheritance or actively recognize when Composition over Inheritance prevents rigid hierarchies.",
+      "keyTakeaways": [
+        "Inheritance models permanent IS-A relationships, NOT quick code copy-paste.",
+        "Keep inheritance trees shallow (<= 2 levels) and mark leaf classes `final` unless designed for extension.",
+        "Whenever behavior needs to change at runtime, replace inheritance with Composition + Interfaces."
+      ],
+      "externalResources": [
+        {
+          "title": "Oracle Java Tutorials — Inheritance",
+          "url": "https://docs.oracle.com/javase/tutorial/java/IandI/subclasses.html",
+          "source": "Oracle Java Docs"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-oop-polymorphism",
+    "topicId": "topic-oop",
+    "slug": "oop-polymorphism",
+    "categoryGroup": "OOP Pillars",
+    "title": "Polymorphism — Overloading, Overriding & Dynamic Dispatch",
+    "difficulty": "Beginner",
+    "readMinutes": 13,
+    "sortOrder": 5,
+    "summary": "Master compile-time vs runtime polymorphism, method overloading vs overriding, JVM dynamic method dispatch, and how polymorphism kills giant if-else chains.",
+    "content": {
+      "introduction": "Polymorphism (Greek for \"many forms\") enables a single interface or base reference to execute different concrete behaviors depending on the argument signature at compile time or the actual runtime object type.",
+      "whatItMeans": "In production LLD, runtime polymorphism is the superpower that replaces brittle `if (type == \"CARD\") ... else if (type == \"UPI\") ...` switches with clean, self-contained classes that each know how to execute their own logic.",
+      "whyImportant": "Polymorphism is the mechanical engine behind the Open/Closed Principle, Strategy Pattern, State Pattern, and Dependency Inversion. Without it, adding a new feature means editing central conditional logic everywhere.",
+      "howItWorks": [
+        "Compile-Time Polymorphism (Method Overloading): Multiple methods share a name in the same class with different parameter lists (`search(String isbn)` vs `search(String title, String author)`). Resolved by the compiler using static reference types.",
+        "Runtime Polymorphism (Method Overriding + Dynamic Method Dispatch): A parent/interface reference points to a concrete object (`PricingStrategy p = new SurgePricing()`). At runtime, the JVM consults the object’s virtual method table (vtable) and dispatches `p.calculate(...)` to `SurgePricing`.",
+        "Note: `private`, `static`, and `final` methods use static binding (not dynamically dispatched)."
+      ],
+      "whenToUse": [
+        "Replacing repeated `switch(type)` / `if-else` branches that vary by domain type or business rule.",
+        "Designing extensible plugin points (payment methods, notification channels, pricing policies, chess pieces)."
+      ],
+      "whenNotToUse": [
+        "Overloading methods with confusingly similar parameter lists (e.g., `process(Object)` vs `process(String)`), which creates subtle static-dispatch bugs."
+      ],
+      "realWorldExamples": [
+        "Ride-Hailing Pricing: `FareCalculator` calls `pricingStrategy.computeFare(trip)` — runtime dispatch seamlessly executes Standard, Surge, or Subscription pricing.",
+        "Logger Overloads: `log.info(String msg)` and `log.info(String msg, Object arg)` demonstrate clean compile-time overloading."
+      ],
+      "diagrams": [
+        {
+          "title": "Runtime Polymorphism & Dynamic Method Dispatch",
+          "caption": "NotificationDispatcher holds only NotificationChannel references; at runtime the JVM dispatches send() to EmailChannel, SmsChannel, or PushChannel.",
+          "mermaid": "sequenceDiagram\n    participant Dispatcher as NotificationDispatcher\n    participant Channel as NotificationChannel (Interface)\n    participant Email as EmailChannel\n    participant Sms as SmsChannel\n    Dispatcher->>Channel: send(message) [dynamic dispatch]\n    Channel-->>Email: invoke EmailChannel.send()\n    Email-->>Dispatcher: DeliveryReceipt(SENT)\n    Dispatcher->>Channel: send(message) [dynamic dispatch]\n    Channel-->>Sms: invoke SmsChannel.send()\n    Sms-->>Dispatcher: DeliveryReceipt(SENT)"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Compile-Time Overloading & Runtime Overriding Together",
+          "language": "java",
+          "filename": "PolymorphismDemo.java",
+          "code": "public interface PricingPolicy {\n    long calculateFarePaise(double distanceKm, int durationMinutes);\n}\n\npublic final class StandardPricing implements PricingPolicy {\n    @Override\n    public long calculateFarePaise(double distanceKm, int durationMinutes) {\n        return Math.round(distanceKm * 1200 + durationMinutes * 150);\n    }\n}\n\npublic final class SurgePricing implements PricingPolicy {\n    private final double multiplier;\n    public SurgePricing(double multiplier) { this.multiplier = multiplier; }\n\n    @Override\n    public long calculateFarePaise(double distanceKm, int durationMinutes) {\n        return Math.round((distanceKm * 1200 + durationMinutes * 150) * multiplier);\n    }\n}\n\npublic final class FareEstimator {\n    // Compile-time polymorphism (overloading)\n    public long estimate(PricingPolicy policy, double km, int mins) {\n        return policy.calculateFarePaise(km, mins); // Runtime dynamic dispatch\n    }\n\n    public long estimate(PricingPolicy policy, double km, int mins, long promoDiscountPaise) {\n        return Math.max(0, estimate(policy, km, mins) - promoDiscountPaise);\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Eliminates sprawling conditional branches across the codebase.",
+        "Allows adding brand-new behaviors without modifying callers."
+      ],
+      "disadvantages": [
+        "Excessive tiny polymorphic classes for trivial 2-branch logic can reduce code locality."
+      ],
+      "commonMistakes": [
+        "Trying to override a `static` method (this hides it via static binding rather than overriding it).",
+        "Using `instanceof` checks inside polymorphic callers, which defeats the entire purpose of polymorphism."
+      ],
+      "interviewRelevance": "Interviewers love asking how JVM dynamic method dispatch works and watching whether you naturally refactor `if (type == ...)` chains into polymorphic strategies during LLD rounds.",
+      "keyTakeaways": [
+        "Overloading = compile-time static binding by parameter signature; Overriding = runtime dynamic dispatch by actual object type.",
+        "Whenever you see the same `switch (type)` in two or more places, reach for runtime polymorphism."
+      ],
+      "externalResources": [
+        {
+          "title": "Oracle Java Tutorials — Polymorphism",
+          "url": "https://docs.oracle.com/javase/tutorial/java/IandI/polymorphism.html",
+          "source": "Oracle Java Docs"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-solid-srp",
+    "topicId": "topic-solid",
+    "slug": "solid-single-responsibility-principle",
+    "categoryGroup": "SOLID Principles",
+    "title": "S — Single Responsibility Principle (SRP)",
+    "difficulty": "Beginner",
+    "readMinutes": 12,
+    "sortOrder": 6,
+    "summary": "A class should have only one reason to change — separate domain logic, persistence, and presentation cleanly.",
+    "content": {
+      "introduction": "Coined by Robert C. Martin, the Single Responsibility Principle states: \"A module or class should have one, and only one, reason to change.\"",
+      "whatItMeans": "SRP does NOT mean \"a class can only have one method.\" It means every method inside a class should serve the same cohesive actor or business concern. If an `Invoice` class calculates tax rules (Finance team), renders HTML/PDF templates (Design team), AND runs JDBC SQL queries (Database team), three different actors can force edits to the same file — causing merge conflicts and accidental regressions.",
+      "whyImportant": "Violating SRP creates \"God Classes\" that are fragile, impossible to unit-test without spinning up databases/SMTP servers, and slow to evolve.",
+      "howItWorks": [
+        "Identify distinct actors or axes of change (e.g., pricing math vs persistence vs email formatting).",
+        "Split a bloated class into focused collaborators: `Invoice` (domain calculations), `InvoiceRepository` (DB persistence), and `InvoicePdfExporter` (PDF rendering).",
+        "Compose them inside a thin orchestrator service (`BillingService`)."
+      ],
+      "whenToUse": [
+        "Whenever a class mixes domain computation with I/O (SQL, HTTP, file system, email rendering).",
+        "Whenever changing a formatting requirement forces you to touch core financial or security logic."
+      ],
+      "whenNotToUse": [
+        "Splitting a genuinely cohesive 40-line domain class into 10 one-method micro-classes that scatter related invariants."
+      ],
+      "realWorldExamples": [
+        "Spring Boot Layered Architecture separates `@RestController` (HTTP mapping), `@Service` (business workflows), and `@Repository` (database access) specifically to uphold SRP.",
+        "In a Parking Lot system, `ParkingTicket` tracks session state, `PricingStrategy` computes fees, and `ReceiptPrinter` formats receipts."
+      ],
+      "diagrams": [
+        {
+          "title": "Before vs After Applying Single Responsibility Principle",
+          "caption": "Splitting a monolithic InvoiceManager into cohesive Invoice, InvoiceRepository, and InvoiceNotifier classes.",
+          "mermaid": "classDiagram\n    class BillingService {\n        -InvoiceRepository repo\n        -InvoicePdfRenderer renderer\n        -InvoiceNotifier notifier\n        +issueInvoice(Order order) Invoice\n    }\n    class Invoice {\n        -String id\n        -long subtotalPaise\n        +calculateTotalWithTax() long\n    }\n    class InvoiceRepository {\n        <<interface>>\n        +save(Invoice inv) void\n    }\n    class InvoicePdfRenderer {\n        +render(Invoice inv) byte[]\n    }\n    class InvoiceNotifier {\n        +sendEmail(Invoice inv, byte[] pdf) void\n    }\n    BillingService --> Invoice\n    BillingService --> InvoiceRepository\n    BillingService --> InvoicePdfRenderer\n    BillingService --> InvoiceNotifier"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Bad God Class vs Clean SRP Refactoring",
+          "language": "java",
+          "filename": "InvoiceSrp.java",
+          "code": "// BAD: Violates SRP — 3 unrelated reasons to change (tax math, DB SQL, email)\n// class BadInvoice { calculateTotal(); saveToPostgres(); sendHtmlEmail(); }\n\n// GOOD: Each class has one cohesive responsibility\npublic final class Invoice {\n    private final String invoiceId;\n    private final long subtotalPaise;\n    private final double taxRate;\n\n    public Invoice(String invoiceId, long subtotalPaise, double taxRate) {\n        this.invoiceId = invoiceId;\n        this.subtotalPaise = subtotalPaise;\n        this.taxRate = taxRate;\n    }\n\n    public long calculateTotalPaise() {\n        return subtotalPaise + Math.round(subtotalPaise * taxRate);\n    }\n\n    public String getInvoiceId() { return invoiceId; }\n}\n\npublic interface InvoiceRepository {\n    void save(Invoice invoice);\n}\n\npublic final class InvoiceEmailSender {\n    public void sendReceipt(String email, Invoice invoice) {\n        // Formatting & SMTP dispatch isolated from tax calculation\n        System.out.println(\"Sent invoice \" + invoice.getInvoiceId() + \" to \" + email);\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Crystal-clear unit tests: test tax math in 2 milliseconds without mocking SQL or SMTP.",
+        "Dramatically fewer Git merge conflicts across teams.",
+        "Higher cohesion and effortless code navigation."
+      ],
+      "disadvantages": [
+        "Increases total number of files/classes — requires clean package organization."
+      ],
+      "commonMistakes": [
+        "Misinterpreting SRP as \"one method per class\" and creating pointless fragmentation.",
+        "Leaving persistence SQL or logging formatting inside core domain entities."
+      ],
+      "interviewRelevance": "Every LLD interview grader checks whether your entities, repositories, strategies, and controllers have crisp single responsibilities.",
+      "keyTakeaways": [
+        "SRP = One cohesive actor / reason to change per class.",
+        "Always separate business logic, persistence, and I/O presentation."
+      ],
+      "externalResources": [
+        {
+          "title": "Clean Coder Blog — The Single Responsibility Principle",
+          "url": "https://blog.cleancoder.com/uncle-bob/2014/05/08/SingleReponsibilityPrinciple.html",
+          "source": "Clean Coder"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-solid-ocp",
+    "topicId": "topic-solid",
+    "slug": "solid-open-closed-principle",
+    "categoryGroup": "SOLID Principles",
+    "title": "O — Open/Closed Principle (OCP)",
+    "difficulty": "Beginner",
+    "readMinutes": 12,
+    "sortOrder": 7,
+    "summary": "Design modules to be open for extension via new classes, yet closed for modification of tested orchestration code.",
+    "content": {
+      "introduction": "Formulated by Bertrand Meyer and popularized in SOLID, the Open/Closed Principle states: \"Software entities (classes, modules, functions) should be open for extension, but closed for modification.\"",
+      "whatItMeans": "When a new requirement arrives — like adding a new Weekend Surge pricing rule or a WhatsApp notification channel — you should be able to add a brand-new class implementing an existing interface rather than opening and modifying battle-tested core orchestration code.",
+      "whyImportant": "Editing an existing 500-line `if/else` method to add a new discount type risks breaking every existing discount type in production and forces full regression re-testing.",
+      "howItWorks": [
+        "Spot variation points (algorithms, rules, formats, external channels) that change frequently.",
+        "Extract a clean interface (e.g., `DiscountStrategy`, `SpotAllocationStrategy`).",
+        "Inject implementations into the core service so adding a new rule requires ONLY adding a new class + registering it."
+      ],
+      "whenToUse": [
+        "Business rules with frequent additions: pricing tiers, payment methods, notification channels, file exporters, rate-limiting algorithms."
+      ],
+      "whenNotToUse": [
+        "When requirements are completely fixed and static — abstracting every single constant or helper violates YAGNI."
+      ],
+      "realWorldExamples": [
+        "Parking Lot Pricing: Adding `EvChargingPricingStrategy` implements `PricingStrategy` without touching `ExitGate.processExit()`.",
+        "Servlet Filters & Spring Security FilterChain: You plug in custom filters without modifying Tomcat or Spring internals."
+      ],
+      "diagrams": [
+        {
+          "title": "Open/Closed Principle via Pluggable Strategy Interface",
+          "caption": "CheckoutCalculator is closed for modification; new discount rules extend the system by implementing DiscountStrategy.",
+          "mermaid": "classDiagram\n    class CheckoutCalculator {\n        +computeFinalPrice(long subtotal, DiscountStrategy strategy) long\n    }\n    class DiscountStrategy {\n        <<interface>>\n        +apply(long subtotalPaise) long\n    }\n    class PercentageDiscount {\n        -double percent\n        +apply(long subtotalPaise) long\n    }\n    class FlatCouponDiscount {\n        -long flatOffPaise\n        +apply(long subtotalPaise) long\n    }\n    class LoyaltyTierDiscount {\n        -String tier\n        +apply(long subtotalPaise) long\n    }\n    CheckoutCalculator --> DiscountStrategy\n    DiscountStrategy <|.. PercentageDiscount\n    DiscountStrategy <|.. FlatCouponDiscount\n    DiscountStrategy <|.. LoyaltyTierDiscount"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "OCP-Compliant Extensible Discount Engine",
+          "language": "java",
+          "filename": "DiscountEngineOcp.java",
+          "code": "public interface DiscountStrategy {\n    long apply(long subtotalPaise);\n}\n\npublic final class PercentageDiscount implements DiscountStrategy {\n    private final double percent;\n    public PercentageDiscount(double percent) { this.percent = percent; }\n    @Override\n    public long apply(long subtotalPaise) {\n        return Math.round(subtotalPaise * (1.0 - percent / 100.0));\n    }\n}\n\npublic final class FlatCouponDiscount implements DiscountStrategy {\n    private final long flatOffPaise;\n    public FlatCouponDiscount(long flatOffPaise) { this.flatOffPaise = flatOffPaise; }\n    @Override\n    public long apply(long subtotalPaise) {\n        return Math.max(0, subtotalPaise - flatOffPaise);\n    }\n}\n\n// Closed for modification: never needs edits when new DiscountStrategy classes are added\npublic final class CheckoutCalculator {\n    public long computeTotal(long subtotalPaise, DiscountStrategy strategy) {\n        return strategy.apply(subtotalPaise);\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "New features are added in isolated files with near-zero regression risk to existing features.",
+        "Pairs naturally with Strategy, Decorator, and Chain of Responsibility patterns."
+      ],
+      "disadvantages": [
+        "Guessing the wrong variation points upfront can introduce unnecessary abstractions."
+      ],
+      "commonMistakes": [
+        "Using `if (type.equals(\"FLAT\")) ... else if (type.equals(\"PERCENT\")) ...` inside the core service.",
+        "Forgetting that OCP is a strategic choice applied to likely axes of change, not every line of code."
+      ],
+      "interviewRelevance": "Interviewers almost always throw a late-round extension prompt (\"Now add EV charging + weekend surge pricing!\"). If you designed for OCP, you answer in 30 seconds by adding one new Strategy class.",
+      "keyTakeaways": [
+        "Open for extension = add new behavior via new classes.",
+        "Closed for modification = leave stable orchestration classes untouched."
+      ],
+      "externalResources": [
+        {
+          "title": "Martin Fowler — Protected Variations & OCP",
+          "url": "https://martinfowler.com/ieeeSoftware/protectedVariation.pdf",
+          "source": "Martin Fowler"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-solid-lsp",
+    "topicId": "topic-solid",
+    "slug": "solid-liskov-substitution-principle",
+    "categoryGroup": "SOLID Principles",
+    "title": "L — Liskov Substitution Principle (LSP)",
+    "difficulty": "Intermediate",
+    "readMinutes": 13,
+    "sortOrder": 8,
+    "summary": "Ensure every subtype truly honors its parent contract without surprise exceptions or weakened guarantees.",
+    "content": {
+      "introduction": "Introduced by Barbara Liskov, LSP states: \"Objects of a superclass must be replaceable with objects of any of its subclasses without breaking the correctness of the program.\"",
+      "whatItMeans": "Inheritance is NOT just about sharing English nouns (\"an Ostrich is a Bird\", \"a Square is a Rectangle\"). It is about behavioral substitutability. If a caller holds a `Bird` reference and calls `bird.fly()`, substituting an `Ostrich` that throws `UnsupportedOperationException(\"Ostriches cannot fly!\")` violates LSP and crashes production.",
+      "whyImportant": "LSP violations force callers to litter code with defensive `if (!(obj instanceof ReadOnlyAccount))` checks, destroying polymorphism and violating OCP simultaneously.",
+      "howItWorks": [
+        "Subtypes must NEVER strengthen preconditions (reject inputs the parent accepted).",
+        "Subtypes must NEVER weaken postconditions (fail to deliver guarantees the parent promised).",
+        "Subtypes must preserve parent invariants and avoid throwing unexpected unchecked exceptions like `UnsupportedOperationException`.",
+        "Fix violations by splitting capabilities into clean interfaces (`Bird` vs `Flyable`, `Account` vs `WithdrawableAccount`)."
+      ],
+      "whenToUse": [
+        "Whenever designing an inheritance hierarchy or implementing a shared interface."
+      ],
+      "whenNotToUse": [
+        "Never knowingly violate LSP — if a subtype cannot honor a method, fix the abstraction hierarchy instead."
+      ],
+      "realWorldExamples": [
+        "Banking Accounts: A `FixedDepositAccount` cannot allow arbitrary instant withdrawals like a `SavingsAccount`. Separate `Account` (deposit, getBalance) from `WithdrawableAccount` (withdraw) so `AtmWithdrawalService` accepts only `WithdrawableAccount`.",
+        "Java’s `Collections.unmodifiableList(...)` famously throws `UnsupportedOperationException` on `add()` — a classic real-world illustration of why Read-Only vs Mutable interfaces are cleaner in new designs."
+      ],
+      "diagrams": [
+        {
+          "title": "Fixing an LSP Violation by Separating Capabilities",
+          "caption": "FixedDepositAccount no longer inherits a broken withdraw() method; WithdrawalService depends strictly on WithdrawableAccount.",
+          "mermaid": "classDiagram\n    class Account {\n        <<interface>>\n        +getBalancePaise() long\n        +deposit(long amount) void\n    }\n    class WithdrawableAccount {\n        <<interface>>\n        +withdraw(long amount) void\n    }\n    class SavingsAccount {\n        +getBalancePaise() long\n        +deposit(long amount) void\n        +withdraw(long amount) void\n    }\n    class FixedDepositAccount {\n        +getBalancePaise() long\n        +deposit(long amount) void\n        +mature() long\n    }\n    Account <|-- WithdrawableAccount\n    WithdrawableAccount <|.. SavingsAccount\n    Account <|.. FixedDepositAccount"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "LSP-Compliant Account Hierarchy",
+          "language": "java",
+          "filename": "AccountLsp.java",
+          "code": "public interface Account {\n    long getBalancePaise();\n    void deposit(long amountPaise);\n}\n\npublic interface WithdrawableAccount extends Account {\n    void withdraw(long amountPaise);\n}\n\npublic final class SavingsAccount implements WithdrawableAccount {\n    private long balancePaise;\n    @Override public long getBalancePaise() { return balancePaise; }\n    @Override public void deposit(long amountPaise) { balancePaise += amountPaise; }\n    @Override public void withdraw(long amountPaise) {\n        if (amountPaise > balancePaise) throw new IllegalStateException(\"Insufficient balance\");\n        balancePaise -= amountPaise;\n    }\n}\n\n// FixedDepositAccount honors every method it implements — zero UnsupportedOperationException!\npublic final class FixedDepositAccount implements Account {\n    private long balancePaise;\n    @Override public long getBalancePaise() { return balancePaise; }\n    @Override public void deposit(long amountPaise) { balancePaise += amountPaise; }\n}"
+        }
+      ],
+      "advantages": [
+        "Polymorphic callers work reliably with ANY subtype without `instanceof` hacks.",
+        "Eliminates surprise runtime `UnsupportedOperationException` crashes."
+      ],
+      "disadvantages": [
+        "Requires thinking carefully about behavioral contracts rather than superficial taxonomy."
+      ],
+      "commonMistakes": [
+        "Implementing `Square extends Rectangle` where `setWidth(5)` silently alters height and breaks `area == width * height` assertions.",
+        "Throwing `UnsupportedOperationException` in subclass methods as a \"quick workaround\"."
+      ],
+      "interviewRelevance": "LSP is the single most commonly misunderstood SOLID principle in interviews. Explaining behavioral contracts with the `Account` / `WithdrawableAccount` example immediately signals senior maturity.",
+      "keyTakeaways": [
+        "IS-A in OOP means IS-SUBSTITUTABLE-FOR behaviorally, not grammatically.",
+        "If a subclass has to throw `UnsupportedOperationException`, your abstraction is wrong — split the hierarchy."
+      ],
+      "externalResources": [
+        {
+          "title": "Wikipedia — Liskov Substitution Principle (Behavioral Subtyping)",
+          "url": "https://en.wikipedia.org/wiki/Liskov_substitution_principle",
+          "source": "Wikipedia"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-solid-isp",
+    "topicId": "topic-solid",
+    "slug": "solid-interface-segregation-principle",
+    "categoryGroup": "SOLID Principles",
+    "title": "I — Interface Segregation Principle (ISP)",
+    "difficulty": "Beginner",
+    "readMinutes": 11,
+    "sortOrder": 9,
+    "summary": "Break fat interfaces into small, role-specific interfaces so clients never depend on methods they do not use.",
+    "content": {
+      "introduction": "The Interface Segregation Principle states: \"No client should be forced to depend on methods it does not use.\"",
+      "whatItMeans": "A \"fat interface\" packs unrelated capabilities together — such as a `SmartOfficeMachine` interface requiring `print()`, `scan()`, `fax()`, and `staple()`. A simple laser printer forced to implement `SmartOfficeMachine` ends up with empty stubs or exceptions for `fax()` and `scan()`, and must recompile whenever fax parameters change.",
+      "whyImportant": "Small, focused role interfaces keep classes decoupled, prevent dummy method stubs, make mocking in unit tests effortless, and allow classes to compose exactly the capabilities they truly support.",
+      "howItWorks": [
+        "Inspect large interfaces (> 5–7 methods) for subsets used by different callers.",
+        "Split them into cohesive role interfaces (`Printable`, `Scannable`, `Faxable`).",
+        "Implement only the relevant interfaces on simple devices (`BasicPrinter implements Printable`) and combine multiple interfaces on full devices (`AllInOnePrinter implements Printable, Scannable`)."
+      ],
+      "whenToUse": [
+        "Whenever implementers leave methods blank or throw `UnsupportedOperationException`.",
+        "When different services consume different subsets of a shared repository or gateway."
+      ],
+      "whenNotToUse": [
+        "Splitting two methods that are ALWAYS called together by the same client into separate single-method interfaces unnecessarily."
+      ],
+      "realWorldExamples": [
+        "Payment Gateways: Separate `Chargeable`, `Refundable`, and `SubscriptionCapable` so a one-time UPI provider does not implement broken subscription billing methods.",
+        "CQRS Repositories: Separate `ReadRepository<T>` from `WriteRepository<T>` so analytics services only depend on read operations."
+      ],
+      "diagrams": [
+        {
+          "title": "ISP: Splitting a Fat Interface into Focused Role Interfaces",
+          "caption": "BasicPrinter implements only Printable, while MultiFunctionDevice composes Printable and Scannable.",
+          "mermaid": "classDiagram\n    class Printable {\n        <<interface>>\n        +print(Document doc) void\n    }\n    class Scannable {\n        <<interface>>\n        +scan() Document\n    }\n    class Faxable {\n        <<interface>>\n        +fax(Document doc, String number) void\n    }\n    class BasicPrinter {\n        +print(Document doc) void\n    }\n    class MultiFunctionDevice {\n        +print(Document doc) void\n        +scan() Document\n    }\n    Printable <|.. BasicPrinter\n    Printable <|.. MultiFunctionDevice\n    Scannable <|.. MultiFunctionDevice"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Segregated Payment Capabilities",
+          "language": "java",
+          "filename": "PaymentIsp.java",
+          "code": "public interface PaymentAuthorizer {\n    String charge(String orderId, long amountPaise);\n}\n\npublic interface RefundProcessor {\n    boolean refund(String transactionId, long amountPaise);\n}\n\n// Cash-on-delivery only authorizes payment collection\npublic final class CashOnDeliveryGateway implements PaymentAuthorizer {\n    @Override\n    public String charge(String orderId, long amountPaise) {\n        return \"COD-\" + orderId;\n    }\n}\n\n// Card gateway supports both charge and automated refunds\npublic final class CardGateway implements PaymentAuthorizer, RefundProcessor {\n    @Override\n    public String charge(String orderId, long amountPaise) { return \"CARD-\" + orderId; }\n    @Override\n    public boolean refund(String transactionId, long amountPaise) { return true; }\n}"
+        }
+      ],
+      "advantages": [
+        "Zero dummy methods or `UnsupportedOperationException` stubs.",
+        "Changes to one capability (e.g. `RefundProcessor`) never ripple into unrelated implementers."
+      ],
+      "disadvantages": [
+        "Too many tiny single-method interfaces can clutter small modules if overdone."
+      ],
+      "commonMistakes": [
+        "Designing a single `UserService` interface with 25 methods consumed by every controller and background job."
+      ],
+      "interviewRelevance": "ISP pairs directly with LSP — splitting fat interfaces is the cleanest cure when a new class cannot support every method of an existing interface.",
+      "keyTakeaways": [
+        "Prefer multiple small, client-specific interfaces over one general-purpose interface.",
+        "In Java, a class can implement as many focused interfaces as needed cleanly."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — SOLID Principles Overview",
+          "url": "https://refactoring.guru/design-patterns/principles",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-solid-dip",
+    "topicId": "topic-solid",
+    "slug": "solid-dependency-inversion-principle",
+    "categoryGroup": "SOLID Principles",
+    "title": "D — Dependency Inversion Principle (DIP)",
+    "difficulty": "Intermediate",
+    "readMinutes": 13,
+    "sortOrder": 10,
+    "summary": "High-level business policies must depend on abstractions, never directly on low-level infrastructure implementations.",
+    "content": {
+      "introduction": "The Dependency Inversion Principle states two rules: (1) High-level modules should not depend on low-level modules — both should depend on abstractions. (2) Abstractions should not depend on details — details should depend on abstractions.",
+      "whatItMeans": "In naive code, `OrderService` (high-level business logic) directly executes `new MySqlOrderDao()` and `new SmtpEmailClient()` (low-level infrastructure details). That makes `OrderService` impossible to test without MySQL and forces rewrites if you migrate to PostgreSQL or SendGrid. DIP inverts the arrow: `OrderService` defines/uses an `OrderRepository` interface, and `PostgresOrderRepository` implements that interface.",
+      "whyImportant": "DIP is the architectural foundation of Clean Architecture, Hexagonal Architecture, and Spring Boot Dependency Injection. It decouples valuable business rules from volatile databases, HTTP clients, and cloud SDKs.",
+      "howItWorks": [
+        "Define interfaces owned by the business layer (`OrderRepository`, `NotificationSender`).",
+        "Pass concrete implementations into the high-level class via Constructor Injection (`public OrderService(OrderRepository repo, NotificationSender sender)`).",
+        "Wire concrete classes together only at the application composition root (e.g., Spring configuration or `Main`)."
+      ],
+      "whenToUse": [
+        "Every boundary between business logic and external infrastructure (databases, queues, email, S3, payment gateways, clocks/randomness)."
+      ],
+      "whenNotToUse": [
+        "Standard stable value types (`String`, `List`, `Instant`, `BigDecimal`) do not need wrapper interfaces."
+      ],
+      "realWorldExamples": [
+        "InterviewPilot AI Backend: `DsaService` depends on the `CodeExecutionProvider` interface, allowing `Judge0ExecutionProvider` in production and deterministic stubs in unit tests.",
+        "SLF4J Logging: Application code depends on the `org.slf4j.Logger` abstraction while Logback or Log4j2 supplies the runtime implementation."
+      ],
+      "diagrams": [
+        {
+          "title": "Dependency Inversion: Both Layers Depend on the Abstraction",
+          "caption": "The source-code dependency arrow points inward toward OrderRepository rather than downward toward PostgreSQL.",
+          "mermaid": "classDiagram\n    class OrderService {\n        -OrderRepository repository\n        -PaymentGateway gateway\n        +placeOrder(Order order) Receipt\n    }\n    class OrderRepository {\n        <<interface>>\n        +save(Order order) void\n        +findById(String id) Order\n    }\n    class PaymentGateway {\n        <<interface>>\n        +charge(String orderId, long amount) Receipt\n    }\n    class PostgresOrderRepository {\n        +save(Order order) void\n        +findById(String id) Order\n    }\n    class InMemoryOrderRepository {\n        +save(Order order) void\n        +findById(String id) Order\n    }\n    OrderService --> OrderRepository\n    OrderService --> PaymentGateway\n    OrderRepository <|.. PostgresOrderRepository\n    OrderRepository <|.. InMemoryOrderRepository"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Constructor Dependency Injection Realizing DIP",
+          "language": "java",
+          "filename": "OrderServiceDip.java",
+          "code": "public interface OrderRepository {\n    void save(String orderId, long amountPaise);\n}\n\npublic interface ReceiptNotifier {\n    void notifyCustomer(String email, String orderId);\n}\n\n// High-level business module depends ONLY on abstractions\npublic final class OrderService {\n    private final OrderRepository repository;\n    private final ReceiptNotifier notifier;\n\n    public OrderService(OrderRepository repository, ReceiptNotifier notifier) {\n        this.repository = repository;\n        this.notifier = notifier;\n    }\n\n    public void confirmOrder(String orderId, String customerEmail, long amountPaise) {\n        if (amountPaise <= 0) throw new IllegalArgumentException(\"Invalid amount\");\n        repository.save(orderId, amountPaise);\n        notifier.notifyCustomer(customerEmail, orderId);\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Makes unit testing instantaneous by injecting in-memory fakes.",
+        "Protects business logic from database, cloud, or third-party vendor churn.",
+        "Clarifies dependencies explicitly through constructor signatures."
+      ],
+      "disadvantages": [
+        "Requires a composition root (manual factory or Spring DI container) to wire concrete beans."
+      ],
+      "commonMistakes": [
+        "Confusing DIP (a design principle) with Dependency Injection (a wiring mechanism) or IoC Container (a framework like Spring).",
+        "Calling `new ConcreteInfrastructure()` inside service constructors."
+      ],
+      "interviewRelevance": "Always inject repositories, pricing strategies, locks, and external gateways via constructors in LLD interviews — interviewers immediately notice and praise clean DIP.",
+      "keyTakeaways": [
+        "High-level policies and low-level details both depend on abstractions.",
+        "Prefer Constructor Injection so dependencies are explicit, immutable (`final`), and testable."
+      ],
+      "externalResources": [
+        {
+          "title": "Martin Fowler — Inversion of Control Containers and the Dependency Injection Pattern",
+          "url": "https://martinfowler.com/articles/injection.html",
+          "source": "Martin Fowler"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-solid-summary",
+    "topicId": "topic-solid",
+    "slug": "solid-summary-and-comparison",
+    "categoryGroup": "SOLID Principles",
+    "title": "SOLID Summary & Practical Comparison Table",
+    "difficulty": "Intermediate",
+    "readMinutes": 10,
+    "sortOrder": 11,
+    "summary": "Side-by-side SOLID reference table showing symptoms of violation, remedies, and how all five principles work together in real LLD interviews.",
+    "content": {
+      "introduction": "SOLID is not five isolated rules to memorize for trivia — it is an interlocking system of design heuristics that work together to keep software flexible, modular, and testable.",
+      "whatItMeans": "SRP keeps classes focused; OCP lets you add features without breaking existing code; LSP guarantees polymorphism stays trustworthy; ISP keeps interfaces lean; and DIP decouples business rules from infrastructure.",
+      "whyImportant": "In a 45-minute LLD interview, quickly diagnosing which SOLID principle is being violated lets you refactor a messy prototype into an executive-grade class design in minutes.",
+      "howItWorks": [
+        "Start with SRP when dividing requirements into classes.",
+        "Identify extension points and apply OCP + Strategy/Interfaces.",
+        "Audit every `extends` and `implements` with LSP and ISP.",
+        "Wire services to repositories and external APIs using DIP + Constructor Injection."
+      ],
+      "whenToUse": [
+        "During design reviews, PR code reviews, and Step 4 of every LLD interview walkthrough."
+      ],
+      "whenNotToUse": [
+        "Do not treat SOLID dogmatically as an excuse to invent 10 layers for a 20-line helper."
+      ],
+      "comparisonTable": {
+        "title": "Complete SOLID Principles Quick-Reference Matrix",
+        "headers": [
+          "Principle",
+          "Core Rule",
+          "Code Smell (Violation)",
+          "Fix / Pattern",
+          "Interview Example"
+        ],
+        "rows": [
+          [
+            "S — SRP",
+            "One cohesive reason to change",
+            "God class mixing business math, SQL, and PDF rendering",
+            "Extract focused classes & Service/Repository layers",
+            "Separate ParkingTicket, PricingStrategy, ReceiptPrinter"
+          ],
+          [
+            "O — OCP",
+            "Open for extension, closed for modification",
+            "Growing if/else or switch on type in core workflows",
+            "Polymorphic interfaces (Strategy, Decorator, Chain)",
+            "Add EvPricingStrategy without editing ExitGate"
+          ],
+          [
+            "L — LSP",
+            "Subtypes honor parent behavioral contracts",
+            "UnsupportedOperationException or instanceof guards",
+            "Split hierarchy by capability; avoid broken IS-A",
+            "Account vs WithdrawableAccount (FixedDeposit safety)"
+          ],
+          [
+            "I — ISP",
+            "Small, role-specific interfaces",
+            "Fat interfaces forcing empty stub implementations",
+            "Segregate into focused capability interfaces",
+            "Split Chargeable, Refundable, Subscribable"
+          ],
+          [
+            "D — DIP",
+            "Depend on abstractions, not concretions",
+            "`new MySqlDao()` inside core business service",
+            "Constructor Dependency Injection + Interfaces",
+            "OrderService depends on OrderRepository interface"
+          ]
+        ]
+      },
+      "realWorldExamples": [
+        "In a Notification Library: SRP separates rendering from delivery, OCP allows adding WhatsAppChannel, LSP ensures every ChannelAdapter respects DeliveryReceipt contracts, ISP splits BatchSendable from SingleSendable, and DIP injects ChannelAdapter into NotificationDispatcher."
+      ],
+      "diagrams": [
+        {
+          "title": "How All Five SOLID Principles Reinforce One Another",
+          "caption": "Clean class design emerges when SRP, OCP, LSP, ISP, and DIP work as a unified design checklist.",
+          "mermaid": "flowchart LR\n    SRP[S: Focused Classes] --> OCP[O: Extensible via Interfaces]\n    OCP --> LSP[L: Safe Polymorphic Subtypes]\n    LSP --> ISP[I: Lean Role Interfaces]\n    ISP --> DIP[D: Abstractions Own Boundaries]\n    DIP --> CLEAN[Maintainable & Testable LLD]"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Mini Notification System Upholding All 5 SOLID Principles",
+          "language": "java",
+          "filename": "SolidNotificationExample.java",
+          "code": "// ISP + DIP: Lean, focused interface owned by domain\npublic interface NotificationChannel {\n    boolean send(String recipient, String renderedBody);\n}\n\n// SRP: Formatting isolated from transport\npublic interface MessageFormatter {\n    String format(String template, String userName);\n}\n\n// OCP + LSP: New channels extend cleanly and honor send() contract\npublic final class EmailChannel implements NotificationChannel {\n    @Override\n    public boolean send(String recipient, String renderedBody) { return true; }\n}\n\n// DIP: High-level dispatcher injects abstractions via constructor\npublic final class NotificationService {\n    private final MessageFormatter formatter;\n    private final NotificationChannel channel;\n\n    public NotificationService(MessageFormatter formatter, NotificationChannel channel) {\n        this.formatter = formatter;\n        this.channel = channel;\n    }\n\n    public boolean notifyUser(String recipient, String template, String userName) {\n        return channel.send(recipient, formatter.format(template, userName));\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Gives engineers a shared vocabulary during architecture reviews and interviews."
+      ],
+      "disadvantages": [
+        "Misapplied blindly, can cause premature abstraction — always balance with simplicity (KISS/YAGNI)."
+      ],
+      "commonMistakes": [
+        "Reciting the acronym without being able to point to the exact class/interface in your own diagram that demonstrates each principle."
+      ],
+      "interviewRelevance": "Be ready to walk through your LLD class diagram and point out 2–3 concrete places where you applied SRP, OCP, and DIP.",
+      "keyTakeaways": [
+        "SOLID is a practical diagnostic toolkit: spot a code smell → apply the matching principle.",
+        "Always verify that every abstraction solves a concrete change axis."
+      ],
+      "externalResources": [
+        {
+          "title": "DigitalOcean — SOLID Design Principles Explained with Examples",
+          "url": "https://www.digitalocean.com/community/conceptual-articles/s-o-l-i-d-the-first-five-principles-of-object-oriented-design",
+          "source": "DigitalOcean"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-rel-assoc-agg-comp",
+    "topicId": "topic-class-relationships",
+    "slug": "association-aggregation-and-composition",
+    "categoryGroup": "Class Relationships",
+    "title": "Association, Aggregation & Composition (Ownership & Lifecycle)",
+    "difficulty": "Beginner",
+    "readMinutes": 14,
+    "sortOrder": 12,
+    "summary": "Master HAS-A relationships, lifecycle ownership rules, UML diamond arrows, and when to choose Composition vs Aggregation.",
+    "content": {
+      "introduction": "Classes rarely operate in isolation — software comes alive through relationships between objects. Understanding Association, Aggregation, and Composition determines who creates, owns, and destroys objects at runtime.",
+      "whatItMeans": "All three model structural links between objects, ordered from weakest to strongest ownership: Association (\"knows-a\" / collaborates with), Aggregation (\"has-a\" with independent lifecycle — hollow diamond ◇), and Composition (\"owns-a\" / part-of with dependent lifecycle — filled diamond ◆).",
+      "whyImportant": "Getting ownership wrong causes memory leaks, orphaned database rows, circular dependencies, and unclear transactional boundaries (e.g., deleting an Order must delete its OrderLineItems, whereas deleting a Department must NOT delete its Employees!).",
+      "howItWorks": [
+        "Association (-->): Two independent objects interact (e.g., `Doctor` treats `Patient`, `Student` enrolls in `Course`). Neither owns the other’s lifecycle.",
+        "Aggregation (o--): Whole-part relationship where the part CAN exist independently if the whole is destroyed (e.g., `Team` aggregates `Player`; if a `Team` disbands, `Player` objects still exist and can join another team).",
+        "Composition (*--): Strong whole-part ownership where the part CANNOT meaningfully exist without the whole (e.g., `Order` composes `OrderItem`, `ParkingLot` composes `ParkingFloor`, `House` composes `Room`). When the whole is destroyed, its composed parts are destroyed too."
+      ],
+      "whenToUse": [
+        "Use Composition when the child entity has no independent identity outside its parent aggregate (Order -> OrderLineItem, Board -> Cell).",
+        "Use Aggregation when referencing shared or independently managed entities (Playlist -> Song, Library -> Member).",
+        "Use Association for peer collaborations (Driver <-> Rider during a Trip)."
+      ],
+      "whenNotToUse": [
+        "Avoid bidirectional associations unless navigation in BOTH directions is genuinely required — unidirectional references prevent tight coupling and memory leaks."
+      ],
+      "comparisonTable": {
+        "title": "Association vs Aggregation vs Composition",
+        "headers": [
+          "Relationship",
+          "UML Symbol",
+          "Ownership",
+          "Child Lifecycle if Parent Destroyed",
+          "Real-World Example"
+        ],
+        "rows": [
+          [
+            "Association",
+            "Solid arrow (-->)",
+            "None (peers)",
+            "Completely independent",
+            "Doctor treats Patient; Ticket references ParkingSpot"
+          ],
+          [
+            "Aggregation",
+            "Hollow diamond (o--)",
+            "Weak \"Has-A\"",
+            "Survives independently",
+            "Department has Employees; Playlist has Songs"
+          ],
+          [
+            "Composition",
+            "Filled diamond (*--)",
+            "Strong \"Part-Of\"",
+            "Destroyed with parent",
+            "Order owns OrderItems; ParkingLot owns ParkingFloors"
+          ]
+        ]
+      },
+      "realWorldExamples": [
+        "E-Commerce Order: `Order` *-- `OrderItem` (Composition: line items die with the order), while `OrderItem` --> `Product` (Association: deleting an order never deletes the catalog product!).",
+        "Elevator System: `Building` *-- `ElevatorCar` (Composition), while `ElevatorController` o-- `DispatchStrategy` (Aggregation: strategy is injected and swappable)."
+      ],
+      "diagrams": [
+        {
+          "title": "Aggregation (Hollow Diamond) vs Composition (Filled Diamond)",
+          "caption": "Order composes OrderLineItems (dependent lifecycle); Playlist aggregates Songs (independent lifecycle); OrderLineItem associates with Product.",
+          "mermaid": "classDiagram\n    class Order {\n        -String orderId\n        -List~OrderLineItem~ items\n        +addItem(Product p, int qty) void\n    }\n    class OrderLineItem {\n        -String productId\n        -int quantity\n        -long unitPricePaise\n    }\n    class Product {\n        -String productId\n        -String name\n    }\n    class Playlist {\n        -String name\n        -List~Song~ songs\n    }\n    class Song {\n        -String songId\n        -String title\n    }\n    Order *-- OrderLineItem : Composition (owns lifecycle)\n    OrderLineItem --> Product : Association (references)\n    Playlist o-- Song : Aggregation (independent lifecycle)"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Composition vs Aggregation in Java Code",
+          "language": "java",
+          "filename": "OwnershipRelationships.java",
+          "code": "import java.util.ArrayList;\nimport java.util.List;\n\n// COMPOSITION: Order creates and exclusively owns its OrderLineItems\npublic final class Order {\n    private final List<OrderLineItem> items = new ArrayList<>();\n\n    public void addItem(String productId, int qty, long pricePaise) {\n        items.add(new OrderLineItem(productId, qty, pricePaise));\n    }\n\n    public record OrderLineItem(String productId, int qty, long pricePaise) {}\n}\n\n// AGGREGATION: Playlist receives externally created Song instances\npublic final class Playlist {\n    private final List<Song> songs = new ArrayList<>();\n\n    public void addSong(Song existingSong) {\n        songs.add(existingSong); // Song lives on even if Playlist is deleted\n    }\n\n    public record Song(String id, String title) {}\n}"
+        }
+      ],
+      "advantages": [
+        "Explicit ownership makes database cascade deletes, memory cleanup, and DDD aggregate boundaries crystal clear."
+      ],
+      "disadvantages": [
+        "Confusing Aggregation with Composition leads to either orphaned records or accidental cascading deletions."
+      ],
+      "commonMistakes": [
+        "Drawing every arrow as inheritance (`extends`) instead of using Composition/Aggregation.",
+        "Making `OrderItem` compose `Product` — deleting an order would logically imply destroying the catalog product!"
+      ],
+      "interviewRelevance": "In LLD interviews, explicitly stating \"ParkingLot composes ParkingFloors, while ParkingLot aggregates SpotAllocationStrategy\" shows crisp UML mastery.",
+      "keyTakeaways": [
+        "Ask one test question: \"If the parent is deleted, should the child cease to exist?\" Yes = Composition (*--); No = Aggregation (o--).",
+        "In code, Composition typically instantiates/exclusively owns children, whereas Aggregation injects externally owned references."
+      ],
+      "externalResources": [
+        {
+          "title": "UML Diagrams.org — Association, Aggregation and Composition",
+          "url": "https://www.uml-diagrams.org/association.html",
+          "source": "UML-Diagrams.org"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-rel-dep-inh-lifecycle",
+    "topicId": "topic-class-relationships",
+    "slug": "dependency-inheritance-and-coupling-strength",
+    "categoryGroup": "Class Relationships",
+    "title": "Dependency, Realization & Inheritance — Coupling Spectrum",
+    "difficulty": "Intermediate",
+    "readMinutes": 11,
+    "sortOrder": 13,
+    "summary": "Contrast transient Dependency (\"uses-a\"), interface Realization, and class Inheritance along the coupling spectrum.",
+    "content": {
+      "introduction": "Beyond structural HAS-A fields, classes also connect through temporary method-level usage (Dependency), contract fulfillment (Realization), and hierarchical extension (Inheritance).",
+      "whatItMeans": "Every UML relationship sits on a coupling spectrum from loosest to tightest: Dependency (..>) < Association (-->) < Aggregation (o--) < Composition (*--) < Realization (..|>) < Inheritance (<|--). Good LLD intentionally chooses the loosest relationship that cleanly satisfies the requirement.",
+      "whyImportant": "Tighter coupling means changes propagate further across your codebase. Recognizing when a simple method parameter (Dependency) is better than a stored field (Association) or superclass (Inheritance) keeps systems nimble.",
+      "howItWorks": [
+        "Dependency (..> \"uses-a\"): Class A briefly uses Class B as a method parameter, local variable, or return type without storing B as a field (e.g., `TicketPrinter.print(ParkingTicket ticket)`).",
+        "Realization (<|.. \"implements\"): A concrete class fulfills an interface contract (`StripeGateway implements PaymentGateway`).",
+        "Inheritance (<|-- \"extends\"): A subclass inherits implementation and type from a superclass (`ElectricCar extends Car`)."
+      ],
+      "whenToUse": [
+        "Use Dependency when a collaborator is only needed for a single operation.",
+        "Use Realization (interfaces) for pluggable behaviors and polymorphism.",
+        "Use Inheritance sparingly for genuine, shallow IS-A taxonomies."
+      ],
+      "whenNotToUse": [
+        "Never use Inheritance when Dependency or Composition would keep coupling lower."
+      ],
+      "realWorldExamples": [
+        "A `MoveValidator.isValid(Board board, Move move)` method uses `Board` and `Move` via Dependency without storing board state inside a stateless validator."
+      ],
+      "diagrams": [
+        {
+          "title": "Dependency (Uses-A) vs Realization (Implements) vs Inheritance (Extends)",
+          "caption": "UML dashed arrows denote Dependency (..>) and Interface Realization (<|..), whereas solid hollow triangles denote Inheritance (<|--).",
+          "mermaid": "classDiagram\n    class ReceiptPrinter {\n        +print(ParkingTicket ticket) String\n    }\n    class ParkingTicket {\n        -String ticketId\n        -long feePaise\n    }\n    class PaymentProcessor {\n        <<interface>>\n        +pay(long amountPaise) boolean\n    }\n    class UpiProcessor {\n        +pay(long amountPaise) boolean\n    }\n    class Vehicle {\n        <<abstract>>\n        #String plate\n    }\n    class Truck {\n        -int axleCount\n    }\n    ReceiptPrinter ..> ParkingTicket : Dependency (uses-a)\n    PaymentProcessor <|.. UpiProcessor : Realization (implements)\n    Vehicle <|-- Truck : Inheritance (extends)"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Stateless Dependency via Method Parameter",
+          "language": "java",
+          "filename": "DependencyExample.java",
+          "code": "public final class ReceiptFormatter {\n    // Dependency (\"uses-a\"): Ticket is passed per call, not stored as state\n    public String format(String ticketId, long feePaise) {\n        return String.format(\"Ticket #%s | Paid: INR %.2f\", ticketId, feePaise / 100.0);\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Choosing loose dependencies keeps classes stateless, thread-safe, and easy to reuse."
+      ],
+      "disadvantages": [
+        "Passing too many method parameters instead of cohesive Value Objects can hurt readability."
+      ],
+      "commonMistakes": [
+        "Storing request-scoped objects (like a `UserRequest` or `Transaction`) as instance fields on a singleton service — causing severe concurrency bugs!"
+      ],
+      "interviewRelevance": "Knowing the exact UML arrow style for all 6 relationships prevents confusion when sketching class diagrams on a whiteboard.",
+      "keyTakeaways": [
+        "Always prefer the weakest relationship that cleanly expresses the domain.",
+        "Never store per-request data as fields inside shared singleton services — pass them as Dependency parameters."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Relations Between Objects",
+          "url": "https://refactoring.guru/design-patterns/cpp",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-class-design-fundamentals",
+    "topicId": "topic-class-design",
+    "slug": "class-design-fundamentals",
+    "categoryGroup": "Class Design",
+    "title": "Class Design Fundamentals — Cohesion, Coupling, Immutability & DTOs",
+    "difficulty": "Intermediate",
+    "readMinutes": 16,
+    "sortOrder": 14,
+    "summary": "Master identifying classes from requirements, high cohesion & low coupling, immutable Value Objects, DTOs vs Entities, constructor design, and Dependency Injection.",
+    "content": {
+      "introduction": "Great Low-Level Design comes down to daily class-level craft: deciding which concepts deserve their own class, which fields should be immutable, how constructors guarantee valid objects, and how to separate API DTOs from rich Domain Entities.",
+      "whatItMeans": "High Cohesion means everything inside a class belongs tightly together to serve one clear purpose. Low Coupling means classes interact through narrow, stable interfaces so changing one class rarely forces edits elsewhere.",
+      "whyImportant": "Even if you know every GoF design pattern by heart, poor fundamentals — mutable shared objects, 9-parameter telescopic constructors, leaking database entities into API controllers — will derail both real codebases and machine-coding interviews.",
+      "howItWorks": [
+        "1. Identify Classes from Requirements: Extract domain nouns (ParkingSpot, Ticket, Member, Booking) and verify each has clear state or behavior; discard pure synonyms.",
+        "2. Design Cohesive Attributes & Methods: Keep methods close to the data they read/mutate (Information Expert principle).",
+        "3. Prefer Immutability (`final` class, `private final` fields, Java `record`) for Value Objects like `Money`, `GeoLocation`, `DateRange` — immutable objects are inherently thread-safe!",
+        "4. Separate Entities vs DTOs: Entities hold identity (`id`) and enforce invariants (`Booking.confirm()`), whereas DTOs are flat, validated request/response carriers for HTTP/JSON boundaries.",
+        "5. Clean Constructor Design: Never construct a half-initialized object! Validate required invariants inside constructors; use Builder when > 4 optional parameters exist; inject collaborators via Constructor Injection."
+      ],
+      "whenToUse": [
+        "Every single class you write in production or LLD interviews."
+      ],
+      "whenNotToUse": [
+        "Avoid creating redundant DTO layers inside purely internal helper utilities where domain records already work cleanly."
+      ],
+      "comparisonTable": {
+        "title": "Domain Entity vs Value Object vs DTO",
+        "headers": [
+          "Aspect",
+          "Domain Entity",
+          "Value Object",
+          "DTO (Data Transfer Object)"
+        ],
+        "rows": [
+          [
+            "Identity",
+            "Unique persistent ID (e.g., `orderId`)",
+            "Defined solely by its attribute values",
+            "No domain identity; wire payload only"
+          ],
+          [
+            "Mutability",
+            "Controlled state transitions via methods",
+            "Strictly immutable (`record` / `final`)",
+            "Immutable carrier with validation annotations"
+          ],
+          [
+            "Business Logic",
+            "Rich domain invariants & rules",
+            "Self-validation & value math (`Money.add`)",
+            "Zero business logic"
+          ],
+          [
+            "Example",
+            "`Order`, `BankAccount`, `ShowSeat`",
+            "`Money(amount, currency)`, `Coordinates`",
+            "`CreateOrderRequest`, `OrderSummaryView`"
+          ]
+        ]
+      },
+      "realWorldExamples": [
+        "Good vs Bad Money Handling: Representing prices as raw `double price` causes floating-point drift (`0.1 + 0.2 = 0.30000000000000004`) and currency mix-ups; an immutable `Money(long minorUnits, Currency currency)` Value Object eliminates both classes of bugs forever."
+      ],
+      "diagrams": [
+        {
+          "title": "Clean Boundary: DTOs at the Edge, Entities & Value Objects in the Core",
+          "caption": "Controllers translate DTOs at API boundaries while Services orchestrate rich Entities composed of immutable Value Objects.",
+          "mermaid": "classDiagram\n    class BookingController {\n        +createBooking(CreateBookingDto dto) BookingResponseDto\n    }\n    class BookingService {\n        -BookingRepository repo\n        +book(String userId, String showId, Money price) Booking\n    }\n    class Booking {\n        -String bookingId\n        -BookingStatus status\n        -Money totalAmount\n        +confirm() void\n        +cancel() void\n    }\n    class Money {\n        <<ValueObject>>\n        -long minorUnits\n        -String currency\n        +add(Money other) Money\n    }\n    BookingController ..> BookingService : maps DTO\n    BookingService --> Booking : orchestrates\n    Booking *-- Money : immutable value"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Bad Mutable Class vs Good Immutable Value Object & Validated Entity",
+          "language": "java",
+          "filename": "CleanClassDesign.java",
+          "code": "import java.util.Objects;\n\n// GOOD: Immutable Value Object — inherently thread-safe & self-validating\npublic record Money(long paise, String currency) {\n    public Money {\n        if (paise < 0) throw new IllegalArgumentException(\"Money cannot be negative\");\n        Objects.requireNonNull(currency, \"Currency is required\");\n    }\n\n    public Money add(Money other) {\n        if (!this.currency.equals(other.currency)) {\n            throw new IllegalArgumentException(\"Currency mismatch: \" + currency + \" vs \" + other.currency);\n        }\n        return new Money(this.paise + other.paise, this.currency);\n    }\n}\n\n// GOOD: Entity with valid constructor & controlled state transition\npublic final class SeatReservation {\n    private final String reservationId;\n    private final Money price;\n    private String status = \"HELD\";\n\n    public SeatReservation(String reservationId, Money price) {\n        this.reservationId = Objects.requireNonNull(reservationId);\n        this.price = Objects.requireNonNull(price);\n    }\n\n    public synchronized void confirmPayment() {\n        if (!\"HELD\".equals(status)) {\n            throw new IllegalStateException(\"Only HELD reservations can be confirmed\");\n        }\n        this.status = \"CONFIRMED\";\n    }\n\n    public Money getPrice() { return price; }\n    public String getStatus() { return status; }\n}"
+        }
+      ],
+      "advantages": [
+        "Immutable Value Objects eliminate entire categories of concurrency and aliasing bugs.",
+        "Constructor validation guarantees no invalid half-built object can ever exist in memory."
+      ],
+      "disadvantages": [
+        "Creating new immutable objects in ultra-hot inner loops can add minor GC churn (rarely an issue in business services)."
+      ],
+      "commonMistakes": [
+        "Using default no-arg constructors followed by 6 `setX()` calls, leaving objects temporarily invalid.",
+        "Exposing JPA `@Entity` objects directly from REST controllers (leaking internal fields and causing lazy-loading bugs)."
+      ],
+      "interviewRelevance": "Using immutable Value Objects (`Money`, `Location`, `TimeSlot`) and clean constructors immediately distinguishes top-10% LLD candidates.",
+      "keyTakeaways": [
+        "Aim for High Cohesion inside classes and Low Coupling between classes.",
+        "Make Value Objects immutable, validate invariants in constructors, and separate DTOs from Entities."
+      ],
+      "externalResources": [
+        {
+          "title": "Effective Java — Minimize Mutability & Design Principles",
+          "url": "https://www.oracle.com/java/technologies/javase/codeconventions-contents.html",
+          "source": "Oracle Java"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-uml-class-diagram",
+    "topicId": "topic-uml",
+    "slug": "uml-class-diagram",
+    "categoryGroup": "UML Diagrams",
+    "title": "UML Class Diagram",
+    "difficulty": "Beginner",
+    "readMinutes": 12,
+    "sortOrder": 15,
+    "summary": "Learn the #1 diagram used in LLD interviews: class boxes, visibility symbols (+, -, #), stereotypes, and all relationship arrows.",
+    "content": {
+      "introduction": "A UML Class Diagram is the static structural blueprint of an object-oriented system. It depicts classes, interfaces, attributes, method signatures, visibility modifiers, and relationships with cardinality.",
+      "whatItMeans": "Each class box has three compartments: (1) Class name & stereotype (`«interface»`, `«abstract»`), (2) Attributes with visibility (`-` private, `+` public, `#` protected), and (3) Operations/Methods with parameter and return types.",
+      "whyImportant": "In 90% of LLD interviews, the Class Diagram is the primary artifact you and the interviewer iterate on to verify entities, SOLID compliance, and design patterns.",
+      "howItWorks": [
+        "Read visibility symbols: `+` public, `-` private, `#` protected, `~` package-private.",
+        "Read relationship arrows: `<|--` Inheritance, `<|..` Interface Implementation, `*--` Composition, `o--` Aggregation, `-->` Association, `..>` Dependency.",
+        "Always label key cardinalities (`1`, `0..1`, `1..*`) and keep diagrams focused on the 6–10 core domain classes rather than every getter/setter."
+      ],
+      "whenToUse": [
+        "Every LLD interview right after clarifying requirements and identifying core entities.",
+        "Documenting domain models and design pattern structures in RFCs."
+      ],
+      "whenNotToUse": [
+        "Showing step-by-step runtime ordering across time — use a Sequence Diagram for that."
+      ],
+      "realWorldExamples": [
+        "Library Management Class Diagram showing `Book` *-- `BookItem`, `Member` --> `LoanRecord`, and `FineCalculator` <-- `OverdueFineStrategy`."
+      ],
+      "diagrams": [
+        {
+          "title": "Rendered UML Class Diagram — Library Lending Model",
+          "caption": "Demonstrates stereotypes, private/public compartments, composition (*--), association (-->), and interface realization (<|..).",
+          "mermaid": "classDiagram\n    class Book {\n        -String isbn\n        -String title\n        +getTitle() String\n    }\n    class BookItem {\n        -String barcode\n        -String status\n        +checkout(Member m) Loan\n    }\n    class Member {\n        -String memberId\n        -int activeLoans\n        +canBorrow() boolean\n    }\n    class FinePolicy {\n        <<interface>>\n        +calculateFine(int overdueDays) long\n    }\n    class DailyFlatFine {\n        +calculateFine(int overdueDays) long\n    }\n    Book *-- BookItem : 1 to many copies\n    Member --> BookItem : borrows\n    BookItem ..> FinePolicy : calculates overdue fee\n    FinePolicy <|.. DailyFlatFine"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Mapping UML Class Notation Directly to Java",
+          "language": "java",
+          "filename": "UmlClassMapping.java",
+          "code": "// + public, - private, <<interface>> -> interface\npublic interface FinePolicy {\n    long calculateFine(int overdueDays);\n}\n\npublic final class DailyFlatFine implements FinePolicy {\n    private final long ratePerDayPaise;\n    public DailyFlatFine(long ratePerDayPaise) { this.ratePerDayPaise = ratePerDayPaise; }\n\n    @Override\n    public long calculateFine(int overdueDays) {\n        return Math.max(0, overdueDays) * ratePerDayPaise;\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Maps 1-to-1 to Java/TypeScript/C++ code structure.",
+        "Reveals circular dependencies and god classes visually in seconds."
+      ],
+      "disadvantages": [
+        "Does not show runtime execution sequence or concurrency interleaving."
+      ],
+      "commonMistakes": [
+        "Drawing arrows backwards (inheritance points FROM child TO parent; dependency points FROM caller TO target).",
+        "Cluttering boxes with trivial getters/setters instead of domain methods."
+      ],
+      "interviewRelevance": "Essential skill — practice sketching a clean 6-class UML diagram in under 5 minutes.",
+      "keyTakeaways": [
+        "Three compartments: Name/Stereotype, Fields (-/#/+), Methods.",
+        "Memorize the 6 arrow types and verify direction before drawing."
+      ],
+      "externalResources": [
+        {
+          "title": "UML-Diagrams.org — Class Diagrams Reference",
+          "url": "https://www.uml-diagrams.org/class-diagrams-overview.html",
+          "source": "UML-Diagrams.org"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-uml-object-diagram",
+    "topicId": "topic-uml",
+    "slug": "uml-object-diagram",
+    "categoryGroup": "UML Diagrams",
+    "title": "UML Object Diagram",
+    "difficulty": "Beginner",
+    "readMinutes": 9,
+    "sortOrder": 16,
+    "summary": "Capture a concrete runtime snapshot of live object instances, actual field values, and active links at one moment in time.",
+    "content": {
+      "introduction": "A UML Object Diagram is a concrete snapshot of actual object instances and their attribute values at a specific instant during program execution.",
+      "whatItMeans": "If a Class Diagram is an architectural floor plan for a house, an Object Diagram is a photograph of one specific furnished house at 8:00 PM — showing `ticket101: ParkingTicket` with `plate = \"KA-01-AB-1234\"`, linked directly to `spotA4: ParkingSpot` (`occupied = true`).",
+      "whyImportant": "Object diagrams are invaluable for debugging tricky data structures (trees, graphs, composite hierarchies, recursive bill splits) and verifying whether your class diagram actually works for real concrete scenarios.",
+      "howItWorks": [
+        "Write instance names in the format `instanceName : ClassName` (e.g., `order42 : Order`).",
+        "Show concrete runtime values (`status = \"PAID\"`, `amount = 49900`) instead of abstract types.",
+        "Connect linked instances with solid link lines representing live references in heap memory."
+      ],
+      "whenToUse": [
+        "Dry-running a complex scenario (e.g., Splitwise 3-person group debt graph or Composite file folder tree) to verify your Class Diagram.",
+        "Illustrating exact heap object state during bug investigations."
+      ],
+      "whenNotToUse": [
+        "Replacing a Class Diagram as your primary structural specification."
+      ],
+      "realWorldExamples": [
+        "Tracing an active Parking Lot snapshot showing `floor1 : ParkingFloor` holding `spot101 : ParkingSpot (OCCUPIED)` and `spot102 : ParkingSpot (FREE)`."
+      ],
+      "diagrams": [
+        {
+          "title": "Rendered UML Object Diagram — Live Parking Snapshot at 10:15 AM",
+          "caption": "Concrete object instances with actual runtime field values linked in memory.",
+          "mermaid": "flowchart LR\n    T[\"ticket_904 : ParkingTicket<br/>entryTime = 10:15<br/>status = ACTIVE\"] --> S[\"spot_F1_04 : ParkingSpot<br/>type = EV_CHARGING<br/>occupied = true\"]\n    T --> V[\"car_88 : ElectricCar<br/>plate = MH-12-EV-404<br/>batteryKwh = 60\"]\n    F[\"floor_1 : ParkingFloor<br/>floorNumber = 1<br/>freeEvSpots = 3\"] --> S"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Runtime Instantiation Matching the Object Diagram",
+          "language": "java",
+          "filename": "ObjectSnapshotExample.java",
+          "code": "// Concrete instances in heap memory matching the Object Diagram snapshot\nvar car88 = new ElectricCar(\"MH-12-EV-404\", 60);\nvar spotF104 = new ParkingSpot(\"F1-04\", \"EV_CHARGING\", true);\nvar ticket904 = new ParkingTicket(\"T-904\", car88, spotF104, \"ACTIVE\");"
+        }
+      ],
+      "advantages": [
+        "Instantly exposes missing fields or awkward links in your Class Diagram via concrete dry-runs."
+      ],
+      "disadvantages": [
+        "Shows only one static point in time; becomes noisy for large object graphs."
+      ],
+      "commonMistakes": [
+        "Showing generic type declarations (`String name`) instead of actual runtime values (`name = \"Aarav\"`)."
+      ],
+      "interviewRelevance": "Dry-running one concrete object snapshot in an interview proves your data model handles edge cases cleanly.",
+      "keyTakeaways": [
+        "Class Diagram = blueprint; Object Diagram = concrete runtime photograph with real values.",
+        "Use Object Diagrams to sanity-check recursive structures and complex multi-entity links."
+      ],
+      "externalResources": [
+        {
+          "title": "UML-Diagrams.org — Object Diagrams",
+          "url": "https://www.uml-diagrams.org/object-diagrams.html",
+          "source": "UML-Diagrams.org"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-uml-sequence-diagram",
+    "topicId": "topic-uml",
+    "slug": "uml-sequence-diagram",
+    "categoryGroup": "UML Diagrams",
+    "title": "UML Sequence Diagram",
+    "difficulty": "Beginner",
+    "readMinutes": 12,
+    "sortOrder": 17,
+    "summary": "Visualize chronological object-to-object method calls, synchronous vs asynchronous messages, and return values.",
+    "content": {
+      "introduction": "A UML Sequence Diagram shows HOW objects collaborate over time by ordering method calls top-to-bottom across vertical participant lifelines.",
+      "whatItMeans": "Each participant (User, Controller, Service, LockManager, PaymentGateway) sits at the top with a vertical dashed lifeline. Horizontal arrows show method invocations (`->>`) and return values (`-->>`) in exact chronological order.",
+      "whyImportant": "Class diagrams show structure, but Sequence Diagrams reveal race conditions, lock ordering, failure rollback paths, and circular call loops before you write a single line of code.",
+      "howItWorks": [
+        "List participants left-to-right from caller/actor to deepest downstream dependency.",
+        "Draw synchronous calls with solid arrowheads (`->>`) and responses with dashed arrows (`-->>`).",
+        "Use `alt` / `else` blocks for branching (e.g., Payment Succeeded vs Payment Failed -> Release Seat Lock)."
+      ],
+      "whenToUse": [
+        "Critical multi-step workflows: Ticket Booking + Seat Locking, ATM Cash Dispensing, Ride Driver Dispatch, Payment Webhook Verification."
+      ],
+      "whenNotToUse": [
+        "Simple CRUD getters with only one object involved."
+      ],
+      "realWorldExamples": [
+        "BookMyShow Checkout: User -> BookingService -> SeatLockManager (acquire 10m TTL lock) -> PaymentGateway (charge) -> BookingService (confirm or release lock)."
+      ],
+      "diagrams": [
+        {
+          "title": "Rendered UML Sequence Diagram — Atomic Seat Booking Flow",
+          "caption": "Chronological method interactions showing lock acquisition before payment capture and confirmation.",
+          "mermaid": "sequenceDiagram\n    participant User\n    participant BookingService\n    participant SeatLockManager\n    participant PaymentGateway\n    User->>BookingService: holdSeats(showId, seatIds)\n    BookingService->>SeatLockManager: acquireLock(seatIds, userId, 600s)\n    SeatLockManager-->>BookingService: LockToken(ACQUIRED)\n    BookingService-->>User: HoldConfirmation(expiresIn=600s)\n    User->>BookingService: confirmBooking(holdId, paymentToken)\n    BookingService->>PaymentGateway: capture(amountPaise)\n    PaymentGateway-->>BookingService: PaymentReceipt(SUCCESS)\n    BookingService->>SeatLockManager: markPermanentlyBooked(seatIds)\n    BookingService-->>User: BookingTicket(CONFIRMED)"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Code Flow Mirroring the Sequence Diagram",
+          "language": "java",
+          "filename": "BookingSequence.java",
+          "code": "public BookingTicket confirmBooking(String holdId, String userId, String paymentToken) {\n    SeatHold hold = lockManager.verifyActiveLock(holdId, userId);\n    PaymentReceipt receipt = paymentGateway.capture(hold.totalPaise(), paymentToken);\n    if (!receipt.isSuccess()) {\n        lockManager.releaseLock(holdId);\n        throw new IllegalStateException(\"Payment failed; seat hold released\");\n    }\n    lockManager.markBooked(hold.seatIds());\n    return BookingTicket.confirmed(hold, receipt);\n}"
+        }
+      ],
+      "advantages": [
+        "Makes concurrency ordering, timeouts, and rollback paths immediately visible.",
+        "Easy for both engineers and product stakeholders to read."
+      ],
+      "disadvantages": [
+        "Gets cramped if you put more than 6–7 participants in one diagram."
+      ],
+      "commonMistakes": [
+        "Omitting failure/rollback paths (e.g., forgetting to show lock release when payment fails)."
+      ],
+      "interviewRelevance": "Drawing a quick Sequence Diagram for the hardest flow (like concurrent seat locking) consistently elevates an LLD interview from \"good\" to \"strong hire.\"",
+      "keyTakeaways": [
+        "Time flows top-to-bottom; participants sit left-to-right.",
+        "Always trace both the happy path AND the rollback/failure path."
+      ],
+      "externalResources": [
+        {
+          "title": "UML-Diagrams.org — Sequence Diagrams",
+          "url": "https://www.uml-diagrams.org/sequence-diagrams.html",
+          "source": "UML-Diagrams.org"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-uml-activity-diagram",
+    "topicId": "topic-uml",
+    "slug": "uml-activity-diagram",
+    "categoryGroup": "UML Diagrams",
+    "title": "UML Activity Diagram",
+    "difficulty": "Beginner",
+    "readMinutes": 10,
+    "sortOrder": 18,
+    "summary": "Model multi-step business workflows, decision diamonds, parallel forks/joins, and end-to-end operational flows.",
+    "content": {
+      "introduction": "A UML Activity Diagram is an object-oriented flowchart that models business processes, decision branches, loops, and parallel execution steps from initial trigger to completion.",
+      "whatItMeans": "While a Sequence Diagram emphasizes WHICH objects talk to each other, an Activity Diagram emphasizes WHAT steps happen, WHICH decisions branch the workflow, and WHICH tasks can run concurrently.",
+      "whyImportant": "Activity Diagrams clarify complex operational rules (like Food Delivery order routing, ATM PIN retry limits, or refund eligibility checks) before assigning logic to individual classes.",
+      "howItWorks": [
+        "Start from an initial trigger node and follow directed control-flow arrows.",
+        "Represent conditional branches with diamond decision nodes (`{In Stock?}`, `{PIN Valid?}`).",
+        "Show parallel activities (e.g., sending push notification + updating analytics simultaneously) with fork and join nodes."
+      ],
+      "whenToUse": [
+        "Multi-step workflows with branching business rules, retries, and parallel side effects."
+      ],
+      "whenNotToUse": [
+        "Documenting class attributes or inheritance — use a Class Diagram instead."
+      ],
+      "realWorldExamples": [
+        "Food Delivery Checkout: Validate Cart -> Verify Restaurant Open -> Charge Payment -> {Success?} -> Dispatch Kitchen & Assign Courier in parallel."
+      ],
+      "diagrams": [
+        {
+          "title": "Rendered UML Activity Diagram — ATM Cash Withdrawal Workflow",
+          "caption": "Illustrates sequential steps, diamond decision guards, failure exits, and cash dispensing completion.",
+          "mermaid": "flowchart TD\n    Start([Insert ATM Card]) --> Auth[Enter PIN]\n    Auth --> ValidPin{PIN Valid?}\n    ValidPin -->|No| Retry{Attempts < 3?}\n    Retry -->|Yes| Auth\n    Retry -->|No| Block([Retain / Block Card])\n    ValidPin -->|Yes| Amt[Enter Withdrawal Amount]\n    Amt --> BalCheck{Sufficient Balance & ATM Cash?}\n    BalCheck -->|No| Reject([Show Error & Eject Card])\n    BalCheck -->|Yes| Debit[Debit Bank Account]\n    Debit --> Dispense[Dispense Notes via Denomination Chain]\n    Dispense --> End([Print Receipt & Eject Card])"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Decision Flow Translated into Guarded Service Method",
+          "language": "java",
+          "filename": "AtmActivityFlow.java",
+          "code": "public WithdrawalResult executeWithdrawal(Card card, String pin, long amount) {\n    if (!authService.verifyPin(card, pin)) {\n        return WithdrawalResult.failed(\"Invalid PIN\");\n    }\n    if (!bankService.hasSufficientFunds(card, amount) || !cashVault.canDispense(amount)) {\n        return WithdrawalResult.failed(\"Insufficient balance or ATM cash\");\n    }\n    bankService.debit(card, amount);\n    Map<Integer, Integer> notes = dispenserChain.dispense(amount);\n    return WithdrawalResult.success(notes);\n}"
+        }
+      ],
+      "advantages": [
+        "Reveals missing edge cases (like retry caps and insufficient ATM cash) early."
+      ],
+      "disadvantages": [
+        "Does not map directly to class boundaries on its own."
+      ],
+      "commonMistakes": [
+        "Forgetting to label Yes/No branches leaving a decision diamond."
+      ],
+      "interviewRelevance": "Helpful during requirement clarification to align with the interviewer on complex branching workflows.",
+      "keyTakeaways": [
+        "Use Activity Diagrams to clarify complex branching logic and parallel tasks.",
+        "Label every branch exiting a decision diamond."
+      ],
+      "externalResources": [
+        {
+          "title": "UML-Diagrams.org — Activity Diagrams",
+          "url": "https://www.uml-diagrams.org/activity-diagrams.html",
+          "source": "UML-Diagrams.org"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-uml-state-diagram",
+    "topicId": "topic-uml",
+    "slug": "uml-state-diagram",
+    "categoryGroup": "UML Diagrams",
+    "title": "UML State Diagram (State Machine)",
+    "difficulty": "Intermediate",
+    "readMinutes": 12,
+    "sortOrder": 19,
+    "summary": "Model the valid lifecycle states of a single critical entity, triggering events, and forbidden transitions.",
+    "content": {
+      "introduction": "A UML State Diagram (State Machine Diagram) models every valid state an object can occupy throughout its lifetime and the exact events that trigger transitions from one state to another.",
+      "whatItMeans": "Many real-world bugs happen because an entity enters an illegal state — like cancelling a food order AFTER it was delivered, or dispensing vending machine soda BEFORE money was inserted. A State Diagram makes every legal transition explicit and maps 1-to-1 onto the State Design Pattern.",
+      "whyImportant": "Entities like `Order`, `ElevatorCar`, `VendingMachine`, `ATM`, `ShowSeat`, and `RideTrip` are fundamentally finite state machines. Drawing the State Diagram first prevents subtle state-corruption bugs.",
+      "howItWorks": [
+        "Mark the initial state (`[*] --> IDLE`) and terminal states (`DELIVERED --> [*]`).",
+        "Draw rounded state boxes (`CREATED`, `PAID`, `PREPARING`, `DELIVERED`, `CANCELLED`).",
+        "Label every transition arrow with `event [guard]` (e.g., `paymentSuccess`, `timeoutExpired`). Any transition NOT drawn is forbidden!"
+      ],
+      "whenToUse": [
+        "Any domain entity with 3+ lifecycle stages and strict transition rules (Orders, Bookings, Rides, Vending Machines, ATMs, Elevators)."
+      ],
+      "whenNotToUse": [
+        "Stateless helper services or simple immutable Value Objects."
+      ],
+      "realWorldExamples": [
+        "Vending Machine: `Idle -> HasMoney -> ItemSelected -> Dispensing -> Idle` (plus `Cancel -> Refunding -> Idle`).",
+        "Food Delivery Order: `CREATED -> ACCEPTED -> PREPARING -> PICKED_UP -> DELIVERED` (cancellation allowed only before `PICKED_UP`)."
+      ],
+      "diagrams": [
+        {
+          "title": "Rendered UML State Diagram — Food Delivery Order Lifecycle",
+          "caption": "Explicit legal transitions prevent cancelling an order after delivery or skipping kitchen preparation.",
+          "mermaid": "stateDiagram-v2\n    [*] --> CREATED\n    CREATED --> ACCEPTED : restaurantAccepts\n    CREATED --> CANCELLED : userCancelsOrTimeout\n    ACCEPTED --> PREPARING : kitchenStarts\n    ACCEPTED --> CANCELLED : restaurantRejects\n    PREPARING --> PICKED_UP : courierPicksUp\n    PICKED_UP --> DELIVERED : courierConfirmsDrop\n    DELIVERED --> [*]\n    CANCELLED --> [*]"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Enforcing Valid State Transitions in Java",
+          "language": "java",
+          "filename": "OrderStateMachine.java",
+          "code": "public enum OrderStatus {\n    CREATED, ACCEPTED, PREPARING, PICKED_UP, DELIVERED, CANCELLED;\n\n    public boolean canTransitionTo(OrderStatus next) {\n        return switch (this) {\n            case CREATED -> next == ACCEPTED || next == CANCELLED;\n            case ACCEPTED -> next == PREPARING || next == CANCELLED;\n            case PREPARING -> next == PICKED_UP;\n            case PICKED_UP -> next == DELIVERED;\n            case DELIVERED, CANCELLED -> false;\n        };\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Eliminates impossible state bugs by enumerating every legal transition.",
+        "Translates directly into either a guarded enum or the full State Design Pattern."
+      ],
+      "disadvantages": [
+        "For complex states with many behaviors per state, a flat enum grows messy — upgrade to the State Pattern."
+      ],
+      "commonMistakes": [
+        "Allowing callers to call `order.setStatus(OrderStatus.DELIVERED)` freely instead of validating legal transitions."
+      ],
+      "interviewRelevance": "Essential for Vending Machine, ATM, Elevator, Order Management, and Ride Booking LLD interviews.",
+      "keyTakeaways": [
+        "State Diagrams define valid states, triggering events, and terminal states for ONE entity.",
+        "Any arrow missing from the diagram should throw `IllegalStateException` in code."
+      ],
+      "externalResources": [
+        {
+          "title": "UML-Diagrams.org — State Machine Diagrams",
+          "url": "https://www.uml-diagrams.org/state-machine-diagrams.html",
+          "source": "UML-Diagrams.org"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-uml-use-case-diagram",
+    "topicId": "topic-uml",
+    "slug": "uml-use-case-diagram",
+    "categoryGroup": "UML Diagrams",
+    "title": "UML Use Case Diagram",
+    "difficulty": "Beginner",
+    "readMinutes": 9,
+    "sortOrder": 20,
+    "summary": "Capture system actors, core user goals, and scope boundaries right at Step 1 of requirement gathering.",
+    "content": {
+      "introduction": "A UML Use Case Diagram summarizes WHO interacts with a system (Actors) and WHAT high-level goals they accomplish (Use Cases) inside the system boundary.",
+      "whatItMeans": "Before designing a single class, a Use Case Diagram aligns everyone on scope: in a Library System, `Member` can Search Catalog, Borrow Book, and Return Book; `Librarian` can Add Book Copy, Issue Fine Waiver, and Register Member; `NotificationSystem` sends Overdue Reminders.",
+      "whyImportant": "In LLD interviews, missing a key actor (like Admin/Operator in a Parking Lot or Restock Technician in a Vending Machine) causes last-minute structural rework. Use Case analysis ensures complete coverage in 2 minutes.",
+      "howItWorks": [
+        "Identify primary human actors (Customer, Admin, Driver) and external system actors (PaymentGateway).",
+        "List concise verb-noun use cases inside the system boundary (`Book Ticket`, `Lock Seats`, `Process Refund`).",
+        "Note `«include»` (mandatory sub-step, e.g., Checkout includes Process Payment) and `«extend»` (optional step, e.g., Apply Promo Coupon)."
+      ],
+      "whenToUse": [
+        "Step 1 of every LLD interview and product specification to lock down actors and functional scope."
+      ],
+      "whenNotToUse": [
+        "Detailed algorithmic or class-level implementation modeling."
+      ],
+      "realWorldExamples": [
+        "Parking Lot Actors: `Driver` (Enter/Park/Pay/Exit), `ParkingAttendant` (Assist Manual Exit), `Admin` (Add Floor/Update Pricing Tariff)."
+      ],
+      "diagrams": [
+        {
+          "title": "Rendered UML Use Case Diagram — Online Ticket Booking Actors & Goals",
+          "caption": "Maps Customer, TheaterAdmin, and external PaymentGateway actors to core system capabilities.",
+          "mermaid": "flowchart LR\n    Customer([Actor: Customer]) --> UC1[Browse Movies & Shows]\n    Customer --> UC2[Hold & Book Seats]\n    Customer --> UC3[Cancel Booking]\n    UC2 -. include .-> UC4[Process Payment]\n    UC4 --> PG([External: PaymentGateway])\n    Admin([Actor: Theater Admin]) --> UC5[Add Cinema & Screens]\n    Admin --> UC6[Schedule Shows & Pricing]"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Translating Actors & Use Cases into Application Service Interfaces",
+          "language": "java",
+          "filename": "UseCaseServices.java",
+          "code": "// Customer-facing use cases\npublic interface CustomerBookingUseCase {\n    String holdSeats(String userId, String showId, java.util.List<String> seatIds);\n    String confirmBooking(String userId, String holdId, String paymentToken);\n}\n\n// Admin-facing use cases cleanly separated (ISP + RBAC)\npublic interface TheaterAdminUseCase {\n    String scheduleShow(String screenId, String movieId, java.time.Instant startTime);\n}"
+        }
+      ],
+      "advantages": [
+        "Prevents scope creep and naturally separates Customer vs Admin service interfaces (ISP)."
+      ],
+      "disadvantages": [
+        "Too high-level on its own; always follow with Class and Sequence Diagrams."
+      ],
+      "commonMistakes": [
+        "Listing internal implementation steps (\"Query PostgreSQL\") as use cases instead of actor goals."
+      ],
+      "interviewRelevance": "Spending 2 minutes listing actors and their core use cases at the start of an LLD interview guarantees you will not miss critical services.",
+      "keyTakeaways": [
+        "Actors = who interacts; Use Cases = what value they get from the system.",
+        "Separating actors early cleanly shapes your Service interfaces and RBAC boundaries."
+      ],
+      "externalResources": [
+        {
+          "title": "UML-Diagrams.org — Use Case Diagrams",
+          "url": "https://www.uml-diagrams.org/use-case-diagrams.html",
+          "source": "UML-Diagrams.org"
+        }
+      ]
+    }
+  }
+]

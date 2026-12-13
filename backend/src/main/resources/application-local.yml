@@ -1,0 +1,49 @@
+# =============================================================================
+# Local Native Development Profile (No Docker Required)
+# Uses a locally installed PostgreSQL 16 instance + full Flyway V1-V4 migrations
+# + Hibernate schema validation, with graceful in-memory fallback when Redis is
+# not installed/running locally.
+#
+# Activate via: SPRING_PROFILES_ACTIVE=local
+# Enable optional local Redis anytime via: APP_REDIS_ENABLED=true APP_CACHE_TYPE=redis
+# =============================================================================
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:${POSTGRES_DB:interviewpilot}}}
+    username: ${SPRING_DATASOURCE_USERNAME:${DB_USERNAME:${POSTGRES_USER:interviewpilot}}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:${POSTGRES_PASSWORD:interviewpilot_dev}}}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      # Fail fast with actionable PostgreSQL guidance if local Postgres is not started
+      connection-timeout: 5000
+      initialization-fail-timeout: 5000
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  cache:
+    type: ${APP_CACHE_TYPE:simple}
+
+management:
+  endpoint:
+    health:
+      show-details: always
+  health:
+    redis:
+      enabled: ${APP_REDIS_ENABLED:false}
+
+app:
+  redis:
+    enabled: ${APP_REDIS_ENABLED:false}
+  rate-limit:
+    enabled: ${APP_RATE_LIMIT_ENABLED:true}
+    default-requests-per-minute: 600
+    auth-requests-per-minute: 120
+    admin-auth-requests-per-minute: ${APP_ADMIN_AUTH_RATE_LIMIT:30}
+    code-exec-requests-per-minute: 120
+    payment-requests-per-minute: 120
+  auth:
+    require-email-verification: ${APP_REQUIRE_EMAIL_VERIFICATION:false}

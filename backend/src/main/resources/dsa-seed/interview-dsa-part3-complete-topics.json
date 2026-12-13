@@ -1,0 +1,2744 @@
+[
+  {
+    "id": "dsa-48",
+    "problemNumber": 48,
+    "title": "Find Minimum in Rotated Sorted Array",
+    "slug": "find-minimum-in-rotated-sorted-array",
+    "difficulty": "Medium",
+    "topics": [
+      "Binary Search",
+      "Arrays"
+    ],
+    "subtopic": "Rotated Array Pivot Search",
+    "companies": [
+      "Amazon",
+      "Microsoft",
+      "Meta",
+      "Uber"
+    ],
+    "acceptanceRate": 51.4,
+    "timeComplexityHint": "O(log N)",
+    "spaceComplexityHint": "O(1)",
+    "estimatedMinutes": 20,
+    "description": "A strictly ascending array of N distinct integers was rotated right between 1 and N times (shifting the suffix to the front). Determine the minimum element in the rotated array in logarithmic time.",
+    "inputFormat": "Line 1: integer N (array length).\nLine 2: N space-separated distinct integers representing the rotated sorted array.",
+    "outputFormat": "Single integer equal to the minimum value in the array.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "-10^9 <= nums[i] <= 10^9",
+      "All elements in nums are distinct."
+    ],
+    "examples": [
+      {
+        "input": "5\n3 4 5 1 2",
+        "output": "1",
+        "explanation": "The original array [1,2,3,4,5] was rotated 3 times; the pivot minimum is 1."
+      },
+      {
+        "input": "7\n4 5 6 7 0 1 2",
+        "output": "0",
+        "explanation": "Left half [4,5,6,7] is strictly greater than right half [0,1,2]; minimum is 0."
+      }
+    ],
+    "edgeCases": [
+      "Already sorted array rotated N times (e.g., [11, 13, 15, 17] -> 11).",
+      "Single-element array (N = 1).",
+      "Negative numbers across the rotation boundary."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(log N) time and O(1) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Understand what makes the minimum unique: it is the only position where the monotonic increase drops.",
+      "Compare the middle element nums[mid] with the rightmost element nums[hi] rather than nums[lo].",
+      "If nums[mid] > nums[hi], the rotation pivot lies strictly to the right (lo = mid + 1); otherwise the minimum is at mid or to its left (hi = mid)."
+    ],
+    "approachSummary": "Binary search comparing nums[mid] against nums[hi]. Because elements are distinct, nums[mid] > nums[hi] guarantees the minimum lies in [mid+1, hi], shrinking the search space by half every step in O(log N) time and O(1) space.",
+    "editorialMarkdown": "### Optimal Approach — Binary Search on Pivot\n\nCompare `nums[mid]` with `nums[hi]`:\n- If `nums[mid] > nums[hi]`, the unsorted drop is strictly on the right -> `lo = mid + 1`.\n- Else `nums[mid] <= nums[hi]`, so the minimum is at `mid` or left -> `hi = mid`.\n\nLoop terminates at `lo == hi`, pointing directly to the minimum element.\n\n- **Time:** `O(log N)`\n- **Space:** `O(1)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-48-tc-1",
+        "input": "5\n3 4 5 1 2",
+        "expectedOutput": "1",
+        "explanation": "Standard rotated array",
+        "hidden": false
+      },
+      {
+        "id": "dsa-48-tc-2",
+        "input": "7\n4 5 6 7 0 1 2",
+        "expectedOutput": "0",
+        "explanation": "Pivot past midpoint",
+        "hidden": false
+      },
+      {
+        "id": "dsa-48-tc-3",
+        "input": "4\n11 13 15 17",
+        "expectedOutput": "11",
+        "explanation": "Unrotated sorted array",
+        "hidden": true
+      },
+      {
+        "id": "dsa-48-tc-4",
+        "input": "1\n-42",
+        "expectedOutput": "-42",
+        "explanation": "Single negative element",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-49",
+    "problemNumber": 49,
+    "title": "Minimum Conveyor Ship Capacity Within D Days",
+    "slug": "minimum-ship-capacity-within-d-days",
+    "difficulty": "Medium",
+    "topics": [
+      "Binary Search",
+      "Greedy Algorithms",
+      "Arrays"
+    ],
+    "subtopic": "Binary Search on Answer",
+    "companies": [
+      "Amazon",
+      "Google",
+      "Flipkart",
+      "DoorDash"
+    ],
+    "acceptanceRate": 62.1,
+    "timeComplexityHint": "O(N log S)",
+    "spaceComplexityHint": "O(1)",
+    "estimatedMinutes": 25,
+    "description": "A warehouse conveyor holds N packages in fixed order with weights w[0..N-1]. Each day, a freight vessel loads packages sequentially without reordering, up to its maximum weight capacity C. Find the smallest integer capacity C that ships all N packages within D days.",
+    "inputFormat": "Line 1: two integers N and D.\nLine 2: N space-separated positive integers representing package weights.",
+    "outputFormat": "Single integer representing the minimum valid daily ship capacity.",
+    "constraints": [
+      "1 <= D <= N <= 5 * 10^4",
+      "1 <= w[i] <= 5000"
+    ],
+    "examples": [
+      {
+        "input": "10 5\n1 2 3 4 5 6 7 8 9 10",
+        "output": "15",
+        "explanation": "With capacity 15: [1..5]=15, [6,7]=13, [8]=8, [9]=9, [10]=10 -> 5 days."
+      },
+      {
+        "input": "6 3\n3 2 2 4 1 4",
+        "output": "6",
+        "explanation": "Capacity 6 ships in 3 days: [3,2], [2,4], [1,4]. Capacity 5 needs 4 days."
+      }
+    ],
+    "edgeCases": [
+      "D = 1 (capacity must equal total sum of all weights).",
+      "D = N (capacity equals the single heaviest package).",
+      "All packages have identical weight."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(N log S) time and O(1) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Notice the monotonic predicate: if capacity C works in <= D days, any capacity C' > C also works.",
+      "Bound the answer between max(weights) (lower bound) and sum(weights) (upper bound).",
+      "Binary search over [max(w), sum(w)] using a linear O(N) greedy feasibility check that packs each day as full as possible."
+    ],
+    "approachSummary": "Binary search on the monotonic capacity range [max(w), sum(w)]. Each candidate mid is tested in O(N) by greedily loading consecutive packages until the next exceeds mid. Total time O(N log(sum(w))), space O(1).",
+    "editorialMarkdown": "### Optimal Approach — Binary Search on Answer\n\nFeasibility `canShip(C)` is monotonic in `C`:\n- Lower bound `lo = max(w)` (must fit the heaviest package).\n- Upper bound `hi = sum(w)` (ship everything in 1 day).\n- Greedily count days needed for `mid`; if `daysNeeded <= D`, shrink right (`hi = mid`), else `lo = mid + 1`.\n\n- **Time:** `O(N log(sum(w)))`\n- **Space:** `O(1)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-49-tc-1",
+        "input": "10 5\n1 2 3 4 5 6 7 8 9 10",
+        "expectedOutput": "15",
+        "explanation": "Classic 5-day partition",
+        "hidden": false
+      },
+      {
+        "id": "dsa-49-tc-2",
+        "input": "6 3\n3 2 2 4 1 4",
+        "expectedOutput": "6",
+        "explanation": "3-day partition",
+        "hidden": false
+      },
+      {
+        "id": "dsa-49-tc-3",
+        "input": "5 1\n10 20 30 40 50",
+        "expectedOutput": "150",
+        "explanation": "Single day requires sum",
+        "hidden": true
+      },
+      {
+        "id": "dsa-49-tc-4",
+        "input": "5 5\n1 2 3 1 1",
+        "expectedOutput": "3",
+        "explanation": "D equals N requires max weight",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-50",
+    "problemNumber": 50,
+    "title": "Three-Way Priority Sort (Dutch National Flag)",
+    "slug": "three-way-priority-sort",
+    "difficulty": "Medium",
+    "topics": [
+      "Sorting",
+      "Two Pointers",
+      "Arrays"
+    ],
+    "subtopic": "3-Way Partitioning",
+    "companies": [
+      "Microsoft",
+      "Amazon",
+      "Adobe",
+      "Salesforce"
+    ],
+    "acceptanceRate": 61.8,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "estimatedMinutes": 20,
+    "description": "Given an array containing only priority tiers 0 (Critical), 1 (Standard), and 2 (Deferred), sort the array in-place in a single pass so all 0s come first, followed by all 1s, then all 2s, without using a built-in comparison sort.",
+    "inputFormat": "Line 1: integer N.\nLine 2: N space-separated integers each in {0, 1, 2}.",
+    "outputFormat": "Space-separated sorted integers on one line.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "nums[i] in {0, 1, 2}"
+    ],
+    "examples": [
+      {
+        "input": "6\n2 0 2 1 1 0",
+        "output": "0 0 1 1 2 2",
+        "explanation": "All 0s moved to prefix, 1s centered, 2s moved to suffix in one pass."
+      },
+      {
+        "input": "3\n2 0 1",
+        "output": "0 1 2",
+        "explanation": "Minimal mixed-tier array sorted to 0 1 2."
+      }
+    ],
+    "edgeCases": [
+      "Array already sorted or reverse sorted.",
+      "Array containing only a single value (e.g., all 2s).",
+      "Single element array."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(N) time and O(1) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Counting occurrences works in two passes, but can you partition in a single pass with O(1) extra space?",
+      "Maintain three pointers: `lo` (boundary of 0s), `mid` (current element), and `hi` (boundary of 2s).",
+      "When swapping `nums[mid]` with `nums[hi]`, do NOT increment `mid` because the incoming element from `hi` has not been inspected yet."
+    ],
+    "approachSummary": "Dijkstra's Dutch National Flag 3-way partition maintains invariants: [0..lo-1]=0, [lo..mid-1]=1, [hi+1..n-1]=2. Runs in strictly O(N) single pass and O(1) space.",
+    "editorialMarkdown": "### Optimal Approach — Dutch National Flag\n\nMaintain invariants:\n- `nums[0..lo-1]` are all `0`\n- `nums[lo..mid-1]` are all `1`\n- `nums[mid..hi]` are unclassified\n- `nums[hi+1..n-1]` are all `2`\n\nProcess `nums[mid]`: swap with `lo` if `0` (advance both), advance `mid` if `1`, swap with `hi` if `2` (decrement `hi` only).\n\n- **Time:** `O(N)`\n- **Space:** `O(1)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-50-tc-1",
+        "input": "6\n2 0 2 1 1 0",
+        "expectedOutput": "0 0 1 1 2 2",
+        "explanation": "Mixed priorities",
+        "hidden": false
+      },
+      {
+        "id": "dsa-50-tc-2",
+        "input": "3\n2 0 1",
+        "expectedOutput": "0 1 2",
+        "explanation": "Three distinct values",
+        "hidden": false
+      },
+      {
+        "id": "dsa-50-tc-3",
+        "input": "5\n2 2 2 2 2",
+        "expectedOutput": "2 2 2 2 2",
+        "explanation": "Uniform elements",
+        "hidden": true
+      },
+      {
+        "id": "dsa-50-tc-4",
+        "input": "7\n2 1 0 2 1 0 0",
+        "expectedOutput": "0 0 0 1 1 2 2",
+        "explanation": "Heavy reverse skew",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-51",
+    "problemNumber": 51,
+    "title": "Non-Overlapping Maintenance Windows",
+    "slug": "non-overlapping-maintenance-windows",
+    "difficulty": "Medium",
+    "topics": [
+      "Intervals",
+      "Sorting",
+      "Greedy Algorithms"
+    ],
+    "subtopic": "Interval Scheduling Greedy",
+    "companies": [
+      "Google",
+      "Amazon",
+      "Atlassian",
+      "Stripe"
+    ],
+    "acceptanceRate": 53.6,
+    "timeComplexityHint": "O(N log N)",
+    "spaceComplexityHint": "O(1)",
+    "estimatedMinutes": 25,
+    "description": "Given N scheduled maintenance intervals [start_i, end_i), find the minimum number of intervals you must remove so the remaining intervals are pairwise non-overlapping. Intervals touching at endpoints (e.g., [1,2] and [2,3]) do NOT overlap.",
+    "inputFormat": "Line 1: integer N.\nNext N lines: two integers start_i and end_i.",
+    "outputFormat": "Single integer: minimum intervals to remove.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "-10^9 <= start_i < end_i <= 10^9"
+    ],
+    "examples": [
+      {
+        "input": "4\n1 2\n2 3\n3 4\n1 3",
+        "output": "1",
+        "explanation": "Removing [1,3] leaves [1,2], [2,3], [3,4] all non-overlapping."
+      },
+      {
+        "input": "3\n1 2\n1 2\n1 2",
+        "output": "2",
+        "explanation": "Identical intervals overlap; keep 1 and remove 2."
+      }
+    ],
+    "edgeCases": [
+      "Touching boundaries [a,b] and [b,c] are valid.",
+      "Negative coordinate timestamps.",
+      "Nested intervals where a very long interval spans many short ones."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(N log N) time and O(1) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Minimizing removals is equivalent to maximizing the number of non-overlapping intervals kept.",
+      "Sorting by start time fails when an early-starting interval ends very late. Which endpoint should you sort by instead?",
+      "Sort by ascending end time; greedily select each interval whose start >= last selected end time."
+    ],
+    "approachSummary": "Sort intervals by end time ascending and greedily pick the maximum compatible subset. Answer is N - keptCount. Runs in O(N log N) time.",
+    "editorialMarkdown": "### Optimal Approach — Earliest Finish Time Greedy\n\nBy the classic Activity Selection exchange argument, sorting intervals by ascending `end` time and always keeping the earliest-finishing compatible interval maximizes the kept count `K`. Minimum removals = `N - K`.\n\n- **Time:** `O(N log N)`\n- **Space:** `O(1)` auxiliary",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-51-tc-1",
+        "input": "4\n1 2\n2 3\n3 4\n1 3",
+        "expectedOutput": "1",
+        "explanation": "Remove single spanning window",
+        "hidden": false
+      },
+      {
+        "id": "dsa-51-tc-2",
+        "input": "3\n1 2\n1 2\n1 2",
+        "expectedOutput": "2",
+        "explanation": "Identical overlapping windows",
+        "hidden": false
+      },
+      {
+        "id": "dsa-51-tc-3",
+        "input": "4\n1 100\n11 22\n1 11\n2 12",
+        "expectedOutput": "2",
+        "explanation": "Long interval spans shorter compatible ones",
+        "hidden": true
+      },
+      {
+        "id": "dsa-51-tc-4",
+        "input": "2\n-5 -2\n-2 4",
+        "expectedOutput": "0",
+        "explanation": "Touching negative endpoints",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-52",
+    "problemNumber": 52,
+    "title": "Minimum Conference Rooms Required",
+    "slug": "minimum-conference-rooms-required",
+    "difficulty": "Medium",
+    "topics": [
+      "Intervals",
+      "Heaps and Priority Queues",
+      "Sorting"
+    ],
+    "subtopic": "Sweep Line / Min-Heap",
+    "companies": [
+      "Google",
+      "Meta",
+      "Amazon",
+      "Bloomberg"
+    ],
+    "acceptanceRate": 52.8,
+    "timeComplexityHint": "O(N log N)",
+    "spaceComplexityHint": "O(N)",
+    "estimatedMinutes": 25,
+    "description": "Given N meeting intervals [start_i, end_i), compute the minimum number of conference rooms required so all meetings can run without conflict. A room freed at time t can immediately host a meeting starting at time t.",
+    "inputFormat": "Line 1: integer N.\nNext N lines: start_i end_i.",
+    "outputFormat": "Single integer equal to the peak number of simultaneous meetings.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "0 <= start_i < end_i <= 10^9"
+    ],
+    "examples": [
+      {
+        "input": "3\n0 30\n5 10\n15 20",
+        "output": "2",
+        "explanation": "[0,30] overlaps [5,10] and later [15,20], peaking at 2 simultaneous rooms."
+      },
+      {
+        "input": "2\n7 10\n2 4",
+        "output": "1",
+        "explanation": "No overlap; a single room suffices."
+      }
+    ],
+    "edgeCases": [
+      "Back-to-back meetings [0,10] and [10,20] need only 1 room (process end events before start events at the same timestamp).",
+      "All meetings overlapping at once (answer = N).",
+      "Single meeting."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(N log N) time and O(N) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Think about the maximum number of meetings active at any instant in time.",
+      "Convert each interval [s, e) into two timestamp events: (s, +1) and (e, -1), or use a min-heap of active end times.",
+      "Sort events chronologically with -1 (departures) ordered BEFORE +1 (arrivals) when timestamps tie, then track the maximum running sum."
+    ],
+    "approachSummary": "Sweep-line sorting (time, delta) with departures (-1) before arrivals (+1) on ties — or equivalently sorting by start time and tracking active end times in a min-heap — computes peak overlap in O(N log N) time.",
+    "editorialMarkdown": "### Optimal Approach — Sweep Line / Min-Heap\n\nDecompose each `[s, e)` into `(s, +1)` and `(e, -1)`. Sort tuples ascending (so `-1` precedes `+1` on equal timestamps, allowing instant room reuse). Track the running active count and return its maximum.\n\n- **Time:** `O(N log N)`\n- **Space:** `O(N)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-52-tc-1",
+        "input": "3\n0 30\n5 10\n15 20",
+        "expectedOutput": "2",
+        "explanation": "Peak overlap of 2",
+        "hidden": false
+      },
+      {
+        "id": "dsa-52-tc-2",
+        "input": "2\n7 10\n2 4",
+        "expectedOutput": "1",
+        "explanation": "Disjoint meetings",
+        "hidden": false
+      },
+      {
+        "id": "dsa-52-tc-3",
+        "input": "3\n0 10\n10 20\n20 30",
+        "expectedOutput": "1",
+        "explanation": "Back-to-back boundary reuse",
+        "hidden": true
+      },
+      {
+        "id": "dsa-52-tc-4",
+        "input": "4\n1 5\n2 6\n3 7\n4 8",
+        "expectedOutput": "4",
+        "explanation": "All four overlap",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-53",
+    "problemNumber": 53,
+    "title": "Insert and Merge Time Window",
+    "slug": "insert-and-merge-time-window",
+    "difficulty": "Medium",
+    "topics": [
+      "Intervals",
+      "Arrays"
+    ],
+    "subtopic": "Linear Interval Merge",
+    "companies": [
+      "Google",
+      "LinkedIn",
+      "Meta",
+      "Uber"
+    ],
+    "acceptanceRate": 42.3,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(N)",
+    "estimatedMinutes": 20,
+    "description": "You are given N non-overlapping closed intervals sorted by start time, plus one new interval [newStart, newEnd]. Insert the new interval into the list, merging any overlapping intervals so the result remains sorted and disjoint.",
+    "inputFormat": "Line 1: integer N.\nNext N lines: sorted disjoint intervals start_i end_i.\nLast line: newStart newEnd.",
+    "outputFormat": "Merged intervals formatted as `s1 e1 | s2 e2 | ...` on a single line.",
+    "constraints": [
+      "0 <= N <= 10^5",
+      "0 <= start_i <= end_i <= 10^9",
+      "Input intervals are strictly sorted and non-overlapping."
+    ],
+    "examples": [
+      {
+        "input": "2\n1 3\n6 9\n2 5",
+        "output": "1 5 | 6 9",
+        "explanation": "[2,5] merges with [1,3] into [1,5]; [6,9] remains separate."
+      },
+      {
+        "input": "5\n1 2\n3 5\n6 7\n8 10\n12 16\n4 8",
+        "output": "1 2 | 3 10 | 12 16",
+        "explanation": "[4,8] overlaps [3,5], [6,7], and [8,10], merging into [3,10]."
+      }
+    ],
+    "edgeCases": [
+      "New interval completely before all existing intervals or completely after all.",
+      "Empty existing list (N = 0).",
+      "New interval bridges all existing intervals into one."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(N) time and O(N) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Because the input list is already sorted, you do NOT need O(N log N) sorting.",
+      "Split the pass into 3 clean phases: strictly before newInterval, overlapping newInterval, and strictly after newInterval.",
+      "During the overlapping phase, expand newStart = min(newStart, cur.start) and newEnd = max(newEnd, cur.end)."
+    ],
+    "approachSummary": "Single-pass 3-phase merge: copy intervals ending before newStart, coalesce all intervals with start <= newEnd into [newStart, newEnd], then append remaining intervals in O(N) time.",
+    "editorialMarkdown": "### Optimal Approach — 3-Phase Linear Scan\n\n1. Append all intervals with `end < newStart`.\n2. While `start <= newEnd`, expand `newStart = min(newStart, start)` and `newEnd = max(newEnd, end)`.\n3. Append `[newStart, newEnd]`, then append all remaining intervals.\n\n- **Time:** `O(N)`\n- **Space:** `O(N)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-53-tc-1",
+        "input": "2\n1 3\n6 9\n2 5",
+        "expectedOutput": "1 5 | 6 9",
+        "explanation": "Partial left overlap",
+        "hidden": false
+      },
+      {
+        "id": "dsa-53-tc-2",
+        "input": "5\n1 2\n3 5\n6 7\n8 10\n12 16\n4 8",
+        "expectedOutput": "1 2 | 3 10 | 12 16",
+        "explanation": "Multi-interval bridge",
+        "hidden": false
+      },
+      {
+        "id": "dsa-53-tc-3",
+        "input": "0\n5 7",
+        "expectedOutput": "5 7",
+        "explanation": "Empty existing list",
+        "hidden": true
+      },
+      {
+        "id": "dsa-53-tc-4",
+        "input": "2\n5 7\n10 12\n1 3",
+        "expectedOutput": "1 3 | 5 7 | 10 12",
+        "explanation": "Insert strictly before all",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-54",
+    "problemNumber": 54,
+    "title": "Generate Balanced Parentheses",
+    "slug": "generate-balanced-parentheses",
+    "difficulty": "Medium",
+    "topics": [
+      "Recursion",
+      "Backtracking",
+      "Strings"
+    ],
+    "subtopic": "Constraint-Pruned Recursion",
+    "companies": [
+      "Amazon",
+      "Google",
+      "Meta",
+      "Microsoft"
+    ],
+    "acceptanceRate": 75.2,
+    "timeComplexityHint": "O(4^N / sqrt(N))",
+    "spaceComplexityHint": "O(N)",
+    "estimatedMinutes": 20,
+    "description": "Given an integer N representing pairs of parentheses, generate all distinct well-formed (balanced) parentheses strings of length 2*N in lexicographical order (where '(' precedes ')').",
+    "inputFormat": "Single integer N.",
+    "outputFormat": "Space-separated balanced parentheses strings in lexicographical order.",
+    "constraints": [
+      "1 <= N <= 8"
+    ],
+    "examples": [
+      {
+        "input": "3",
+        "output": "((())) (()()) (())() ()(()) ()()()",
+        "explanation": "All 5 Catalan(3) balanced combinations in lexicographical order."
+      },
+      {
+        "input": "1",
+        "output": "()",
+        "explanation": "Only one balanced string for a single pair."
+      }
+    ],
+    "edgeCases": [
+      "N = 1 base case.",
+      "Never close more parentheses than are currently open (c <= o).",
+      "Order '(' branch before ')' branch to guarantee lexicographical output without post-sorting."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(4^N / sqrt(N)) time and O(N) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Think about the two validity invariants at every prefix of a balanced string.",
+      "Track counts `openUsed` and `closeUsed`. You can add '(' whenever `openUsed < N`.",
+      "You can add ')' ONLY when `closeUsed < openUsed`. Exploring '(' before ')' produces lexicographical order naturally."
+    ],
+    "approachSummary": "Recursive backtracking with open/close pruning visits only valid prefixes, generating all Catalan(N) combinations directly without generating invalid strings.",
+    "editorialMarkdown": "### Optimal Approach — Pruned Backtracking\n\nMaintain `(current, openCount, closeCount)`:\n- Base case: `len == 2 * N` -> record string.\n- If `openCount < N`, recurse adding `'('`.\n- If `closeCount < openCount`, recurse adding `')'`.\n\n- **Time:** `O(4^N / sqrt(N))` (Nth Catalan number)\n- **Space:** `O(N)` recursion stack",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-54-tc-1",
+        "input": "3",
+        "expectedOutput": "((())) (()()) (())() ()(()) ()()()",
+        "explanation": "N=3 (5 strings)",
+        "hidden": false
+      },
+      {
+        "id": "dsa-54-tc-2",
+        "input": "1",
+        "expectedOutput": "()",
+        "explanation": "N=1 base case",
+        "hidden": false
+      },
+      {
+        "id": "dsa-54-tc-3",
+        "input": "2",
+        "expectedOutput": "(()) ()()",
+        "explanation": "N=2 (2 strings)",
+        "hidden": true
+      },
+      {
+        "id": "dsa-54-tc-4",
+        "input": "4",
+        "expectedOutput": "(((()))) ((()())) ((())()) ((()))() (()(())) (()()()) (()())() (())(()) (())()() ()((())) ()(()()) ()(())() ()()(()) ()()()()",
+        "explanation": "N=4 (14 strings)",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-55",
+    "problemNumber": 55,
+    "title": "Combination Sum Count (Unlimited Reuse)",
+    "slug": "combination-sum-count",
+    "difficulty": "Medium",
+    "topics": [
+      "Backtracking",
+      "Recursion",
+      "Arrays"
+    ],
+    "subtopic": "Unbounded Combination Search",
+    "companies": [
+      "Airbnb",
+      "Amazon",
+      "Meta",
+      "Uber"
+    ],
+    "acceptanceRate": 71.4,
+    "timeComplexityHint": "O(N^(T/M))",
+    "spaceComplexityHint": "O(T/M)",
+    "estimatedMinutes": 25,
+    "description": "Given an array of N distinct positive integers `candidates` and a positive integer `target`, count the number of unique combinations of candidates that sum to `target`. Each candidate may be chosen an unlimited number of times. Two combinations are unique if the frequency of at least one chosen number differs.",
+    "inputFormat": "Line 1: two integers N and target.\nLine 2: N space-separated distinct positive integers.",
+    "outputFormat": "Single integer: count of unique combinations summing to target.",
+    "constraints": [
+      "1 <= N <= 30",
+      "1 <= candidates[i] <= 200",
+      "1 <= target <= 500"
+    ],
+    "examples": [
+      {
+        "input": "4 7\n2 3 6 7",
+        "output": "2",
+        "explanation": "Valid unique combinations are [2,2,3] and [7]."
+      },
+      {
+        "input": "3 8\n2 3 5",
+        "output": "3",
+        "explanation": "Valid combinations: [2,2,2,2], [2,3,3], and [3,5]."
+      }
+    ],
+    "edgeCases": [
+      "No combination can reach target (return 0).",
+      "Candidate larger than target.",
+      "Order-independent counting (do not count [2,3] and [3,2] twice)."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(N^(T/M)) time and O(T/M) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "To avoid counting permutations like [2,3] and [3,2] as different combinations, enforce non-decreasing index order.",
+      "Sort the candidates first so you can break early as soon as `candidates[i] > remaining`.",
+      "When recursing after picking `candidates[i]`, pass `i` (not `i + 1`) to allow unlimited reuse while keeping combinations canonical."
+    ],
+    "approachSummary": "Sort candidates and backtrack starting at index `idx` with remaining sum `rem`, breaking when `cands[i] > rem`. Passing `i` allows reuse while preventing duplicate permutations.",
+    "editorialMarkdown": "### Optimal Approach — Index-Ordered Backtracking (or Unbounded Knapsack DP)\n\nSort `candidates`. In `dfs(idx, rem)`, iterate `i` from `idx` to `N-1`; if `cands[i] > rem`, break early; else recurse `dfs(i, rem - cands[i])`. (Can also be computed in `O(N * target)` via unbounded knapsack DP.)\n\n- **Time:** `O(N^(T/M))` backtracking (or `O(N * T)` DP)\n- **Space:** `O(T/M)` recursion depth",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-55-tc-1",
+        "input": "4 7\n2 3 6 7",
+        "expectedOutput": "2",
+        "explanation": "[2,2,3] and [7]",
+        "hidden": false
+      },
+      {
+        "id": "dsa-55-tc-2",
+        "input": "3 8\n2 3 5",
+        "expectedOutput": "3",
+        "explanation": "Three valid multisets",
+        "hidden": false
+      },
+      {
+        "id": "dsa-55-tc-3",
+        "input": "1 1\n2",
+        "expectedOutput": "0",
+        "explanation": "Impossible target",
+        "hidden": true
+      },
+      {
+        "id": "dsa-55-tc-4",
+        "input": "3 5\n1 2 5",
+        "expectedOutput": "4",
+        "explanation": "[1*5], [1*3,2], [1,2,2], [5]",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-56",
+    "problemNumber": 56,
+    "title": "N-Queens Distinct Placements",
+    "slug": "n-queens-distinct-placements",
+    "difficulty": "Hard",
+    "topics": [
+      "Backtracking",
+      "Recursion"
+    ],
+    "subtopic": "Row-by-Row Diagonal Bitmask/Set Pruning",
+    "companies": [
+      "Google",
+      "Amazon",
+      "Meta",
+      "ByteDance"
+    ],
+    "acceptanceRate": 74.1,
+    "timeComplexityHint": "O(N!)",
+    "spaceComplexityHint": "O(N)",
+    "estimatedMinutes": 35,
+    "description": "Compute the number of distinct ways to place N non-attacking chess queens on an N x N chessboard so that no two queens share the same row, column, or diagonal.",
+    "inputFormat": "Single integer N (board dimension).",
+    "outputFormat": "Single integer: count of distinct valid N-Queens configurations.",
+    "constraints": [
+      "1 <= N <= 10"
+    ],
+    "examples": [
+      {
+        "input": "4",
+        "output": "2",
+        "explanation": "A 4x4 board has exactly 2 non-attacking 4-queen layouts."
+      },
+      {
+        "input": "1",
+        "output": "1",
+        "explanation": "A 1x1 board trivially holds 1 queen."
+      }
+    ],
+    "edgeCases": [
+      "N = 2 and N = 3 have 0 valid solutions.",
+      "N = 1 returns 1.",
+      "O(1) attack checking avoids scanning the entire board at each row."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(N!) time and O(N) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Place exactly one queen per row so row conflicts are impossible by construction.",
+      "Every cell on the same main diagonal shares `(row - col)`, and every cell on the same anti-diagonal shares `(row + col)`.",
+      "Maintain three O(1) lookup sets (or bitmasks): `cols`, `diag1 (r-c)`, and `diag2 (r+c)`, adding before recursing and removing on backtrack."
+    ],
+    "approachSummary": "Row-by-row backtracking tracking occupied columns, main diagonals (r-c), and anti-diagonals (r+c) in O(1) sets/bitmasks reduces branching drastically to O(N!).",
+    "editorialMarkdown": "### Optimal Approach — Diagonal-Indexed Backtracking\n\nPlace queens row by row (`r = 0..N-1`). A candidate `(r, c)` is safe iff `c` is unused, `(r - c)` is unused, and `(r + c)` is unused. Mark all three, recurse to `r + 1`, and unmark on backtrack.\n\n- **Time:** `O(N!)`\n- **Space:** `O(N)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-56-tc-1",
+        "input": "4",
+        "expectedOutput": "2",
+        "explanation": "Classic 4-Queens",
+        "hidden": false
+      },
+      {
+        "id": "dsa-56-tc-2",
+        "input": "1",
+        "expectedOutput": "1",
+        "explanation": "Trivial 1x1 board",
+        "hidden": false
+      },
+      {
+        "id": "dsa-56-tc-3",
+        "input": "3",
+        "expectedOutput": "0",
+        "explanation": "Unsolvable 3x3 board",
+        "hidden": true
+      },
+      {
+        "id": "dsa-56-tc-4",
+        "input": "8",
+        "expectedOutput": "92",
+        "explanation": "Classic 8-Queens = 92",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-57",
+    "problemNumber": 57,
+    "title": "Sliding Window Maximum",
+    "slug": "sliding-window-maximum",
+    "difficulty": "Hard",
+    "topics": [
+      "Queues",
+      "Sliding Window",
+      "Monotonic Stack",
+      "Arrays"
+    ],
+    "subtopic": "Monotonic Deque",
+    "companies": [
+      "Amazon",
+      "Google",
+      "Meta",
+      "Uber"
+    ],
+    "acceptanceRate": 46.7,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(K)",
+    "estimatedMinutes": 35,
+    "description": "Given an integer array `nums` of length N and a window size K, a sliding window moves from left to right one index at a time. Return the maximum element in each of the N - K + 1 windows.",
+    "inputFormat": "Line 1: two integers N and K.\nLine 2: N space-separated integers.",
+    "outputFormat": "Space-separated maximum values for each consecutive window of size K.",
+    "constraints": [
+      "1 <= K <= N <= 10^5",
+      "-10^9 <= nums[i] <= 10^9"
+    ],
+    "examples": [
+      {
+        "input": "8 3\n1 3 -1 -3 5 3 6 7",
+        "output": "3 3 5 5 6 7",
+        "explanation": "Windows [1,3,-1]->3, [3,-1,-3]->3, [-1,-3,5]->5, [-3,5,3]->5, [5,3,6]->6, [3,6,7]->7."
+      },
+      {
+        "input": "1 1\n9",
+        "output": "9",
+        "explanation": "Single-element window equals that element."
+      }
+    ],
+    "edgeCases": [
+      "K = 1 (output equals input array).",
+      "K = N (output is single overall maximum).",
+      "Strictly decreasing array where front element expires every step."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(N) time and O(K) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "A brute-force scan takes O(N*K), and a heap takes O(N log N). Can we drop elements that can NEVER be the maximum?",
+      "If an older element in the window is smaller than or equal to the newly arriving element `nums[i]`, that older element will never be the window maximum.",
+      "Use a double-ended queue (monotonic decreasing deque of indices): evict expired front indices `<= i - K`, pop smaller back indices, and read `nums[dq[0]]`."
+    ],
+    "approachSummary": "Maintain a monotonic decreasing deque of indices. Each index enters and leaves the deque at most once, giving strictly O(N) total time and O(K) space.",
+    "editorialMarkdown": "### Optimal Approach — Monotonic Decreasing Deque\n\nFor each index `i`:\n1. Pop from front if `dq[0] <= i - K` (out of window).\n2. Pop from back while `nums[dq[-1]] <= nums[i]` (dominated forever).\n3. Push `i` to back.\n4. Once `i >= K - 1`, record `nums[dq[0]]`.\n\n- **Time:** `O(N)`\n- **Space:** `O(K)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-57-tc-1",
+        "input": "8 3\n1 3 -1 -3 5 3 6 7",
+        "expectedOutput": "3 3 5 5 6 7",
+        "explanation": "Standard sliding window",
+        "hidden": false
+      },
+      {
+        "id": "dsa-57-tc-2",
+        "input": "1 1\n9",
+        "expectedOutput": "9",
+        "explanation": "Single element",
+        "hidden": false
+      },
+      {
+        "id": "dsa-57-tc-3",
+        "input": "5 2\n9 7 5 3 1",
+        "expectedOutput": "9 7 5 3",
+        "explanation": "Strictly decreasing input",
+        "hidden": true
+      },
+      {
+        "id": "dsa-57-tc-4",
+        "input": "5 5\n-4 -1 -9 -2 -3",
+        "expectedOutput": "-1",
+        "explanation": "All negatives, K=N",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-58",
+    "problemNumber": 58,
+    "title": "Largest Rectangle in Histogram",
+    "slug": "largest-rectangle-in-histogram",
+    "difficulty": "Hard",
+    "topics": [
+      "Monotonic Stack",
+      "Stacks",
+      "Arrays"
+    ],
+    "subtopic": "Monotonic Increasing Stack",
+    "companies": [
+      "Google",
+      "Amazon",
+      "Meta",
+      "Microsoft"
+    ],
+    "acceptanceRate": 44.8,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(N)",
+    "estimatedMinutes": 35,
+    "description": "Given N non-negative integers representing histogram bar heights where each bar has width 1, compute the maximum rectangular area that fits completely inside the histogram.",
+    "inputFormat": "Line 1: integer N.\nLine 2: N space-separated non-negative bar heights.",
+    "outputFormat": "Single integer equal to the maximum rectangular area.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "0 <= heights[i] <= 10^4"
+    ],
+    "examples": [
+      {
+        "input": "6\n2 1 5 6 2 3",
+        "output": "10",
+        "explanation": "Bars of height 5 and 6 form a rectangle of height 5 and width 2 -> area 10."
+      },
+      {
+        "input": "2\n2 4",
+        "output": "4",
+        "explanation": "Either height 2 x width 2 = 4 or height 4 x width 1 = 4."
+      }
+    ],
+    "edgeCases": [
+      "Histogram containing zero-height bars.",
+      "Strictly increasing bars (flush stack with trailing sentinel 0).",
+      "All bars identical height."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(N) time and O(N) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "For any bar `i`, the widest rectangle of height `h[i]` stretches between the nearest shorter bar on the left and nearest shorter bar on the right.",
+      "Maintain a monotonic increasing stack of bar indices.",
+      "Append a virtual sentinel bar of height 0 at index N; whenever a shorter bar arrives, pop taller bars and compute `height * (i - prevSmallerIdx - 1)`."
+    ],
+    "approachSummary": "A monotonic increasing stack finds each bar's nearest smaller left and right boundaries in a single O(N) sweep, using a trailing 0 sentinel to flush remaining bars cleanly.",
+    "editorialMarkdown": "### Optimal Approach — Monotonic Increasing Stack\n\nIterate `i` from `0` to `N` (with sentinel height `0` at `N`). While `heights[stack.top] > curHeight`, pop index `top`: its right boundary is `i`, its left boundary is the new `stack.top` (or `-1` if empty), so `width = i - left - 1`.\n\n- **Time:** `O(N)`\n- **Space:** `O(N)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-58-tc-1",
+        "input": "6\n2 1 5 6 2 3",
+        "expectedOutput": "10",
+        "explanation": "Classic 5x2 rectangle",
+        "hidden": false
+      },
+      {
+        "id": "dsa-58-tc-2",
+        "input": "2\n2 4",
+        "expectedOutput": "4",
+        "explanation": "Two ascending bars",
+        "hidden": false
+      },
+      {
+        "id": "dsa-58-tc-3",
+        "input": "5\n1 2 3 4 5",
+        "expectedOutput": "9",
+        "explanation": "Strictly ascending (3x3)",
+        "hidden": true
+      },
+      {
+        "id": "dsa-58-tc-4",
+        "input": "5\n4 0 4 4 0",
+        "expectedOutput": "8",
+        "explanation": "Zero-height barriers",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-59",
+    "problemNumber": 59,
+    "title": "Next Greater Element to the Right",
+    "slug": "next-greater-element-right",
+    "difficulty": "Easy",
+    "topics": [
+      "Monotonic Stack",
+      "Stacks",
+      "Arrays"
+    ],
+    "subtopic": "Next Greater Element Pattern",
+    "companies": [
+      "Amazon",
+      "Flipkart",
+      "Microsoft",
+      "Oracle"
+    ],
+    "acceptanceRate": 68.5,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(N)",
+    "estimatedMinutes": 15,
+    "description": "For every element in an integer array of length N, find the first element strictly to its right that is strictly greater than it. If no such element exists, output -1 for that position.",
+    "inputFormat": "Line 1: integer N.\nLine 2: N space-separated integers.",
+    "outputFormat": "N space-separated integers representing each element's next greater element to the right (or -1).",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "-10^9 <= nums[i] <= 10^9"
+    ],
+    "examples": [
+      {
+        "input": "4\n4 5 2 25",
+        "output": "5 25 25 -1",
+        "explanation": "Next greater for 4 is 5; for 5 is 25; for 2 is 25; for 25 is none (-1)."
+      },
+      {
+        "input": "4\n13 7 6 12",
+        "output": "-1 12 12 -1",
+        "explanation": "7 and 6 both resolve to 12; 13 and 12 have no greater element to their right."
+      }
+    ],
+    "edgeCases": [
+      "Strictly decreasing array (all outputs -1).",
+      "Duplicate equal values (must be STRICTLY greater).",
+      "Single-element array -> -1."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(N) time and O(N) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Scanning right for each index takes O(N^2). Keep unresolved indices waiting until a larger element arrives.",
+      "Push indices onto a monotonic decreasing stack.",
+      "When `nums[i] > nums[stack.top]`, pop and record `ans[idx] = nums[i]` for every waiting smaller element."
+    ],
+    "approachSummary": "Maintain a monotonic decreasing stack of indices awaiting a strictly greater element to their right. Each element is pushed and popped at most once in O(N) time.",
+    "editorialMarkdown": "### Optimal Approach — Monotonic Decreasing Stack\n\nInitialize `ans` with `-1`. Traverse left to right: while `stack` is non-empty and `nums[stack.top] < nums[i]`, pop `idx` and set `ans[idx] = nums[i]`. Push `i`.\n\n- **Time:** `O(N)`\n- **Space:** `O(N)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-59-tc-1",
+        "input": "4\n4 5 2 25",
+        "expectedOutput": "5 25 25 -1",
+        "explanation": "Mixed sequence",
+        "hidden": false
+      },
+      {
+        "id": "dsa-59-tc-2",
+        "input": "4\n13 7 6 12",
+        "expectedOutput": "-1 12 12 -1",
+        "explanation": "Multiple unresolved elements",
+        "hidden": false
+      },
+      {
+        "id": "dsa-59-tc-3",
+        "input": "4\n5 5 5 5",
+        "expectedOutput": "-1 -1 -1 -1",
+        "explanation": "Duplicates need strictly greater",
+        "hidden": true
+      },
+      {
+        "id": "dsa-59-tc-4",
+        "input": "1\n10",
+        "expectedOutput": "-1",
+        "explanation": "Single element",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-60",
+    "problemNumber": 60,
+    "title": "Binary Tree Level Order Traversal",
+    "slug": "binary-tree-level-order-traversal",
+    "difficulty": "Medium",
+    "topics": [
+      "Trees",
+      "BFS",
+      "Queues"
+    ],
+    "subtopic": "Level-by-Level BFS",
+    "companies": [
+      "Amazon",
+      "Microsoft",
+      "Meta",
+      "LinkedIn"
+    ],
+    "acceptanceRate": 67.4,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(N)",
+    "estimatedMinutes": 20,
+    "description": "Given a binary tree encoded in standard level-order format (using `null` for missing children), return the node values grouped level by level from top to bottom and left to right.",
+    "inputFormat": "Single line of space-separated node values and `null` markers in level-order serialization.",
+    "outputFormat": "Levels separated by ` | `, with values within each level separated by single spaces (or `EMPTY` for an empty tree).",
+    "constraints": [
+      "0 <= number of nodes <= 10^4",
+      "-10^5 <= node.val <= 10^5"
+    ],
+    "examples": [
+      {
+        "input": "3 9 20 null null 15 7",
+        "output": "3 | 9 20 | 15 7",
+        "explanation": "Level 0: [3], Level 1: [9, 20], Level 2: [15, 7]."
+      },
+      {
+        "input": "1",
+        "output": "1",
+        "explanation": "Single root node forms one level."
+      }
+    ],
+    "edgeCases": [
+      "Empty tree (`null` -> `EMPTY`).",
+      "Completely skewed tree (linked-list shape).",
+      "Sparse tree with trailing nulls."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(N) time and O(N) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "A FIFO queue naturally visits binary tree nodes in top-to-bottom, left-to-right order.",
+      "How do you know where one level ends and the next begins inside the queue?",
+      "Snapshot `levelSize = queue.size()` at the start of each outer loop iteration and pop exactly `levelSize` nodes."
+    ],
+    "approachSummary": "Standard BFS using a queue: capture the current queue size before iterating each level so nodes are grouped cleanly in O(N) time and O(W) space (W = max width).",
+    "editorialMarkdown": "### Optimal Approach — Queue-Sized BFS\n\nReconstruct the tree from level-order tokens, push `root` into a queue, and while non-empty record `sz = len(q)`, pop `sz` nodes into the current level bucket, and enqueue their non-null children.\n\n- **Time:** `O(N)`\n- **Space:** `O(N)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-60-tc-1",
+        "input": "3 9 20 null null 15 7",
+        "expectedOutput": "3 | 9 20 | 15 7",
+        "explanation": "Three levels",
+        "hidden": false
+      },
+      {
+        "id": "dsa-60-tc-2",
+        "input": "1",
+        "expectedOutput": "1",
+        "explanation": "Single root",
+        "hidden": false
+      },
+      {
+        "id": "dsa-60-tc-3",
+        "input": "1 2 null 3 null 4",
+        "expectedOutput": "1 | 2 | 3 | 4",
+        "explanation": "Left-skewed tree",
+        "hidden": true
+      },
+      {
+        "id": "dsa-60-tc-4",
+        "input": "null",
+        "expectedOutput": "EMPTY",
+        "explanation": "Empty tree",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-61",
+    "problemNumber": 61,
+    "title": "Lowest Common Ancestor of a BST",
+    "slug": "lowest-common-ancestor-bst",
+    "difficulty": "Medium",
+    "topics": [
+      "Binary Search Trees",
+      "Trees",
+      "DFS"
+    ],
+    "subtopic": "BST Ordering Invariant",
+    "companies": [
+      "Meta",
+      "Amazon",
+      "Microsoft",
+      "LinkedIn"
+    ],
+    "acceptanceRate": 66.2,
+    "timeComplexityHint": "O(H)",
+    "spaceComplexityHint": "O(1)",
+    "estimatedMinutes": 20,
+    "description": "Given a Binary Search Tree (BST) with unique integer node values and two existing node values P and Q, find the value of their Lowest Common Ancestor (LCA). A node is allowed to be an ancestor of itself.",
+    "inputFormat": "Line 1: two integers P and Q.\nLine 2: space-separated level-order serialization of the BST (`null` for missing children).",
+    "outputFormat": "Single integer: value of the LCA node.",
+    "constraints": [
+      "2 <= number of nodes <= 10^5",
+      "All node values are unique.",
+      "Both P and Q exist in the BST."
+    ],
+    "examples": [
+      {
+        "input": "2 8\n6 2 8 0 4 7 9 null null 3 5",
+        "output": "6",
+        "explanation": "2 is in 6's left subtree and 8 is in 6's right subtree, so 6 is the split point (LCA)."
+      },
+      {
+        "input": "2 4\n6 2 8 0 4 7 9 null null 3 5",
+        "output": "2",
+        "explanation": "4 is in 2's right subtree, so 2 is an ancestor of both 2 and 4."
+      }
+    ],
+    "edgeCases": [
+      "One target node is an ancestor of the other.",
+      "P > Q in input order (handle symmetrically).",
+      "Deeply skewed BST where H = N (iterative traversal avoids stack overflow)."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(H) time and O(1) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Unlike a general binary tree, you do NOT need to search both subtrees of a BST.",
+      "If both P and Q are strictly smaller than `cur.val`, where must their LCA live?",
+      "Walk iteratively from the root: go left if `P < cur.val && Q < cur.val`, go right if `P > cur.val && Q > cur.val`; the very first node where they split (or equal `cur.val`) is the LCA."
+    ],
+    "approachSummary": "Leverage BST ordering iteratively from the root: descend left when both targets are smaller, descend right when both are larger, and return immediately at the split node in O(H) time and O(1) space.",
+    "editorialMarkdown": "### Optimal Approach — Iterative BST Split Search\n\nStarting at `cur = root`:\n- If `p < cur.val` and `q < cur.val`: `cur = cur.left`\n- Else if `p > cur.val` and `q > cur.val`: `cur = cur.right`\n- Else: `cur` is the LCA.\n\n- **Time:** `O(H)` (`O(log N)` balanced, `O(N)` worst-case)\n- **Space:** `O(1)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-61-tc-1",
+        "input": "2 8\n6 2 8 0 4 7 9 null null 3 5",
+        "expectedOutput": "6",
+        "explanation": "Root split",
+        "hidden": false
+      },
+      {
+        "id": "dsa-61-tc-2",
+        "input": "2 4\n6 2 8 0 4 7 9 null null 3 5",
+        "expectedOutput": "2",
+        "explanation": "Direct ancestor",
+        "hidden": false
+      },
+      {
+        "id": "dsa-61-tc-3",
+        "input": "3 5\n6 2 8 0 4 7 9 null null 3 5",
+        "expectedOutput": "4",
+        "explanation": "Deep subtree split",
+        "hidden": true
+      },
+      {
+        "id": "dsa-61-tc-4",
+        "input": "9 7\n6 2 8 0 4 7 9 null null 3 5",
+        "expectedOutput": "8",
+        "explanation": "P > Q reversed order",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-62",
+    "problemNumber": 62,
+    "title": "Kth Smallest Element in a BST",
+    "slug": "kth-smallest-element-in-bst",
+    "difficulty": "Medium",
+    "topics": [
+      "Binary Search Trees",
+      "Trees",
+      "DFS",
+      "Stacks"
+    ],
+    "subtopic": "Iterative Inorder Traversal",
+    "companies": [
+      "Amazon",
+      "Uber",
+      "Google",
+      "Meta"
+    ],
+    "acceptanceRate": 72.5,
+    "timeComplexityHint": "O(H + K)",
+    "spaceComplexityHint": "O(H)",
+    "estimatedMinutes": 20,
+    "description": "Given a Binary Search Tree (BST) and a 1-indexed integer K, return the Kth smallest value in the BST without sorting an entire copy of all node values.",
+    "inputFormat": "Line 1: integer K (1-indexed).\nLine 2: space-separated level-order BST representation (`null` for absent nodes).",
+    "outputFormat": "Single integer equal to the Kth smallest element.",
+    "constraints": [
+      "1 <= K <= number of nodes <= 10^4",
+      "0 <= node.val <= 10^5"
+    ],
+    "examples": [
+      {
+        "input": "1\n3 1 4 null 2",
+        "output": "1",
+        "explanation": "Inorder sequence is [1,2,3,4]; 1st smallest is 1."
+      },
+      {
+        "input": "3\n5 3 6 2 4 null null 1",
+        "output": "3",
+        "explanation": "Inorder sequence is [1,2,3,4,5,6]; 3rd smallest is 3."
+      }
+    ],
+    "edgeCases": [
+      "K = 1 (leftmost node).",
+      "K = N (rightmost node).",
+      "Stopping early after K pops avoids visiting the remaining N - K nodes."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(H + K) time and O(H) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "What property does an inorder traversal (Left -> Root -> Right) of any BST guarantee?",
+      "An iterative stack-based inorder traversal lets you stop immediately once you pop the Kth node.",
+      "Descend left pushing nodes to the stack, pop and decrement K; when K reaches 0 return `node.val`, otherwise move to `node.right`."
+    ],
+    "approachSummary": "Iterative inorder traversal visits BST keys in strictly ascending order and halts immediately at the Kth popped node in O(H + K) time and O(H) stack space.",
+    "editorialMarkdown": "### Optimal Approach — Early-Stop Iterative Inorder\n\nPush the left spine onto a stack. Pop a node, decrement `k`; if `k == 0`, return `cur.val`. Otherwise advance `cur = cur.right`.\n\n- **Time:** `O(H + K)`\n- **Space:** `O(H)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-62-tc-1",
+        "input": "1\n3 1 4 null 2",
+        "expectedOutput": "1",
+        "explanation": "Minimum element",
+        "hidden": false
+      },
+      {
+        "id": "dsa-62-tc-2",
+        "input": "3\n5 3 6 2 4 null null 1",
+        "expectedOutput": "3",
+        "explanation": "3rd smallest",
+        "hidden": false
+      },
+      {
+        "id": "dsa-62-tc-3",
+        "input": "4\n3 1 4 null 2",
+        "expectedOutput": "4",
+        "explanation": "Maximum element (K=N)",
+        "hidden": true
+      },
+      {
+        "id": "dsa-62-tc-4",
+        "input": "5\n5 3 6 2 4 null null 1",
+        "expectedOutput": "5",
+        "explanation": "Root element",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-63",
+    "problemNumber": 63,
+    "title": "Binary Tree Maximum Path Sum",
+    "slug": "binary-tree-maximum-path-sum",
+    "difficulty": "Hard",
+    "topics": [
+      "Trees",
+      "DFS",
+      "Dynamic Programming"
+    ],
+    "subtopic": "Tree Postorder DP",
+    "companies": [
+      "Meta",
+      "Google",
+      "Amazon",
+      "DoorDash"
+    ],
+    "acceptanceRate": 40.3,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(H)",
+    "estimatedMinutes": 35,
+    "description": "A path in a binary tree is any non-empty sequence of connected nodes where each node appears at most once. The path does not need to pass through the root. Find the maximum possible sum of node values along any path.",
+    "inputFormat": "Single line: level-order binary tree serialization (`null` for missing children).",
+    "outputFormat": "Single integer equal to the maximum path sum.",
+    "constraints": [
+      "1 <= number of nodes <= 3 * 10^4",
+      "-1000 <= node.val <= 1000"
+    ],
+    "examples": [
+      {
+        "input": "1 2 3",
+        "output": "6",
+        "explanation": "Path 2 -> 1 -> 3 has sum 2 + 1 + 3 = 6."
+      },
+      {
+        "input": "-10 9 20 null null 15 7",
+        "output": "42",
+        "explanation": "Path 15 -> 20 -> 7 avoids negative root -10 and achieves sum 42."
+      }
+    ],
+    "edgeCases": [
+      "All node values negative (must still pick at least one node — the least negative).",
+      "Path bends at an internal node using both left and right branches.",
+      "Single-node tree."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(N) time and O(H) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Distinguish between the best path ENDING at a node (going down one branch) vs. a path ARCHING through a node (using both left and right branches).",
+      "If a child subtree returns a negative gain, clamp its contribution to 0 (ignore that branch).",
+      "At each node in postorder DFS, update `globalMax = max(globalMax, node.val + leftGain + rightGain)` and return `node.val + max(leftGain, rightGain)` to the parent."
+    ],
+    "approachSummary": "Postorder Tree DP: compute max downward gain per child clamped at 0, update global max with the arching sum `val + leftGain + rightGain`, and return the single-branch gain `val + max(leftGain, rightGain)` in O(N) time.",
+    "editorialMarkdown": "### Optimal Approach — Postorder Tree DP\n\nAt each node:\n1. `leftGain = max(0, dfs(node.left))`\n2. `rightGain = max(0, dfs(node.right))`\n3. Update `best = max(best, node.val + leftGain + rightGain)`\n4. Return `node.val + max(leftGain, rightGain)` upward (since a parent path cannot fork).\n\n- **Time:** `O(N)`\n- **Space:** `O(H)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-63-tc-1",
+        "input": "1 2 3",
+        "expectedOutput": "6",
+        "explanation": "Simple 3-node arch",
+        "hidden": false
+      },
+      {
+        "id": "dsa-63-tc-2",
+        "input": "-10 9 20 null null 15 7",
+        "expectedOutput": "42",
+        "explanation": "Subtree arch avoiding negative root",
+        "hidden": false
+      },
+      {
+        "id": "dsa-63-tc-3",
+        "input": "-3",
+        "expectedOutput": "-3",
+        "explanation": "Single negative node",
+        "hidden": true
+      },
+      {
+        "id": "dsa-63-tc-4",
+        "input": "-5 -2 -8",
+        "expectedOutput": "-2",
+        "explanation": "All negative values",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-64",
+    "problemNumber": 64,
+    "title": "Merge K Sorted Streams",
+    "slug": "merge-k-sorted-streams",
+    "difficulty": "Hard",
+    "topics": [
+      "Heaps and Priority Queues",
+      "Sorting",
+      "Linked Lists"
+    ],
+    "subtopic": "K-Way Min-Heap Merge",
+    "companies": [
+      "Meta",
+      "Amazon",
+      "Google",
+      "Uber"
+    ],
+    "acceptanceRate": 53.9,
+    "timeComplexityHint": "O(N log K)",
+    "spaceComplexityHint": "O(K)",
+    "estimatedMinutes": 30,
+    "description": "Given K individually sorted ascending integer streams containing N elements in total, merge them into a single sorted ascending sequence using a K-way min-heap.",
+    "inputFormat": "Line 1: integer K (number of sorted lists).\nNext K lines: space-separated sorted integers for each list (or `EMPTY` for an empty list).",
+    "outputFormat": "Single line of space-separated sorted integers across all K streams (or `EMPTY` if all are empty).",
+    "constraints": [
+      "1 <= K <= 10^4",
+      "0 <= total elements N <= 10^5",
+      "-10^9 <= val <= 10^9"
+    ],
+    "examples": [
+      {
+        "input": "3\n1 4 5\n1 3 4\n2 6",
+        "output": "1 1 2 3 4 4 5 6",
+        "explanation": "K=3 sorted streams merged into one ascending sequence."
+      },
+      {
+        "input": "2\n-5 0 10\n-3 2",
+        "output": "-5 -3 0 2 10",
+        "explanation": "Negative and positive elements merged cleanly."
+      }
+    ],
+    "edgeCases": [
+      "One or more streams are EMPTY.",
+      "All streams contain duplicate values.",
+      "K = 1 single stream."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(N log K) time and O(K) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Concatenating and sorting takes O(N log N). Can we exploit the fact that each of the K lists is already sorted?",
+      "At every step, the next smallest global element must be the head of one of the K lists.",
+      "Push the first element of each non-empty list `(val, listIdx, elemIdx)` into a min-heap of size <= K; pop the min and push that list's next element."
+    ],
+    "approachSummary": "Maintain a min-heap holding at most one frontier element per stream (size <= K). Each of the N elements is pushed and popped once in O(N log K) time and O(K) heap space.",
+    "editorialMarkdown": "### Optimal Approach — K-Way Min-Heap\n\nInitialize a min-heap with `(lists[i][0], i, 0)` for every non-empty list. Repeatedly pop `(val, li, idx)`, emit `val`, and if `idx + 1 < len(lists[li])` push `(lists[li][idx+1], li, idx+1)`.\n\n- **Time:** `O(N log K)`\n- **Space:** `O(K)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-64-tc-1",
+        "input": "3\n1 4 5\n1 3 4\n2 6",
+        "expectedOutput": "1 1 2 3 4 4 5 6",
+        "explanation": "3 sorted lists",
+        "hidden": false
+      },
+      {
+        "id": "dsa-64-tc-2",
+        "input": "2\n-5 0 10\n-3 2",
+        "expectedOutput": "-5 -3 0 2 10",
+        "explanation": "Negative values",
+        "hidden": false
+      },
+      {
+        "id": "dsa-64-tc-3",
+        "input": "3\nEMPTY\n2 4\nEMPTY",
+        "expectedOutput": "2 4",
+        "explanation": "Empty streams mixed in",
+        "hidden": true
+      },
+      {
+        "id": "dsa-64-tc-4",
+        "input": "2\nEMPTY\nEMPTY",
+        "expectedOutput": "EMPTY",
+        "explanation": "All empty",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-65",
+    "problemNumber": 65,
+    "title": "CPU Task Scheduler With Cooldown",
+    "slug": "cpu-task-scheduler-cooldown",
+    "difficulty": "Medium",
+    "topics": [
+      "Heaps and Priority Queues",
+      "Greedy Algorithms",
+      "Hashing"
+    ],
+    "subtopic": "Frequency Frame / Max-Heap Scheduling",
+    "companies": [
+      "Meta",
+      "Amazon",
+      "Google",
+      "Uber"
+    ],
+    "acceptanceRate": 59.8,
+    "timeComplexityHint": "O(T)",
+    "spaceComplexityHint": "O(1)",
+    "estimatedMinutes": 25,
+    "description": "A CPU must execute a list of labeled tasks (uppercase letters A-Z). Each task takes 1 cycle, and identical task types require at least `N` cooldown cycles between consecutive executions. Compute the minimum total CPU cycles (including idle cycles) required to finish all tasks.",
+    "inputFormat": "Line 1: integer N (cooldown interval).\nLine 2: space-separated uppercase task labels.",
+    "outputFormat": "Single integer equal to the minimum total CPU cycles.",
+    "constraints": [
+      "0 <= N <= 100",
+      "1 <= total tasks <= 10^5",
+      "Tasks are uppercase English letters A-Z."
+    ],
+    "examples": [
+      {
+        "input": "2\nA A A B B B",
+        "output": "8",
+        "explanation": "Optimal schedule: A -> B -> idle -> A -> B -> idle -> A -> B (8 cycles)."
+      },
+      {
+        "input": "0\nA A A B B B",
+        "output": "6",
+        "explanation": "With cooldown 0, no idle slots are ever needed."
+      }
+    ],
+    "edgeCases": [
+      "N = 0 (answer is always total task count).",
+      "Many distinct tasks filling all idle gaps so total cycles equals total tasks.",
+      "Multiple task types tied for the maximum frequency."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(T) time and O(1) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "The most frequent task(s) dictate the skeleton of minimum intervals needed.",
+      "With maximum frequency `maxF`, there are `(maxF - 1)` full frames of length `(N + 1)`, plus a final partial frame holding the `maxCount` tasks tied at `maxF`.",
+      "Return `max(len(tasks), (maxF - 1) * (N + 1) + maxCount)` (or simulate with a max-heap + cooldown queue)."
+    ],
+    "approachSummary": "Either simulate via max-heap + cooldown queue or use the exact frame formula `max(totalTasks, (maxF - 1) * (N + 1) + maxCount)` in O(T) time and O(1) alphabet space.",
+    "editorialMarkdown": "### Optimal Approach — Max-Frequency Frame Formula\n\nLet `maxF` be the highest frequency and `maxCnt` be how many task types have frequency `maxF`. Placing the `maxF` occurrences creates `maxF - 1` gaps of size `N + 1` plus `maxCnt` trailing tasks. If other tasks overflow those gaps, no idle slots are needed, so `ans = max(len(tasks), (maxF - 1) * (N + 1) + maxCnt)`.\n\n- **Time:** `O(T)`\n- **Space:** `O(1)` (26 letters)",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-65-tc-1",
+        "input": "2\nA A A B B B",
+        "expectedOutput": "8",
+        "explanation": "2 idle slots needed",
+        "hidden": false
+      },
+      {
+        "id": "dsa-65-tc-2",
+        "input": "0\nA A A B B B",
+        "expectedOutput": "6",
+        "explanation": "Zero cooldown",
+        "hidden": false
+      },
+      {
+        "id": "dsa-65-tc-3",
+        "input": "2\nA A A B B B C C D E",
+        "expectedOutput": "10",
+        "explanation": "Extra tasks fill all idle slots",
+        "hidden": true
+      },
+      {
+        "id": "dsa-65-tc-4",
+        "input": "3\nA A A A",
+        "expectedOutput": "13",
+        "explanation": "Single task type with N=3",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-66",
+    "problemNumber": 66,
+    "title": "Shortest Prefix Root Replacement (Trie)",
+    "slug": "shortest-prefix-root-replacement",
+    "difficulty": "Medium",
+    "topics": [
+      "Tries",
+      "Strings",
+      "Hashing"
+    ],
+    "subtopic": "Trie Shortest Prefix Match",
+    "companies": [
+      "Google",
+      "Amazon",
+      "Uber",
+      "Stripe"
+    ],
+    "acceptanceRate": 67.8,
+    "timeComplexityHint": "O(D + S)",
+    "spaceComplexityHint": "O(D)",
+    "estimatedMinutes": 25,
+    "description": "Given a dictionary of lowercase root words and a sentence of space-separated words, replace every word in the sentence with the SHORTEST root from the dictionary that is a prefix of that word. If no dictionary root is a prefix, keep the word unchanged.",
+    "inputFormat": "Line 1: space-separated dictionary root words.\nLine 2: space-separated words of the sentence.",
+    "outputFormat": "Single line containing the transformed sentence.",
+    "constraints": [
+      "1 <= dictionary words <= 1000",
+      "1 <= sentence words <= 10^4",
+      "Lowercase English letters only."
+    ],
+    "examples": [
+      {
+        "input": "cat bat rat\nthe cattle was rattled by the battery",
+        "output": "the cat was rat by the bat",
+        "explanation": "'cattle'->'cat', 'rattled'->'rat', 'battery'->'bat'."
+      },
+      {
+        "input": "a aa aaa\naaa aa a aaaa aab",
+        "output": "a a a a a",
+        "explanation": "'a' is the shortest prefix for every word."
+      }
+    ],
+    "edgeCases": [
+      "Multiple roots match the same word (MUST stop at the shortest one!).",
+      "Word has no matching prefix root.",
+      "Word is shorter than all dictionary roots."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(D + S) time and O(D) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Checking every dictionary root against every sentence word takes O(W * D * L).",
+      "Insert all dictionary roots into a Trie marking terminal nodes.",
+      "For each word in the sentence, walk character by character down the Trie and stop IMMEDIATELY at the first terminal node encountered."
+    ],
+    "approachSummary": "Build a Prefix Trie over the dictionary roots. For each sentence word, traverse the Trie and halt at the very first end-of-word marker to guarantee the shortest prefix in O(total characters) time.",
+    "editorialMarkdown": "### Optimal Approach — Prefix Trie First-Terminal Lookup\n\nInsert all roots into a Trie. When scanning a sentence word character by character, the first node carrying a terminal marker is guaranteed to be the shortest matching root.\n\n- **Time:** `O(D + S)` where D = dictionary chars, S = sentence chars\n- **Space:** `O(D)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-66-tc-1",
+        "input": "cat bat rat\nthe cattle was rattled by the battery",
+        "expectedOutput": "the cat was rat by the bat",
+        "explanation": "Standard replacement",
+        "hidden": false
+      },
+      {
+        "id": "dsa-66-tc-2",
+        "input": "a aa aaa\naaa aa a aaaa aab",
+        "expectedOutput": "a a a a a",
+        "explanation": "Shortest prefix wins",
+        "hidden": false
+      },
+      {
+        "id": "dsa-66-tc-3",
+        "input": "xyz abc\nhello world",
+        "expectedOutput": "hello world",
+        "explanation": "No matches",
+        "hidden": true
+      },
+      {
+        "id": "dsa-66-tc-4",
+        "input": "pre prefix\nprefixed prevent preview",
+        "expectedOutput": "pre pre pre",
+        "explanation": "Overlapping roots choose shorter",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-67",
+    "problemNumber": 67,
+    "title": "Autocomplete Prefix Frequency Counter",
+    "slug": "autocomplete-prefix-frequency-counter",
+    "difficulty": "Medium",
+    "topics": [
+      "Tries",
+      "Strings"
+    ],
+    "subtopic": "Trie Subtree Frequency Counting",
+    "companies": [
+      "Google",
+      "Amazon",
+      "Meta",
+      "Atlassian"
+    ],
+    "acceptanceRate": 63.4,
+    "timeComplexityHint": "O(L_insert + L_query)",
+    "spaceComplexityHint": "O(L_insert)",
+    "estimatedMinutes": 20,
+    "description": "Build a search-bar prefix index over a corpus of words (duplicates allowed). Then answer Q prefix queries: for each query string P, return how many words in the corpus start with prefix P.",
+    "inputFormat": "Line 1: space-separated corpus words.\nLine 2: integer Q (number of queries).\nNext Q lines: one prefix string per line.",
+    "outputFormat": "Q space-separated integers answering each prefix query in order.",
+    "constraints": [
+      "1 <= corpus words <= 5 * 10^4",
+      "1 <= Q <= 5 * 10^4",
+      "Lowercase ASCII letters only."
+    ],
+    "examples": [
+      {
+        "input": "app apple application apply bat batch\n3\napp\nappl\nba",
+        "output": "4 3 2",
+        "explanation": "'app' matches 4 words, 'appl' matches 3, 'ba' matches 2."
+      },
+      {
+        "input": "code coder code\n2\ncode\ncodex",
+        "output": "3 0",
+        "explanation": "Duplicates in corpus are counted individually; 'codex' has 0 matches."
+      }
+    ],
+    "edgeCases": [
+      "Duplicate words in the corpus must each increment prefix counts.",
+      "Query prefix not present in the Trie -> 0.",
+      "Query longer than any word in the corpus -> 0."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(L_insert + L_query) time and O(L_insert) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Scanning the whole corpus per query takes O(Q * N * L) and times out.",
+      "Store a `prefixCount` counter directly on every Trie node.",
+      "Increment `node.prefixCount` along every character while inserting a word; each query then walks only `len(P)` edges in O(|P|) time."
+    ],
+    "approachSummary": "Augment each Trie node with `prefixCount` incremented on insertion. Every prefix query walks down the Trie in O(|P|) time and reads `node.prefixCount` directly.",
+    "editorialMarkdown": "### Optimal Approach — Counting Trie\n\nWhile inserting each word, increment `node.count += 1` at every traversed character node. To answer a query `P`, walk the characters of `P`; if any edge is missing return `0`, else return `node.count`.\n\n- **Time:** `O(sum(|word|) + sum(|query|))`\n- **Space:** `O(sum(|word|))`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-67-tc-1",
+        "input": "app apple application apply bat batch\n3\napp\nappl\nba",
+        "expectedOutput": "4 3 2",
+        "explanation": "Standard prefix counts",
+        "hidden": false
+      },
+      {
+        "id": "dsa-67-tc-2",
+        "input": "code coder code\n2\ncode\ncodex",
+        "expectedOutput": "3 0",
+        "explanation": "Duplicates + missing query",
+        "hidden": false
+      },
+      {
+        "id": "dsa-67-tc-3",
+        "input": "alpha alphabet alpine\n2\nalp\nalphabets",
+        "expectedOutput": "3 0",
+        "explanation": "Query longer than corpus words",
+        "hidden": true
+      },
+      {
+        "id": "dsa-67-tc-4",
+        "input": "z zz zzz\n3\nz\nzz\nzzz",
+        "expectedOutput": "3 2 1",
+        "explanation": "Nested chain prefixes",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-68",
+    "problemNumber": 68,
+    "title": "Rotting Oranges (Multi-Source Grid BFS)",
+    "slug": "rotting-oranges-grid-bfs",
+    "difficulty": "Medium",
+    "topics": [
+      "Graphs",
+      "BFS",
+      "Queues"
+    ],
+    "subtopic": "Multi-Source BFS",
+    "companies": [
+      "Amazon",
+      "Microsoft",
+      "Google",
+      "Meta"
+    ],
+    "acceptanceRate": 54.6,
+    "timeComplexityHint": "O(R * C)",
+    "spaceComplexityHint": "O(R * C)",
+    "estimatedMinutes": 25,
+    "description": "In an R x C grid, `0` is an empty cell, `1` is a fresh orange, and `2` is a rotten orange. Every minute, any fresh orange 4-directionally adjacent to a rotten orange becomes rotten. Return the minimum minutes until no fresh orange remains, or `-1` if some fresh orange can never be reached.",
+    "inputFormat": "Line 1: two integers R and C.\nNext R lines: C space-separated integers in {0, 1, 2}.",
+    "outputFormat": "Single integer: minimum minutes to rot all fresh oranges, or -1 if impossible.",
+    "constraints": [
+      "1 <= R, C <= 500",
+      "grid[i][j] in {0, 1, 2}"
+    ],
+    "examples": [
+      {
+        "input": "3 3\n2 1 1\n1 1 0\n0 1 1",
+        "output": "4",
+        "explanation": "Rot wave spreads layer by layer and reaches bottom-right in 4 minutes."
+      },
+      {
+        "input": "3 3\n2 1 1\n0 1 1\n1 0 1",
+        "output": "-1",
+        "explanation": "Bottom-left fresh orange is isolated by empty cells and never rots."
+      }
+    ],
+    "edgeCases": [
+      "Zero fresh oranges initially -> return 0 immediately.",
+      "Multiple rotten sources spreading simultaneously.",
+      "Disconnected fresh island -> return -1."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(R * C) time and O(R * C) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Because all rotten oranges spread simultaneously every minute, do NOT run BFS from one source at a time.",
+      "Enqueue ALL initially rotten cells at timestamp `t = 0` and count total `fresh` cells first.",
+      "Run standard 4-directional multi-source BFS decrementing `fresh`; return `maxTime` if `fresh == 0`, else `-1`."
+    ],
+    "approachSummary": "Multi-source BFS initializes the queue with all cells equal to 2 at t=0, spreading level-by-level in O(R*C) time and verifying `fresh == 0` at termination.",
+    "editorialMarkdown": "### Optimal Approach — Multi-Source BFS\n\nEnqueue every cell with value `2` at `time = 0` and count `fresh` (`1`s). Pop `(x, y, t)`, rot adjacent `1`s to `2`, decrement `fresh`, and enqueue `(nx, ny, t + 1)`. After BFS finishes, return `maxTime` if `fresh == 0`, else `-1`.\n\n- **Time:** `O(R * C)`\n- **Space:** `O(R * C)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-68-tc-1",
+        "input": "3 3\n2 1 1\n1 1 0\n0 1 1",
+        "expectedOutput": "4",
+        "explanation": "Reaches all in 4 mins",
+        "hidden": false
+      },
+      {
+        "id": "dsa-68-tc-2",
+        "input": "3 3\n2 1 1\n0 1 1\n1 0 1",
+        "expectedOutput": "-1",
+        "explanation": "Isolated fresh cell",
+        "hidden": false
+      },
+      {
+        "id": "dsa-68-tc-3",
+        "input": "1 2\n0 2",
+        "expectedOutput": "0",
+        "explanation": "No fresh oranges",
+        "hidden": true
+      },
+      {
+        "id": "dsa-68-tc-4",
+        "input": "2 4\n2 1 1 2\n1 1 1 1",
+        "expectedOutput": "2",
+        "explanation": "Dual-source simultaneous wave",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-69",
+    "problemNumber": 69,
+    "title": "Course Schedule II (Lexicographical Topological Order)",
+    "slug": "course-schedule-ii-topological-order",
+    "difficulty": "Medium",
+    "topics": [
+      "Topological Sorting",
+      "Graphs",
+      "BFS",
+      "Heaps and Priority Queues"
+    ],
+    "subtopic": "Kahn's Algorithm With Min-Heap",
+    "companies": [
+      "Amazon",
+      "Google",
+      "Meta",
+      "Microsoft"
+    ],
+    "acceptanceRate": 51.2,
+    "timeComplexityHint": "O((V + E) log V)",
+    "spaceComplexityHint": "O(V + E)",
+    "estimatedMinutes": 25,
+    "description": "There are N courses labeled `0` to `N-1` and M prerequisite pairs `(a, b)` meaning you must complete course `b` before taking course `a`. Return the lexicographically smallest valid course ordering that completes all N courses, or `IMPOSSIBLE` if a cyclic dependency exists.",
+    "inputFormat": "Line 1: two integers N and M.\nNext M lines: two integers `a b` (b must precede a).",
+    "outputFormat": "Space-separated valid course sequence (lexicographically smallest), or `IMPOSSIBLE`.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "0 <= M <= 2 * 10^5",
+      "0 <= a, b < N"
+    ],
+    "examples": [
+      {
+        "input": "4 4\n1 0\n2 0\n3 1\n3 2",
+        "output": "0 1 2 3",
+        "explanation": "Course 0 unlocks 1 and 2; taking 1 before 2 yields lexicographically smallest 0 1 2 3."
+      },
+      {
+        "input": "2 2\n1 0\n0 1",
+        "output": "IMPOSSIBLE",
+        "explanation": "Circular prerequisite 0 <-> 1 makes completion impossible."
+      }
+    ],
+    "edgeCases": [
+      "M = 0 (no prerequisites -> 0 1 ... N-1).",
+      "Disconnected components with independent zero-indegree nodes.",
+      "Self-loop or multi-node cycle -> IMPOSSIBLE."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O((V + E) log V) time and O(V + E) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "A directed graph has a valid topological order if and only if it is a Directed Acyclic Graph (DAG).",
+      "Compute the in-degree of every node and start with all nodes having in-degree 0.",
+      "Use a min-heap instead of a plain queue in Kahn's BFS so ties are always broken by smallest course ID; if output length < N, a cycle exists."
+    ],
+    "approachSummary": "Kahn's algorithm with a min-heap pops the smallest zero-indegree course, decrements neighbor in-degrees, and detects cycles when fewer than N nodes are emitted.",
+    "editorialMarkdown": "### Optimal Approach — Kahn's Algorithm (Min-Heap)\n\nBuild adjacency list `prereq -> course` and `indegree[]`. Push all `indegree == 0` nodes into a min-heap. Pop smallest `u`, append to result, decrement `indegree[v]` for neighbors, and push newly zero-indegree neighbors. If `len(order) < N`, return `IMPOSSIBLE`.\n\n- **Time:** `O((V + E) log V)`\n- **Space:** `O(V + E)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-69-tc-1",
+        "input": "4 4\n1 0\n2 0\n3 1\n3 2",
+        "expectedOutput": "0 1 2 3",
+        "explanation": "Diamond DAG",
+        "hidden": false
+      },
+      {
+        "id": "dsa-69-tc-2",
+        "input": "2 2\n1 0\n0 1",
+        "expectedOutput": "IMPOSSIBLE",
+        "explanation": "2-node cycle",
+        "hidden": false
+      },
+      {
+        "id": "dsa-69-tc-3",
+        "input": "3 0",
+        "expectedOutput": "0 1 2",
+        "explanation": "No edges",
+        "hidden": true
+      },
+      {
+        "id": "dsa-69-tc-4",
+        "input": "4 2\n0 2\n1 3",
+        "expectedOutput": "2 0 3 1",
+        "explanation": "Lexicographical tie-break across components",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-70",
+    "problemNumber": 70,
+    "title": "Parallel Semester Course Completion Time",
+    "slug": "parallel-semester-completion-time",
+    "difficulty": "Medium",
+    "topics": [
+      "Topological Sorting",
+      "Dynamic Programming",
+      "Graphs"
+    ],
+    "subtopic": "DAG Longest Path DP",
+    "companies": [
+      "Google",
+      "Amazon",
+      "Meta",
+      "Uber"
+    ],
+    "acceptanceRate": 63.1,
+    "timeComplexityHint": "O(V + E)",
+    "spaceComplexityHint": "O(V + E)",
+    "estimatedMinutes": 25,
+    "description": "You have N tasks (0..N-1) where task `i` takes `dur[i]` hours. You also have M directed dependencies `u -> v` meaning task `v` cannot begin until task `u` completes. Unlimited independent tasks can run in parallel. Find the minimum total hours to finish all N tasks, or `-1` if a cyclic dependency makes completion impossible.",
+    "inputFormat": "Line 1: two integers N and M.\nLine 2: N space-separated positive integers dur[0..N-1].\nNext M lines: two integers `u v` (u must finish before v starts).",
+    "outputFormat": "Single integer equal to the minimum total completion time, or -1 if cyclic.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "0 <= M <= 2 * 10^5",
+      "1 <= dur[i] <= 10^4"
+    ],
+    "examples": [
+      {
+        "input": "3 2\n3 2 5\n0 2\n1 2",
+        "output": "8",
+        "explanation": "Tasks 0 (3h) and 1 (2h) run in parallel; task 2 starts at t=3 and ends at 3+5=8."
+      },
+      {
+        "input": "3 3\n1 2 3\n0 1\n1 2\n2 0",
+        "output": "-1",
+        "explanation": "Cycle 0->1->2->0 cannot complete."
+      }
+    ],
+    "edgeCases": [
+      "No dependencies (M = 0 -> answer is max(dur)).",
+      "Multiple disconnected DAG chains (answer is max over all sinks).",
+      "Cycle among subset of tasks -> -1."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(V + E) time and O(V + E) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "With unlimited parallelism, a task can start as soon as its LATEST prerequisite finishes.",
+      "Define `finish[v] = dur[v] + max(finish[u] for all u -> v)`.",
+      "Propagate `finish[v] = max(finish[v], finish[u] + dur[v])` in Kahn's topological order; if fewer than N nodes are processed, return -1."
+    ],
+    "approachSummary": "Run Kahn's topological sort while maintaining DP state `finish[v]` = earliest completion time of task v. Relax `finish[v] = max(finish[v], finish[u] + dur[v])` across each edge in O(V + E) time.",
+    "editorialMarkdown": "### Optimal Approach — Topological Sort + DAG DP\n\nInitialize `finish[i] = dur[i]`. Process zero-indegree nodes in a queue: for each edge `u -> v`, update `finish[v] = max(finish[v], finish[u] + dur[v])` and decrement `indeg[v]`. Return `max(finish)` if all `N` nodes were visited, else `-1`.\n\n- **Time:** `O(V + E)`\n- **Space:** `O(V + E)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-70-tc-1",
+        "input": "3 2\n3 2 5\n0 2\n1 2",
+        "expectedOutput": "8",
+        "explanation": "Parallel prerequisites merge",
+        "hidden": false
+      },
+      {
+        "id": "dsa-70-tc-2",
+        "input": "3 3\n1 2 3\n0 1\n1 2\n2 0",
+        "expectedOutput": "-1",
+        "explanation": "Cyclic dependency",
+        "hidden": false
+      },
+      {
+        "id": "dsa-70-tc-3",
+        "input": "4 0\n4 9 2 7",
+        "expectedOutput": "9",
+        "explanation": "All independent",
+        "hidden": true
+      },
+      {
+        "id": "dsa-70-tc-4",
+        "input": "5 4\n2 3 4 1 5\n0 1\n1 2\n0 3\n3 4",
+        "expectedOutput": "9",
+        "explanation": "Two parallel branches (2+3+4=9 vs 2+1+5=8)",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-71",
+    "problemNumber": 71,
+    "title": "Eventual Safe States in Directed Graph",
+    "slug": "eventual-safe-states",
+    "difficulty": "Hard",
+    "topics": [
+      "Topological Sorting",
+      "Graphs",
+      "DFS",
+      "BFS"
+    ],
+    "subtopic": "Reverse Graph Kahn's Pruning",
+    "companies": [
+      "Google",
+      "Amazon",
+      "Meta",
+      "Bloomberg"
+    ],
+    "acceptanceRate": 64.2,
+    "timeComplexityHint": "O(V + E)",
+    "spaceComplexityHint": "O(V + E)",
+    "estimatedMinutes": 30,
+    "description": "In a directed graph of N nodes (0..N-1), a node is a TERMINAL node if it has no outgoing edges. A node is SAFE if every possible path starting from it inevitably reaches a terminal node (never entering a cycle). Return all safe nodes in ascending order, or `NONE` if none exist.",
+    "inputFormat": "Line 1: two integers N and M.\nNext M lines: directed edges `u v`.",
+    "outputFormat": "Space-separated ascending safe node IDs, or `NONE`.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "0 <= M <= 2 * 10^5"
+    ],
+    "examples": [
+      {
+        "input": "7 7\n0 1\n0 2\n1 2\n1 3\n2 5\n3 0\n4 5",
+        "output": "2 4 5 6",
+        "explanation": "5 and 6 are terminal; 2 and 4 lead only to 5; 0, 1, 3 can loop in cycle 0->1->3->0."
+      },
+      {
+        "input": "3 3\n0 1\n1 2\n2 0",
+        "output": "NONE",
+        "explanation": "Every node is trapped in a cycle."
+      }
+    ],
+    "edgeCases": [
+      "Graph with isolated nodes (outdegree 0 -> immediately safe).",
+      "Node that has one safe path and one cyclic path (NOT safe!).",
+      "All nodes in a cycle -> NONE."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(V + E) time and O(V + E) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "A node is safe iff ALL of its outgoing neighbors are safe, starting from terminal nodes with outdegree 0.",
+      "Reverse every edge `u -> v` into `v -> u` and track each node's original `outdegree`.",
+      "Run Kahn's BFS starting from all `outdegree == 0` terminal nodes; every node whose outdegree drops to 0 is guaranteed safe."
+    ],
+    "approachSummary": "Reverse the graph edges and run Kahn's algorithm from terminal nodes (original outdegree 0). Any node whose outgoing edges all lead to already-safe nodes reaches outdegree 0 and is marked safe in O(V + E) time.",
+    "editorialMarkdown": "### Optimal Approach — Reverse Graph Topological Pruning\n\nBuild reverse adjacency `v -> u` and record original `outdeg[u]`. Enqueue all `outdeg[u] == 0` nodes as safe. When popping `u`, decrement `outdeg[prev]` for each reverse neighbor; when `outdeg[prev] == 0`, mark `prev` safe and enqueue.\n\n- **Time:** `O(V + E)`\n- **Space:** `O(V + E)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-71-tc-1",
+        "input": "7 7\n0 1\n0 2\n1 2\n1 3\n2 5\n3 0\n4 5",
+        "expectedOutput": "2 4 5 6",
+        "explanation": "Mixed cycles and sinks",
+        "hidden": false
+      },
+      {
+        "id": "dsa-71-tc-2",
+        "input": "3 3\n0 1\n1 2\n2 0",
+        "expectedOutput": "NONE",
+        "explanation": "Pure cycle",
+        "hidden": false
+      },
+      {
+        "id": "dsa-71-tc-3",
+        "input": "4 0",
+        "expectedOutput": "0 1 2 3",
+        "explanation": "All isolated terminal nodes",
+        "hidden": true
+      },
+      {
+        "id": "dsa-71-tc-4",
+        "input": "4 4\n0 1\n0 2\n1 1\n2 3",
+        "expectedOutput": "2 3",
+        "explanation": "Node 0 can reach self-loop at 1 so 0 is unsafe",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-72",
+    "problemNumber": 72,
+    "title": "Connected Components via Disjoint Set Union",
+    "slug": "connected-components-dsu",
+    "difficulty": "Easy",
+    "topics": [
+      "Disjoint Set Union",
+      "Graphs"
+    ],
+    "subtopic": "Union-Find With Path Compression",
+    "companies": [
+      "Amazon",
+      "LinkedIn",
+      "Google",
+      "Meta"
+    ],
+    "acceptanceRate": 68.9,
+    "timeComplexityHint": "O((V + E) alpha(V))",
+    "spaceComplexityHint": "O(V)",
+    "estimatedMinutes": 15,
+    "description": "Given an undirected network of N servers labeled `0` to `N-1` and M bidirectional links `(u, v)`, compute the number of distinct connected components using Disjoint Set Union (Union-Find).",
+    "inputFormat": "Line 1: two integers N and M.\nNext M lines: two integers `u v` denoting an undirected edge.",
+    "outputFormat": "Single integer equal to the count of connected components.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "0 <= M <= 2 * 10^5",
+      "0 <= u, v < N"
+    ],
+    "examples": [
+      {
+        "input": "5 3\n0 1\n1 2\n3 4",
+        "output": "2",
+        "explanation": "Servers {0,1,2} form component 1 and {3,4} form component 2."
+      },
+      {
+        "input": "5 4\n0 1\n1 2\n2 3\n3 4",
+        "output": "1",
+        "explanation": "All 5 servers form a single connected chain."
+      }
+    ],
+    "edgeCases": [
+      "Zero edges (M = 0 -> answer = N).",
+      "Duplicate edges or cycles (must not double-decrement component count).",
+      "Single server (N = 1, M = 0 -> 1)."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O((V + E) alpha(V)) time and O(V) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Start with `components = N` (each server in its own singleton set).",
+      "Whenever you union two vertices whose roots differ, decrement `components` by 1.",
+      "Use path compression in `find()` and union by rank/size so each operation runs in nearly O(1) amortized `O(alpha(N))` time."
+    ],
+    "approachSummary": "Initialize `components = N` in a Union-Find structure with path compression and union by rank. Decrement `components` only when merging two distinct roots in O((V + E) alpha(V)) time.",
+    "editorialMarkdown": "### Optimal Approach — Disjoint Set Union (Union-Find)\n\nMaintain `parent[i] = i` and `rank[i] = 0` with `components = N`. For each edge `(u, v)`, if `find(u) != find(v)`, attach the lower-rank root under the higher-rank root and decrement `components`.\n\n- **Time:** `O((V + E) * alpha(V))`\n- **Space:** `O(V)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-72-tc-1",
+        "input": "5 3\n0 1\n1 2\n3 4",
+        "expectedOutput": "2",
+        "explanation": "Two components",
+        "hidden": false
+      },
+      {
+        "id": "dsa-72-tc-2",
+        "input": "5 4\n0 1\n1 2\n2 3\n3 4",
+        "expectedOutput": "1",
+        "explanation": "Single component",
+        "hidden": false
+      },
+      {
+        "id": "dsa-72-tc-3",
+        "input": "4 0",
+        "expectedOutput": "4",
+        "explanation": "All isolated",
+        "hidden": true
+      },
+      {
+        "id": "dsa-72-tc-4",
+        "input": "4 4\n0 1\n1 2\n2 0\n0 2",
+        "expectedOutput": "2",
+        "explanation": "Cycle + duplicate edge leaves node 3 isolated",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-73",
+    "problemNumber": 73,
+    "title": "Redundant Network Cable (Cycle Edge Detection)",
+    "slug": "redundant-network-cable",
+    "difficulty": "Medium",
+    "topics": [
+      "Disjoint Set Union",
+      "Graphs"
+    ],
+    "subtopic": "Cycle Detection via DSU",
+    "companies": [
+      "Google",
+      "Amazon",
+      "Meta",
+      "Cisco"
+    ],
+    "acceptanceRate": 63.7,
+    "timeComplexityHint": "O(N alpha(N))",
+    "spaceComplexityHint": "O(N)",
+    "estimatedMinutes": 20,
+    "description": "A tree of N nodes (1-indexed: 1..N) had one extra undirected edge added, creating exactly one cycle. Given the N edges in input order, return the edge `(u, v)` that closes the cycle (the redundant edge that, if removed, restores a valid tree).",
+    "inputFormat": "Line 1: integer N.\nNext N lines: undirected edge `u v` (1 <= u, v <= N).",
+    "outputFormat": "Two space-separated integers `u v` representing the redundant edge.",
+    "constraints": [
+      "3 <= N <= 10^5",
+      "1 <= u < v <= N",
+      "Graph is connected with exactly N edges and 1 cycle."
+    ],
+    "examples": [
+      {
+        "input": "3\n1 2\n1 3\n2 3",
+        "output": "2 3",
+        "explanation": "Adding (2,3) connects two nodes already linked via node 1."
+      },
+      {
+        "input": "5\n1 2\n2 3\n3 4\n1 4\n1 5",
+        "output": "1 4",
+        "explanation": "(1,4) completes cycle 1-2-3-4-1; (1,5) attaches a leaf."
+      }
+    ],
+    "edgeCases": [
+      "Cycle edge appears in the middle of the edge list, not necessarily last.",
+      "Large N = 10^5 requiring near-constant amortized union/find.",
+      "1-indexed node numbering."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(N alpha(N)) time and O(N) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "A tree has no cycles: adding an edge between two vertices already in the same connected component creates a cycle.",
+      "Process edges one by one using Disjoint Set Union.",
+      "The first edge `(u, v)` where `find(u) == find(v)` is the exact redundant edge."
+    ],
+    "approachSummary": "Process edges sequentially with Union-Find. Because exactly one extra edge was added to a tree, the unique edge whose endpoints already share the same root (`find(u) == find(v)`) is the redundant edge in O(N alpha(N)) time.",
+    "editorialMarkdown": "### Optimal Approach — Sequential DSU Cycle Check\n\nFor each edge `(u, v)`: if `find(u) == find(v)`, return `u v`; otherwise union their sets.\n\n- **Time:** `O(N * alpha(N))`\n- **Space:** `O(N)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-73-tc-1",
+        "input": "3\n1 2\n1 3\n2 3",
+        "expectedOutput": "2 3",
+        "explanation": "Triangle cycle",
+        "hidden": false
+      },
+      {
+        "id": "dsa-73-tc-2",
+        "input": "5\n1 2\n2 3\n3 4\n1 4\n1 5",
+        "expectedOutput": "1 4",
+        "explanation": "Cycle edge before final leaf edge",
+        "hidden": false
+      },
+      {
+        "id": "dsa-73-tc-3",
+        "input": "4\n1 2\n2 3\n3 1\n3 4",
+        "expectedOutput": "3 1",
+        "explanation": "Early triangle cycle",
+        "hidden": true
+      },
+      {
+        "id": "dsa-73-tc-4",
+        "input": "4\n1 4\n2 4\n3 4\n1 3",
+        "expectedOutput": "1 3",
+        "explanation": "Star plus chord",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-74",
+    "problemNumber": 74,
+    "title": "Minimum Spanning Fiber Network (Kruskal MST)",
+    "slug": "minimum-spanning-fiber-network",
+    "difficulty": "Medium",
+    "topics": [
+      "Disjoint Set Union",
+      "Advanced Graph Algorithms",
+      "Graphs",
+      "Greedy Algorithms"
+    ],
+    "subtopic": "Kruskal's MST",
+    "companies": [
+      "Amazon",
+      "Google",
+      "Uber",
+      "Meta"
+    ],
+    "acceptanceRate": 61.5,
+    "timeComplexityHint": "O(E log E)",
+    "spaceComplexityHint": "O(V)",
+    "estimatedMinutes": 25,
+    "description": "Given N data centers (0..N-1) and M candidate bidirectional fiber links `(u, v, cost)`, find the minimum total cost to connect all N data centers into a single connected network, or `-1` if it is impossible to connect all centers.",
+    "inputFormat": "Line 1: two integers N and M.\nNext M lines: three integers `u v cost`.",
+    "outputFormat": "Single integer: minimum spanning tree total cost, or -1 if disconnected.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "0 <= M <= 2 * 10^5",
+      "1 <= cost <= 10^6"
+    ],
+    "examples": [
+      {
+        "input": "4 5\n0 1 10\n0 2 6\n0 3 5\n1 3 15\n2 3 4",
+        "output": "19",
+        "explanation": "Select edges (2,3)=4, (0,3)=5, (0,1)=10 -> total cost 19."
+      },
+      {
+        "input": "4 2\n0 1 3\n2 3 5",
+        "output": "-1",
+        "explanation": "Only 2 edges exist; at least N-1=3 edges are required to span 4 nodes."
+      }
+    ],
+    "edgeCases": [
+      "Disconnected graph -> return -1.",
+      "N = 1 with M = 0 -> cost is 0.",
+      "Parallel edges of different weights between the same pair of nodes."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(E log E) time and O(V) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "A spanning tree of N nodes uses exactly N - 1 edges and contains no cycles.",
+      "Sort all edges in ascending order of cost so cheaper links are considered first.",
+      "Use Disjoint Set Union (Kruskal's algorithm) to add an edge iff its endpoints are not yet connected; stop once `used == N - 1`."
+    ],
+    "approachSummary": "Kruskal's algorithm sorts edges by ascending weight and greedily merges distinct components via Union-Find until N-1 edges are chosen (or returns -1 if fewer than N-1 exist).",
+    "editorialMarkdown": "### Optimal Approach — Kruskal's Minimum Spanning Tree\n\n1. Sort all `M` edges by `cost` ascending.\n2. Initialize DSU for `0..N-1`.\n3. For each `(cost, u, v)`: if `find(u) != find(v)`, union them, add `cost` to `total`, increment `used`.\n4. Return `total` if `used == N - 1`, else `-1`.\n\n- **Time:** `O(E log E)`\n- **Space:** `O(V)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-74-tc-1",
+        "input": "4 5\n0 1 10\n0 2 6\n0 3 5\n1 3 15\n2 3 4",
+        "expectedOutput": "19",
+        "explanation": "Classic 4-node MST",
+        "hidden": false
+      },
+      {
+        "id": "dsa-74-tc-2",
+        "input": "4 2\n0 1 3\n2 3 5",
+        "expectedOutput": "-1",
+        "explanation": "Disconnected clusters",
+        "hidden": false
+      },
+      {
+        "id": "dsa-74-tc-3",
+        "input": "1 0",
+        "expectedOutput": "0",
+        "explanation": "Single node MST",
+        "hidden": true
+      },
+      {
+        "id": "dsa-74-tc-4",
+        "input": "3 4\n0 1 10\n0 1 2\n1 2 3\n0 2 8",
+        "expectedOutput": "5",
+        "explanation": "Parallel edges pick cheaper link",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-75",
+    "problemNumber": 75,
+    "title": "Network Signal Broadcast Delay (Dijkstra)",
+    "slug": "network-signal-broadcast-delay",
+    "difficulty": "Medium",
+    "topics": [
+      "Advanced Graph Algorithms",
+      "Graphs",
+      "Heaps and Priority Queues"
+    ],
+    "subtopic": "Dijkstra's Shortest Path",
+    "companies": [
+      "Google",
+      "Amazon",
+      "Meta",
+      "Uber"
+    ],
+    "acceptanceRate": 54.9,
+    "timeComplexityHint": "O((V + E) log V)",
+    "spaceComplexityHint": "O(V + E)",
+    "estimatedMinutes": 25,
+    "description": "A directed network has N nodes labeled `1` to `N` and M weighted links `(u, v, w)` where `w >= 0` is the transmission latency in milliseconds. A signal originates at node `K`. Return the minimum time required for ALL N nodes to receive the signal, or `-1` if at least one node is unreachable.",
+    "inputFormat": "Line 1: three integers N, M, and K (source node, 1-indexed).\nNext M lines: three integers `u v w` (directed edge with non-negative latency w).",
+    "outputFormat": "Single integer: maximum shortest-path latency from K to any node, or -1 if unreachable.",
+    "constraints": [
+      "1 <= N <= 10^4",
+      "0 <= M <= 10^5",
+      "1 <= K <= N",
+      "0 <= w <= 10^4"
+    ],
+    "examples": [
+      {
+        "input": "4 3 2\n2 1 1\n2 3 1\n3 4 1",
+        "output": "2",
+        "explanation": "Node 2->1 (1ms), 2->3 (1ms), 2->3->4 (2ms); all nodes reached by 2ms."
+      },
+      {
+        "input": "2 1 2\n1 2 1",
+        "output": "-1",
+        "explanation": "Edge goes 1->2 only; signal from 2 cannot reach node 1."
+      }
+    ],
+    "edgeCases": [
+      "Unreachable node -> return -1.",
+      "Zero-weight links (`w = 0`).",
+      "Stale entries in priority queue (skip when `d > dist[u]`)."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O((V + E) log V) time and O(V + E) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "All edge weights are non-negative, so Dijkstra's algorithm computes exact shortest paths from source K.",
+      "Use a min-heap ordered by `(currentDist, node)` and discard popped entries where `d > dist[u]`.",
+      "Once Dijkstra finishes, the broadcast finishes at `max(dist[1..N])` (or `-1` if any `dist[i]` remains infinity)."
+    ],
+    "approachSummary": "Run priority-queue Dijkstra from source K to find `dist[1..N]`. Return `max(dist[1..N])` if all nodes are finite, else `-1` in O((V + E) log V) time.",
+    "editorialMarkdown": "### Optimal Approach — Priority-Queue Dijkstra\n\nInitialize `dist[K] = 0` and all others to `INF`. Push `(0, K)` to a min-heap. Pop `(d, u)`, skip if `d > dist[u]`, and relax every outgoing edge `(v, w)`. Answer is `max(dist[1..N])` or `-1` if unreachable.\n\n- **Time:** `O((V + E) log V)`\n- **Space:** `O(V + E)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-75-tc-1",
+        "input": "4 3 2\n2 1 1\n2 3 1\n3 4 1",
+        "expectedOutput": "2",
+        "explanation": "All 4 nodes reached in 2ms",
+        "hidden": false
+      },
+      {
+        "id": "dsa-75-tc-2",
+        "input": "2 1 2\n1 2 1",
+        "expectedOutput": "-1",
+        "explanation": "Directed edge blocks node 1",
+        "hidden": false
+      },
+      {
+        "id": "dsa-75-tc-3",
+        "input": "3 3 1\n1 2 10\n1 3 2\n3 2 3",
+        "expectedOutput": "5",
+        "explanation": "Indirect path 1->3->2 (5) beats direct 1->2 (10)",
+        "hidden": true
+      },
+      {
+        "id": "dsa-75-tc-4",
+        "input": "1 0 1",
+        "expectedOutput": "0",
+        "explanation": "Single node network",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-76",
+    "problemNumber": 76,
+    "title": "Cheapest Flight Within K Stops (Bounded Bellman-Ford)",
+    "slug": "cheapest-flight-within-k-stops",
+    "difficulty": "Medium",
+    "topics": [
+      "Advanced Graph Algorithms",
+      "Graphs",
+      "Dynamic Programming"
+    ],
+    "subtopic": "K-Edge Relaxed Bellman-Ford",
+    "companies": [
+      "Airbnb",
+      "Google",
+      "Amazon",
+      "Uber"
+    ],
+    "acceptanceRate": 39.8,
+    "timeComplexityHint": "O(K * E)",
+    "spaceComplexityHint": "O(V)",
+    "estimatedMinutes": 30,
+    "description": "There are N cities (0..N-1) connected by M directed flights `(from, to, price)`. Find the cheapest total price from `src` to `dst` using AT MOST `K` intermediate stops (i.e., at most `K + 1` flight legs), or `-1` if no such route exists.",
+    "inputFormat": "Line 1: five integers N, M, src, dst, K.\nNext M lines: three integers `from to price`.",
+    "outputFormat": "Single integer equal to the minimum price within K stops, or -1 if impossible.",
+    "constraints": [
+      "1 <= N <= 500",
+      "0 <= M <= 10^4",
+      "0 <= K < N",
+      "1 <= price <= 10^5"
+    ],
+    "examples": [
+      {
+        "input": "4 5 0 3 1\n0 1 100\n1 2 100\n2 0 100\n1 3 600\n2 3 200",
+        "output": "700",
+        "explanation": "0->1->3 costs 700 (1 stop). 0->1->2->3 costs 400 but needs 2 stops (>1)."
+      },
+      {
+        "input": "3 3 0 2 0\n0 1 100\n1 2 100\n0 2 500",
+        "output": "500",
+        "explanation": "With K=0 stops allowed, only direct flight 0->2 (500) is valid."
+      }
+    ],
+    "edgeCases": [
+      "K = 0 (direct flights only).",
+      "Cheaper route exceeds stop budget K.",
+      "Unreachable destination -> -1."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(K * E) time and O(V) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Standard Dijkstra can discard a more expensive path that uses fewer stops and would be the only valid path later.",
+      "Run exactly `K + 1` rounds of edge relaxation (Bellman-Ford).",
+      "CRITICAL: copy `dist` into `nextDist` each round so a single iteration never chains multiple edges in the same round."
+    ],
+    "approachSummary": "Bounded Bellman-Ford performs exactly K+1 synchronous relaxation rounds using a copy `nextDist = dist[:]` per iteration, guaranteeing paths use at most K+1 edges in O(K * E) time.",
+    "editorialMarkdown": "### Optimal Approach — K+1 Round Bellman-Ford\n\nInitialize `dist[src] = 0`, others `INF`. Repeat `K + 1` times:\n- Copy `nxt = dist.clone()`.\n- For every flight `(u, v, w)`: if `dist[u] + w < nxt[v]`, set `nxt[v] = dist[u] + w`.\n- Set `dist = nxt`.\n\n- **Time:** `O(K * E)`\n- **Space:** `O(V)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-76-tc-1",
+        "input": "4 5 0 3 1\n0 1 100\n1 2 100\n2 0 100\n1 3 600\n2 3 200",
+        "expectedOutput": "700",
+        "explanation": "1-stop budget filters cheaper 2-stop route",
+        "hidden": false
+      },
+      {
+        "id": "dsa-76-tc-2",
+        "input": "3 3 0 2 0\n0 1 100\n1 2 100\n0 2 500",
+        "expectedOutput": "500",
+        "explanation": "Direct flight only (K=0)",
+        "hidden": false
+      },
+      {
+        "id": "dsa-76-tc-3",
+        "input": "3 2 0 2 0\n0 1 50\n1 2 50",
+        "expectedOutput": "-1",
+        "explanation": "No direct route with K=0",
+        "hidden": true
+      },
+      {
+        "id": "dsa-76-tc-4",
+        "input": "4 5 0 3 2\n0 1 100\n1 2 100\n2 0 100\n1 3 600\n2 3 200",
+        "expectedOutput": "400",
+        "explanation": "K=2 unlocks cheaper 2-stop path",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "dsa-77",
+    "problemNumber": 77,
+    "title": "Counting Set Bits From 0 to N",
+    "slug": "counting-set-bits-0-to-n",
+    "difficulty": "Easy",
+    "topics": [
+      "Bit Manipulation",
+      "Dynamic Programming"
+    ],
+    "subtopic": "Bitwise DP Recurrence",
+    "companies": [
+      "Amazon",
+      "Google",
+      "Microsoft",
+      "Apple"
+    ],
+    "acceptanceRate": 78.4,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(N)",
+    "estimatedMinutes": 15,
+    "description": "Given a non-negative integer N, return an array `ans` of length N + 1 where `ans[i]` is the number of `1` bits (Hamming weight) in the binary representation of `i`, for every `0 <= i <= N`, in strictly O(N) time.",
+    "inputFormat": "Single integer N.",
+    "outputFormat": "N + 1 space-separated integers representing set-bit counts for 0, 1, ..., N.",
+    "constraints": [
+      "0 <= N <= 10^5"
+    ],
+    "examples": [
+      {
+        "input": "5",
+        "output": "0 1 1 2 1 2",
+        "explanation": "Binary: 0->0, 1->1, 10->1, 11->2, 100->1, 101->2."
+      },
+      {
+        "input": "2",
+        "output": "0 1 1",
+        "explanation": "0 has 0 set bits; 1 and 2 each have 1 set bit."
+      }
+    ],
+    "edgeCases": [
+      "N = 0 -> output `0`.",
+      "Powers of two (1, 2, 4, 8) each have exactly 1 set bit.",
+      "Must run in linear O(N) without O(log i) popcount loops."
+    ],
+    "acceptanceCriteria": [
+      "Passes all public examples and confidential hidden test cases with exact output.",
+      "Runs within O(N) time and O(N) space across maximum constraints.",
+      "Handles all listed boundary and degenerate inputs cleanly."
+    ],
+    "hints": [
+      "Observe how the binary representation of `i` relates to `i / 2` (`i >> 1`).",
+      "Shifting `i` right by 1 drops only its least significant bit `(i & 1)`.",
+      "Therefore `dp[i] = dp[i >> 1] + (i & 1)` computes every entry in O(1) time from an already-computed smaller value."
+    ],
+    "approachSummary": "Bitwise DP recurrence `dp[i] = dp[i >> 1] + (i & 1)` (or `dp[i & (i - 1)] + 1`) computes all N+1 popcounts in strictly O(N) time.",
+    "editorialMarkdown": "### Optimal Approach — Bitwise DP\n\nRight-shifting `i` by 1 drops the last bit `(i & 1)`, leaving `i >> 1` whose popcount is already stored in `dp[i >> 1]`. Hence `dp[i] = dp[i >> 1] + (i & 1)`.\n\n- **Time:** `O(N)`\n- **Space:** `O(N)`",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "dsa-77-tc-1",
+        "input": "5",
+        "expectedOutput": "0 1 1 2 1 2",
+        "explanation": "0 through 5",
+        "hidden": false
+      },
+      {
+        "id": "dsa-77-tc-2",
+        "input": "2",
+        "expectedOutput": "0 1 1",
+        "explanation": "0 through 2",
+        "hidden": false
+      },
+      {
+        "id": "dsa-77-tc-3",
+        "input": "0",
+        "expectedOutput": "0",
+        "explanation": "N=0 edge case",
+        "hidden": true
+      },
+      {
+        "id": "dsa-77-tc-4",
+        "input": "8",
+        "expectedOutput": "0 1 1 2 1 2 2 3 1",
+        "explanation": "Includes power-of-two drop at 8",
+        "hidden": true
+      }
+    ]
+  }
+]

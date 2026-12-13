@@ -48,15 +48,23 @@ class PostgresTestcontainersIT {
                 Integer.class
         );
         Integer planCount = jdbc.queryForObject("SELECT COUNT(*) FROM subscription_plans", Integer.class);
+        Integer dsaTopics = jdbc.queryForObject("SELECT COUNT(*) FROM dsa_topics", Integer.class);
         Integer dsaCount = jdbc.queryForObject("SELECT COUNT(*) FROM dsa_problems", Integer.class);
+        Integer aptTests = jdbc.queryForObject("SELECT COUNT(*) FROM aptitude_tests", Integer.class);
+        Integer roadmaps = jdbc.queryForObject("SELECT COUNT(*) FROM career_roadmaps", Integer.class);
+        Integer contests = jdbc.queryForObject("SELECT COUNT(*) FROM coding_contests", Integer.class);
         Integer subjectCount = jdbc.queryForObject("SELECT COUNT(*) FROM subjects", Integer.class);
         Integer sdProblemCount = jdbc.queryForObject("SELECT COUNT(*) FROM system_design_problems", Integer.class);
 
         assertThat(pgVersion).containsIgnoringCase("PostgreSQL");
-        assertThat(migrationCount).isGreaterThanOrEqualTo(4);
+        assertThat(migrationCount).isGreaterThanOrEqualTo(5);
         assertThat(planCount).isGreaterThanOrEqualTo(5);
-        assertThat(dsaCount).isGreaterThanOrEqualTo(12);
+        assertThat(aptTests).isGreaterThanOrEqualTo(940);
+        assertThat(roadmaps).isEqualTo(4);
+        assertThat(dsaTopics).isEqualTo(27);
+        assertThat(dsaCount).isGreaterThanOrEqualTo(81);
+        assertThat(contests).isGreaterThanOrEqualTo(3);
         assertThat(subjectCount).isGreaterThanOrEqualTo(9);
-        assertThat(sdProblemCount).isGreaterThanOrEqualTo(8);
+        assertThat(sdProblemCount).isGreaterThanOrEqualTo(19);
     }
 }

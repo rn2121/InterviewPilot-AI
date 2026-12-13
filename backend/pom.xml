@@ -23,6 +23,7 @@
         <springdoc.version>2.6.0</springdoc.version>
         <razorpay.version>1.4.10</razorpay.version>
         <awssdk.version>2.29.29</awssdk.version>
+        <pdfbox.version>3.0.3</pdfbox.version>
     </properties>
 
     <dependencies>
@@ -117,6 +118,13 @@
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>s3</artifactId>
             <version>${awssdk.version}</version>
+        </dependency>
+
+        <!-- Apache PDFBox 3.x for real PDF resume extraction and encrypted/corrupted PDF detection -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>${pdfbox.version}</version>
         </dependency>
 
         <!-- Local-dev / non-Docker test DB in PostgreSQL compatibility mode -->

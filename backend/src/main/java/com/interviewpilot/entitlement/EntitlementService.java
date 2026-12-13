@@ -111,22 +111,25 @@ public class EntitlementService {
             return new AccessCheckResult(false, "PAID_LOCKED", contentId, normType, "No remaining AI Mock Interview credits");
         }
 
-        // 2. Check direct user-scoped entitlement for exact contentId
+        // 2. Check direct user-scoped entitlement for exact contentId (active direct entitlement wins immediately)
         List<EntitlementEntity> directRecords = entitlementRepository.findByUserIdAndContentIdOrderByGrantedAtDesc(userId, contentId);
+        String directFailureStatus = null;
+        String directFailureReason = null;
         if (!directRecords.isEmpty()) {
             EntitlementEntity latest = directRecords.getFirst();
             if ("ACTIVE".equals(latest.getStatus())) {
                 if (latest.getExpiresAt() == null || now.isBefore(latest.getExpiresAt())) {
                     return new AccessCheckResult(true, "PURCHASED_UNLOCKED", contentId, normType, "Direct entitlement active");
                 }
-                return new AccessCheckResult(false, "SUBSCRIPTION_EXPIRED", contentId, normType, "Entitlement has expired");
-            }
-            if ("REVOKED".equals(latest.getStatus())) {
-                return new AccessCheckResult(false, "REVOKED", contentId, normType, "Entitlement was revoked");
+                directFailureStatus = "SUBSCRIPTION_EXPIRED";
+                directFailureReason = "Entitlement has expired";
+            } else if ("REVOKED".equals(latest.getStatus())) {
+                directFailureStatus = "REVOKED";
+                directFailureReason = "Entitlement was revoked";
             }
         }
 
-        // 3. Active Pro subscription unlocks all non-pack paid modules
+        // 3. Active Pro subscription unlocks all non-pack paid modules (even if an older individual purchase was revoked)
         if (!"interview_pack".equals(normType) && hasActiveProSubscription(userId)) {
             return new AccessCheckResult(true, "PURCHASED_UNLOCKED", contentId, normType, "Included in InterviewPilot Pro");
         }
@@ -134,6 +137,10 @@ public class EntitlementService {
         // 4. Complete Aptitude Test Pass unlocks all paid aptitude tests
         if ("aptitude_test".equals(normType) && isContentDirectlyActive(userId, "aptitude-all-pass", now)) {
             return new AccessCheckResult(true, "PURCHASED_UNLOCKED", contentId, normType, "Included in Complete Aptitude Test Pass");
+        }
+
+        if (directFailureStatus != null) {
+            return new AccessCheckResult(false, directFailureStatus, contentId, normType, directFailureReason);
         }
 
         return new AccessCheckResult(false, "PAID_LOCKED", contentId, normType, "Payment required to unlock this content");

@@ -12,14 +12,14 @@ echo "=== 2. Required Deployment Files Presence ==="
 for f in \
   docker-compose.prod.yml \
   docker-compose.yml \
-  Dockerfile.frontend \
+  frontend/Dockerfile \
   backend/Dockerfile \
   deploy/nginx/default.conf \
   deploy/nginx/default-tls.conf \
   deploy/nginx/shared_locations.inc \
   .env.production.example \
-  playwright.config.ts \
-  e2e/full-saas-journeys.spec.ts; do
+  frontend/playwright.config.ts \
+  frontend/e2e/full-saas-journeys.spec.ts; do
   [ -f "$f" ] || { echo "  FAIL: Missing $f"; exit 1; }
   echo "  PASS: $f"
 done
@@ -49,11 +49,13 @@ assert "REDISCLI_AUTH" in redis, "redis healthcheck must use REDISCLI_AUTH (not 
 assert "SPRING_PROFILES_ACTIVE: prod" in backend, "backend must run with prod profile"
 assert "healthcheck:" in pg and "healthcheck:" in redis and "healthcheck:" in backend and "healthcheck:" in frontend, "All 4 core services must define healthchecks"
 
-# Verify every backend env placeholder in application.yml is accounted for in docker-compose.prod.yml or intentionally defaulted
+# Verify every backend env placeholder in application.yml is accounted for in docker-compose.prod.yml
+# (excluding nested datasource fallback tokens superseded by explicit SPRING_DATASOURCE_* variables)
 app_yml = pathlib.Path("backend/src/main/resources/application.yml").read_text()
 app_vars = set(re.findall(r"\$\{([A-Z0-9_]+)", app_yml))
+datasource_fallbacks = {"DB_HOST", "DB_PORT", "DB_NAME", "DB_USERNAME", "DB_PASSWORD", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"}
 prod_vars = set(re.findall(r"\b([A-Z][A-Z0-9_]+):", backend))
-missing = sorted(app_vars - prod_vars)
+missing = sorted((app_vars - datasource_fallbacks) - prod_vars)
 assert not missing, f"Missing backend env mappings in docker-compose.prod.yml: {missing}"
 
 # Verify Nginx snippets referenced exist
@@ -77,9 +79,9 @@ print("  PASS: Nginx HTTP, Direct TLS 1.2/1.3, 301 redirect, /api, /ws, SPA & se
 PY
 
 echo "=== 4. Docker Compose Live Config Validation ==="
-if command -v docker >/dev/null 2>&1; then
+if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   docker compose -f docker-compose.prod.yml --env-file .env.production.example config --quiet
   echo "  PASS: docker compose config validated cleanly"
 else
-  echo "  BLOCKED: docker binary is not installed on this host (run 'docker compose -f docker-compose.prod.yml --env-file .env.production config' on staging host)"
+  echo "  SKIPPED: docker compose plugin not available in this environment (run 'docker compose -f docker-compose.prod.yml --env-file .env.production config' on staging host)"
 fi

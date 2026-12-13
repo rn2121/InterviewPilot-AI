@@ -1,0 +1,1037 @@
+[
+  {
+    "id": "lld-pattern-strategy",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-strategy",
+    "categoryGroup": "Behavioral Patterns",
+    "title": "Strategy Pattern",
+    "difficulty": "Beginner",
+    "readMinutes": 13,
+    "sortOrder": 33,
+    "summary": "Encapsulate interchangeable algorithms behind a clean interface so callers swap behavior dynamically at runtime.",
+    "content": {
+      "introduction": "Strategy defines a family of interchangeable algorithms, encapsulates each one in its own class, and lets the client swap them dynamically at runtime without modifying the context class.",
+      "whatItMeans": "Instead of writing `if (mode.equals(\"FASTEST\")) ... else if (mode.equals(\"CHEAPEST\")) ...` inside `RoutePlanner`, you extract `RouteStrategy` and inject `FastestRouteStrategy`, `CheapestRouteStrategy`, or `ScenicRouteStrategy` as needed.",
+      "whyImportant": "Strategy is the #1 most frequently applied pattern in real-world LLD interviews (Pricing, Spot Allocation, Driver Matching, Split Calculation, Sorting, Rate Limiting).",
+      "howItWorks": [
+        "Define a focused Strategy interface (`PricingStrategy`, `MatchingStrategy`).",
+        "Implement each algorithm variation in its own cohesive concrete class.",
+        "Hold a Strategy reference inside the Context (`FareService`) via Constructor or Method Injection and delegate execution to it."
+      ],
+      "whenToUse": [
+        "Multiple interchangeable ways to perform the same task (pricing rules, eviction policies LRU/LFU, dispatch algorithms, payment methods)."
+      ],
+      "whenNotToUse": [
+        "When there is only one algorithm that will realistically never vary."
+      ],
+      "realWorldAnalogy": "Choosing transport to the airport: Car, Metro, or Cab are interchangeable strategies accomplishing the exact same goal with different speed/cost trade-offs.",
+      "realWorldExamples": [
+        "`java.util.Comparator<T>` passed to `Collections.sort(list, comparator)`.",
+        "Parking Lot `SpotAllocationStrategy` (NearestGate vs LeastLoadedFloor) and Splitwise `SplitStrategy` (Equal, Exact, Percentage)."
+      ],
+      "diagrams": [
+        {
+          "title": "Strategy Pattern UML Class Diagram — Ride Driver Matching",
+          "caption": "RideDispatcher delegates selection to any pluggable DriverMatchingStrategy implementation.",
+          "mermaid": "classDiagram\n    class RideDispatcher {\n        -DriverMatchingStrategy strategy\n        +assignDriver(RideRequest req, List~Driver~ drivers) Driver\n    }\n    class DriverMatchingStrategy {\n        <<interface>>\n        +selectDriver(RideRequest req, List~Driver~ drivers) Driver\n    }\n    class NearestDriverStrategy {\n        +selectDriver(RideRequest req, List~Driver~ drivers) Driver\n    }\n    class HighestRatedStrategy {\n        +selectDriver(RideRequest req, List~Driver~ drivers) Driver\n    }\n    RideDispatcher o-- DriverMatchingStrategy\n    DriverMatchingStrategy <|.. NearestDriverStrategy\n    DriverMatchingStrategy <|.. HighestRatedStrategy"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Pluggable Splitwise SplitStrategy",
+          "language": "java",
+          "filename": "SplitStrategy.java",
+          "code": "import java.util.List;\nimport java.util.Map;\nimport java.util.HashMap;\n\npublic interface SplitStrategy {\n    Map<String, Long> computeSharesPaise(long totalPaise, List<String> participants);\n}\n\npublic final class EqualSplitStrategy implements SplitStrategy {\n    @Override\n    public Map<String, Long> computeSharesPaise(long totalPaise, List<String> participants) {\n        long base = totalPaise / participants.size();\n        long remainder = totalPaise % participants.size();\n        Map<String, Long> shares = new HashMap<>();\n        for (int i = 0; i < participants.size(); i++) {\n            shares.put(participants.get(i), base + (i < remainder ? 1 : 0));\n        }\n        return shares;\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Eliminates conditional branches and upholds Open/Closed & Single Responsibility Principles.",
+        "Algorithms are individually unit-testable in isolation."
+      ],
+      "disadvantages": [
+        "Clients must know which concrete strategy to choose (often simplified using a Factory)."
+      ],
+      "commonMistakes": [
+        "Confusing Strategy with State: in Strategy, the caller selects an algorithm externally; in State, states transition internally based on lifecycle events."
+      ],
+      "interviewRelevance": "Expect to apply Strategy in almost every LLD case study — always explain WHY it protects OCP.",
+      "keyTakeaways": [
+        "Strategy swaps HOW an operation is computed without changing the Context class.",
+        "Pairs naturally with Factory to resolve strategies from config/input."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Strategy Pattern",
+          "url": "https://refactoring.guru/design-patterns/strategy",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-observer",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-observer",
+    "categoryGroup": "Behavioral Patterns",
+    "title": "Observer Pattern (Publish–Subscribe)",
+    "difficulty": "Beginner",
+    "readMinutes": 12,
+    "sortOrder": 34,
+    "summary": "Notify multiple decoupled subscribers automatically whenever a subject’s state changes.",
+    "content": {
+      "introduction": "Observer defines a one-to-many dependency so that when one object (the Subject/Publisher) changes state, all registered dependents (Observers/Listeners) are notified automatically.",
+      "whatItMeans": "When an order transitions to `DELIVERED`, the Billing ledger, Customer push notifier, Analytics tracker, and Loyalty engine all need to react — without `OrderService` hardcoding references to every downstream consumer.",
+      "whyImportant": "Decouples event producers from event consumers so new listeners can subscribe or unsubscribe dynamically without modifying the publisher.",
+      "howItWorks": [
+        "Define an Observer interface (`OrderEventListener` with `onOrderEvent(OrderEvent event)`).",
+        "Maintain a thread-safe subscriber collection (`CopyOnWriteArrayList<OrderEventListener>`) inside the Subject.",
+        "Expose `subscribe()`, `unsubscribe()`, and `notifyAll(event)` — isolate exceptions per listener so one failing subscriber never blocks others."
+      ],
+      "whenToUse": [
+        "Live UI boards (Parking Lot DisplayBoard), Order/Ride status updates, Stock Price alerts, Inventory restock notifications."
+      ],
+      "whenNotToUse": [
+        "When subscribers must execute in a strict transactional order or when long event chains cause hard-to-trace cascading side effects."
+      ],
+      "realWorldAnalogy": "Subscribing to a YouTube channel or newsletter: you opt in once, receive every new issue automatically, and can unsubscribe anytime without the creator editing their publishing process.",
+      "realWorldExamples": [
+        "Spring `ApplicationEventPublisher` & `@EventListener`.",
+        "Parking Lot `DisplayBoard` observers updating free-spot counts automatically when cars enter/exit."
+      ],
+      "diagrams": [
+        {
+          "title": "Observer Pattern UML Class Diagram — Order Status Events",
+          "caption": "OrderPublisher broadcasts immutable OrderEvent objects to registered OrderListener implementations.",
+          "mermaid": "classDiagram\n    class OrderPublisher {\n        -List~OrderListener~ listeners\n        +subscribe(OrderListener l) void\n        +unsubscribe(OrderListener l) void\n        +publish(OrderEvent evt) void\n    }\n    class OrderListener {\n        <<interface>>\n        +onEvent(OrderEvent evt) void\n    }\n    class CustomerPushListener {\n        +onEvent(OrderEvent evt) void\n    }\n    class AnalyticsListener {\n        +onEvent(OrderEvent evt) void\n    }\n    OrderPublisher o-- OrderListener : notifies\n    OrderListener <|.. CustomerPushListener\n    OrderListener <|.. AnalyticsListener"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Thread-Safe Fault-Isolated Observer Publisher",
+          "language": "java",
+          "filename": "OrderEventPublisher.java",
+          "code": "import java.util.List;\nimport java.util.concurrent.CopyOnWriteArrayList;\n\npublic record OrderEvent(String orderId, String newStatus) {}\n\npublic interface OrderEventListener {\n    void onEvent(OrderEvent event);\n}\n\npublic final class OrderEventPublisher {\n    private final List<OrderEventListener> listeners = new CopyOnWriteArrayList<>();\n\n    public void subscribe(OrderEventListener listener) { listeners.add(listener); }\n    public void unsubscribe(OrderEventListener listener) { listeners.remove(listener); }\n\n    public void publish(OrderEvent event) {\n        for (OrderEventListener listener : listeners) {\n            try {\n                listener.onEvent(event);\n            } catch (RuntimeException ex) {\n                // Fault isolation: one bad subscriber never starves remaining listeners\n                System.err.println(\"Listener failed: \" + ex.getMessage());\n            }\n        }\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Loose coupling between publisher and subscribers; new listeners obey OCP."
+      ],
+      "disadvantages": [
+        "Memory leaks (\"lapsed listener problem\") if short-lived listeners forget to unsubscribe; synchronous listeners can slow down the publisher."
+      ],
+      "commonMistakes": [
+        "Not using `CopyOnWriteArrayList` (causing `ConcurrentModificationException`) and not catching subscriber exceptions."
+      ],
+      "interviewRelevance": "Discuss synchronous vs asynchronous dispatch (ExecutorService) and subscriber failure isolation to impress senior interviewers.",
+      "keyTakeaways": [
+        "Use `CopyOnWriteArrayList` + per-listener try/catch for production-grade in-process Observer.",
+        "Always provide `unsubscribe()` to avoid memory leaks."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Observer Pattern",
+          "url": "https://refactoring.guru/design-patterns/observer",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-state",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-state",
+    "categoryGroup": "Behavioral Patterns",
+    "title": "State Pattern",
+    "difficulty": "Intermediate",
+    "readMinutes": 13,
+    "sortOrder": 35,
+    "summary": "Allow an object to alter its behavior cleanly when its internal lifecycle state changes, replacing tangled state switch blocks.",
+    "content": {
+      "introduction": "State allows an object (Context) to change its behavior dynamically when its internal state changes by delegating state-specific operations to dedicated State objects.",
+      "whatItMeans": "In a Vending Machine or ATM, pressing `dispense()` behaves completely differently in `IdleState` (reject: insert money first), `HasMoneyState` (reject: select item first), and `ItemSelectedState` (dispense product & return change). Instead of 5 huge `switch(state)` blocks duplicated across every method, each state becomes a small focused class.",
+      "whyImportant": "Eliminates fragile nested conditionals in complex state machines and makes adding new lifecycle states safe and localized.",
+      "howItWorks": [
+        "Define a `State` interface declaring every action supported by the machine (`insertCoin`, `selectItem`, `dispense`, `cancel`).",
+        "Implement one concrete class per state (`IdleState`, `HasMoneyState`, `DispensingState`) that either performs valid logic + transitions `context.setState(next)` or rejects illegal actions cleanly.",
+        "Context delegates every user call to `currentState.action(this)`."
+      ],
+      "whenToUse": [
+        "Vending Machine, ATM Machine, Elevator Car, Order Lifecycle, Media Player, Document Approval Workflow."
+      ],
+      "whenNotToUse": [
+        "Simple 2-state boolean toggles (`OPEN`/`CLOSED`) where a plain enum or boolean is much cleaner."
+      ],
+      "realWorldAnalogy": "A smartphone screen button: when locked it wakes the lockscreen; during a call it mutes/ends; in camera mode it snaps a photo — identical physical button, behavior dictated by current state.",
+      "realWorldExamples": [
+        "Vending Machine (`Idle -> HasMoney -> Dispensing`) and ATM (`Idle -> HasCard -> Authenticated -> Dispensing`)."
+      ],
+      "diagrams": [
+        {
+          "title": "State Pattern UML Class Diagram — Vending Machine",
+          "caption": "VendingMachine delegates actions to its active VendingState, which controls valid state transitions.",
+          "mermaid": "classDiagram\n    class VendingMachine {\n        -VendingState currentState\n        -int balanceCents\n        +setState(VendingState s) void\n        +insertCoin(int cents) void\n        +selectProduct(String code) void\n        +dispense() void\n    }\n    class VendingState {\n        <<interface>>\n        +insertCoin(VendingMachine m, int cents) void\n        +selectProduct(VendingMachine m, String code) void\n        +dispense(VendingMachine m) void\n    }\n    class IdleState {\n        +insertCoin(VendingMachine m, int cents) void\n    }\n    class HasMoneyState {\n        +selectProduct(VendingMachine m, String code) void\n    }\n    class DispensingState {\n        +dispense(VendingMachine m) void\n    }\n    VendingMachine o-- VendingState\n    VendingState <|.. IdleState\n    VendingState <|.. HasMoneyState\n    VendingState <|.. DispensingState"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Vending Machine State Transitions in Java",
+          "language": "java",
+          "filename": "VendingStatePattern.java",
+          "code": "public interface VendingState {\n    default void insertCoin(VendingMachine m, int cents) {\n        throw new IllegalStateException(\"Cannot insert coin in current state\");\n    }\n    default void selectItem(VendingMachine m, String code) {\n        throw new IllegalStateException(\"Cannot select item in current state\");\n    }\n    default void dispense(VendingMachine m) {\n        throw new IllegalStateException(\"Nothing ready to dispense\");\n    }\n}\n\npublic final class IdleState implements VendingState {\n    @Override\n    public void insertCoin(VendingMachine m, int cents) {\n        m.addBalance(cents);\n        m.transitionTo(new HasMoneyState());\n    }\n}\n\npublic final class HasMoneyState implements VendingState {\n    @Override\n    public void insertCoin(VendingMachine m, int cents) { m.addBalance(cents); }\n    @Override\n    public void selectItem(VendingMachine m, String code) {\n        m.selectCode(code);\n        m.transitionTo(new DispensingState());\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Localizes all rules for one state inside one small class (SRP).",
+        "Makes illegal transitions impossible by default."
+      ],
+      "disadvantages": [
+        "Creates extra classes for simple state machines with only 2–3 trivial transitions."
+      ],
+      "commonMistakes": [
+        "Forgetting thread synchronization around `transitionTo(nextState)` when concurrent events arrive."
+      ],
+      "interviewRelevance": "The canonical pattern for Vending Machine and ATM Machine LLD interviews — know how it differs from Strategy!",
+      "keyTakeaways": [
+        "State models finite lifecycle transitions where states trigger transitions to other states.",
+        "Using `default` methods on the State interface that throw `IllegalStateException` keeps concrete state classes concise."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — State Pattern",
+          "url": "https://refactoring.guru/design-patterns/state",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-command",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-command",
+    "categoryGroup": "Behavioral Patterns",
+    "title": "Command Pattern",
+    "difficulty": "Intermediate",
+    "readMinutes": 12,
+    "sortOrder": 36,
+    "summary": "Encapsulate requests as self-contained objects to support Undo/Redo stacks, command queues, audit logs, and macros.",
+    "content": {
+      "introduction": "Command turns a request or action into a standalone object containing all information needed to execute — and optionally undo — that action.",
+      "whatItMeans": "In a Text Editor, Chess Game, or Smart Home remote, encapsulating `MovePieceCommand` or `InsertTextCommand` as objects lets you push them onto a history stack for Undo/Redo, queue them for background execution, or replay them for audit trails.",
+      "whyImportant": "Decouples the Invoker (UI button, game loop, job queue) from the Receiver (Document, ChessBoard, BankAccount) and enables Undo/Redo cleanly.",
+      "howItWorks": [
+        "Define a `Command` interface with `execute()` (and `undo()` when reversible).",
+        "Create concrete Command classes capturing the Receiver and all action parameters.",
+        "An Invoker (`CommandHistory`) executes commands and pushes them onto an `undoStack` (clearing `redoStack` on new actions)."
+      ],
+      "whenToUse": [
+        "Undo/Redo (Text editors, Chess move history, CAD tools), Transactional job queues, Macro recording, Audit logs."
+      ],
+      "whenNotToUse": [
+        "Simple direct method calls that never need queuing, logging, or undo."
+      ],
+      "realWorldAnalogy": "A restaurant order ticket written by a waiter: the ticket encapsulates the customer’s request, queues in the kitchen, can be executed by any chef, and serves as an audit record.",
+      "realWorldExamples": [
+        "`java.lang.Runnable` and `Callable<T>` submitted to `ExecutorService` thread pools.",
+        "Chess Game `MoveCommand` enabling instant undo and algebraic PGN replay."
+      ],
+      "diagrams": [
+        {
+          "title": "Command Pattern UML Class Diagram — Undo/Redo History",
+          "caption": "CommandHistory invokes Command objects without coupling to ChessBoard internals.",
+          "mermaid": "classDiagram\n    class Command {\n        <<interface>>\n        +execute() void\n        +undo() void\n    }\n    class MovePieceCommand {\n        -ChessBoard board\n        -Position from\n        -Position to\n        -Piece captured\n        +execute() void\n        +undo() void\n    }\n    class CommandHistory {\n        -Deque~Command~ undoStack\n        -Deque~Command~ redoStack\n        +run(Command cmd) void\n        +undoLast() void\n    }\n    class ChessBoard {\n        +move(Position from, Position to) Piece\n        +restore(Position from, Position to, Piece captured) void\n    }\n    Command <|.. MovePieceCommand\n    CommandHistory o-- Command\n    MovePieceCommand --> ChessBoard : receiver"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Reversible Command with Undo Stack",
+          "language": "java",
+          "filename": "UndoableCommand.java",
+          "code": "import java.util.ArrayDeque;\nimport java.util.Deque;\n\npublic interface Command {\n    void execute();\n    void undo();\n}\n\npublic final class CommandHistory {\n    private final Deque<Command> undoStack = new ArrayDeque<>();\n\n    public void execute(Command command) {\n        command.execute();\n        undoStack.push(command);\n    }\n\n    public void undo() {\n        if (!undoStack.isEmpty()) {\n            undoStack.pop().undo();\n        }\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Clean Undo/Redo, deferred queuing, macro composition, and complete decoupling of Invoker from Receiver."
+      ],
+      "disadvantages": [
+        "Can create many small command classes in large UIs."
+      ],
+      "commonMistakes": [
+        "Forgetting to capture previous state (e.g., captured chess piece or old text) before `execute()` mutates the receiver, making `undo()` impossible."
+      ],
+      "interviewRelevance": "Shines in Chess Game, Text Editor, Splitwise Ledger, and Task Scheduler LLD rounds.",
+      "keyTakeaways": [
+        "Command reifies an action into a first-class object.",
+        "Store pre-execution snapshot state inside the Command to make `undo()` exact."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Command Pattern",
+          "url": "https://refactoring.guru/design-patterns/command",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-template-method",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-template-method",
+    "categoryGroup": "Behavioral Patterns",
+    "title": "Template Method Pattern",
+    "difficulty": "Beginner",
+    "readMinutes": 11,
+    "sortOrder": 37,
+    "summary": "Lock down an invariant multi-step algorithm skeleton in an abstract base class while letting subclasses customize specific hook steps.",
+    "content": {
+      "introduction": "Template Method defines the fixed skeleton of an algorithm in a `final` base-class method, deferring specific customizable steps to subclasses via abstract or hook methods.",
+      "whatItMeans": "Every data importer (CSV, JSON, Parquet) follows the exact same 4-step workflow: `openSource() -> parseRecords() -> validateRecords() -> persistBatch()`. Putting that invariant sequence in a `final` template method guarantees subclasses never accidentally skip validation!",
+      "whyImportant": "Enforces invariant workflow ordering across a family of classes while eliminating duplicated orchestration boilerplate.",
+      "howItWorks": [
+        "Declare the workflow method `public final` in an abstract base class so subclasses cannot corrupt the step order.",
+        "Declare variable steps as `protected abstract` methods and optional extension points as empty/default hook methods.",
+        "Subclasses override only the variable steps (\"Hollywood Principle: Don’t call us, we’ll call you\")."
+      ],
+      "whenToUse": [
+        "Fixed multi-step pipelines (ETL importers, Payment processing flows, Test runners, Report generators) where only 1–2 steps differ per type."
+      ],
+      "whenNotToUse": [
+        "When the entire algorithm must be swapped dynamically at runtime — prefer Strategy (composition) over Template Method (inheritance)."
+      ],
+      "realWorldAnalogy": "Building a standard house: every house follows Foundation -> Framing -> Plumbing -> Roof, while subclasses customize wooden vs brick walls or tile vs metal roofs.",
+      "realWorldExamples": [
+        "Spring `JdbcTemplate` and `RestTemplate`, JUnit lifecycle (`@BeforeEach -> @Test -> @AfterEach`), and Java `AbstractList`."
+      ],
+      "diagrams": [
+        {
+          "title": "Template Method UML Class Diagram — Data Import Pipeline",
+          "caption": "DataImporter.runImport() is final and invokes abstract parse() customized by CsvImporter and JsonImporter.",
+          "mermaid": "classDiagram\n    class DataImporter {\n        <<abstract>>\n        +final runImport(String path) int\n        #open(String path) String\n        #parse(String raw)* List~Record~\n        #save(List~Record~ rows) int\n    }\n    class CsvImporter {\n        #parse(String raw) List~Record~\n    }\n    class JsonImporter {\n        #parse(String raw) List~Record~\n    }\n    DataImporter <|-- CsvImporter\n    DataImporter <|-- JsonImporter"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Final Template Method Guaranteeing Validation Step",
+          "language": "java",
+          "filename": "PaymentTemplate.java",
+          "code": "public abstract class AbstractPaymentProcessor {\n    // Final template guarantees fraud check & audit never get skipped\n    public final String process(String orderId, long amountPaise) {\n        if (amountPaise <= 0) throw new IllegalArgumentException(\"Invalid amount\");\n        String txnId = executeProviderCharge(orderId, amountPaise);\n        recordAudit(orderId, txnId);\n        return txnId;\n    }\n\n    protected abstract String executeProviderCharge(String orderId, long amountPaise);\n\n    protected void recordAudit(String orderId, String txnId) {\n        System.out.println(\"Audited order=\" + orderId + \" txn=\" + txnId);\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Zero duplicated orchestration code; impossible for subclasses to forget mandatory steps."
+      ],
+      "disadvantages": [
+        "Relies on inheritance, making runtime swapping harder than Strategy."
+      ],
+      "commonMistakes": [
+        "Forgetting the `final` keyword on the template method, allowing subclasses to override and bypass security/validation steps."
+      ],
+      "interviewRelevance": "Often compared to Strategy: Template Method uses inheritance to customize STEPS of an algorithm; Strategy uses composition to swap the ENTIRE algorithm.",
+      "keyTakeaways": [
+        "Mark the template method `final` to lock down the algorithm skeleton.",
+        "Prefer Strategy if you need to mix and match behaviors dynamically at runtime."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Template Method Pattern",
+          "url": "https://refactoring.guru/design-patterns/template-method",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-chain-of-responsibility",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-chain-of-responsibility",
+    "categoryGroup": "Behavioral Patterns",
+    "title": "Chain of Responsibility Pattern",
+    "difficulty": "Intermediate",
+    "readMinutes": 12,
+    "sortOrder": 38,
+    "summary": "Pass a request sequentially through a chain of handlers — each deciding to process, transform, reject, or forward it.",
+    "content": {
+      "introduction": "Chain of Responsibility links handler objects in a pipeline so a request travels down the chain until one or more handlers process or short-circuit it.",
+      "whatItMeans": "Think of an HTTP security filter chain (`RateLimitFilter -> JwtAuthFilter -> RbacFilter -> Controller`), an ATM Cash Dispenser (`2000NoteHandler -> 500NoteHandler -> 200NoteHandler -> 100NoteHandler`), or a Logging Framework (`DebugLogger -> InfoLogger -> ErrorLogger`). Each handler focuses purely on its own slice of work and delegates the remainder to `next`.",
+      "whyImportant": "Eliminates monstrous procedural pipelines, lets you reorder/add/remove handlers dynamically (OCP), and keeps every handler tiny and testable (SRP).",
+      "howItWorks": [
+        "Define a `Handler` base class/interface storing a `next` handler reference (`setNext(Handler next)`).",
+        "In `handle(Request req)`, each concrete handler either handles its portion and forwards the remainder to `next`, OR short-circuits (e.g., AuthFilter returning 401)."
+      ],
+      "whenToUse": [
+        "ATM cash dispensing, Logging levels & appenders, HTTP/API middleware filters, Validation pipelines, Expense approval workflows."
+      ],
+      "whenNotToUse": [
+        "When every request must always hit one exact handler mapped directly by key — a `Map<Key, Handler>` is faster and clearer."
+      ],
+      "realWorldAnalogy": "Customer support escalation: Tier-1 Bot -> Tier-2 Agent -> Tier-3 Specialist -> Engineering Manager; each tier resolves what it can and escalates the rest.",
+      "realWorldExamples": [
+        "Spring Security `FilterChain` and `javax.servlet.Filter`.",
+        "ATM Note Dispenser chain (`₹2000 -> ₹500 -> ₹100`) and Logging Framework level chain (`INFO -> WARN -> ERROR`)."
+      ],
+      "diagrams": [
+        {
+          "title": "Chain of Responsibility UML Class Diagram — ATM Cash Dispenser",
+          "caption": "Each denomination handler dispenses as many notes as available and forwards the remaining amount to next.",
+          "mermaid": "classDiagram\n    class CashDispenser {\n        <<abstract>>\n        #CashDispenser next\n        +setNext(CashDispenser next) CashDispenser\n        +dispense(int amount, Map~Integer,Integer~ result) void\n    }\n    class Note500Dispenser {\n        -int availableNotes\n        +dispense(int amount, Map~Integer,Integer~ result) void\n    }\n    class Note200Dispenser {\n        -int availableNotes\n        +dispense(int amount, Map~Integer,Integer~ result) void\n    }\n    class Note100Dispenser {\n        -int availableNotes\n        +dispense(int amount, Map~Integer,Integer~ result) void\n    }\n    CashDispenser o-- CashDispenser : next\n    CashDispenser <|-- Note500Dispenser\n    CashDispenser <|-- Note200Dispenser\n    CashDispenser <|-- Note100Dispenser"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "ATM Denomination Dispenser Chain in Java",
+          "language": "java",
+          "filename": "CashDispenserChain.java",
+          "code": "import java.util.Map;\n\npublic final class DenominationHandler {\n    private final int denomination;\n    private int count;\n    private DenominationHandler next;\n\n    public DenominationHandler(int denomination, int count) {\n        this.denomination = denomination;\n        this.count = count;\n    }\n\n    public DenominationHandler setNext(DenominationHandler next) {\n        this.next = next;\n        return next;\n    }\n\n    public void dispense(int remaining, Map<Integer, Integer> plan) {\n        int needed = Math.min(remaining / denomination, count);\n        if (needed > 0) plan.put(denomination, needed);\n        int left = remaining - (needed * denomination);\n        if (left == 0) return;\n        if (next != null) next.dispense(left, plan);\n        else throw new IllegalStateException(\"Cannot dispense exact amount; remaining=\" + left);\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Dynamic pipeline composition, strong SRP, and effortless insertion of new steps (OCP)."
+      ],
+      "disadvantages": [
+        "Requests can fall off the end unhandled if no terminal fallback handler exists."
+      ],
+      "commonMistakes": [
+        "Mutating note counts BEFORE verifying the entire chain can fulfill the exact amount (always compute/pre-validate first or roll back atomically!)."
+      ],
+      "interviewRelevance": "Flagship pattern for ATM Machine and Logging Framework LLD interviews.",
+      "keyTakeaways": [
+        "Use Chain of Responsibility for ordered multi-stage processing (filters, loggers, dispensers, approval tiers)."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Chain of Responsibility Pattern",
+          "url": "https://refactoring.guru/design-patterns/chain-of-responsibility",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-iterator",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-iterator",
+    "categoryGroup": "Behavioral Patterns",
+    "title": "Iterator Pattern",
+    "difficulty": "Beginner",
+    "readMinutes": 10,
+    "sortOrder": 39,
+    "summary": "Traverse elements of any custom collection (array, tree, paginated API, graph) sequentially without exposing internal storage.",
+    "content": {
+      "introduction": "Iterator provides a uniform way to traverse elements of an aggregate collection sequentially without exposing whether the underlying storage is an array, linked list, binary tree, or paginated database cursor.",
+      "whatItMeans": "Callers simply write `while (it.hasNext()) { process(it.next()); }` — whether traversing a music playlist in normal/shuffle order, streaming rows from a database, or doing in-order traversal of a Binary Search Tree.",
+      "whyImportant": "Preserves encapsulation of collection internals, supports multiple simultaneous traversals over the same collection, and supports lazy streaming of huge datasets.",
+      "howItWorks": [
+        "Implement `java.util.Iterator<T>` (`hasNext()`, `next()`) and expose `iterator()` via `Iterable<T>` so callers can use Java’s enhanced `for (var x : collection)` loop.",
+        "Encapsulate cursor state (index, stack for BST traversal, page cursor) inside each independent Iterator instance."
+      ],
+      "whenToUse": [
+        "Custom collections, Playlists (sequential/shuffle/repeat), Paginated API cursors, Tree/Graph traversals (BFS/DFS)."
+      ],
+      "whenNotToUse": [
+        "Standard `List`/`Set` wrappers where delegating directly to `list.iterator()` already suffices."
+      ],
+      "realWorldAnalogy": "A TV remote’s \"Next Channel\" button lets you step through channels without knowing whether they are stored on cable, satellite, or an IPTV playlist.",
+      "realWorldExamples": [
+        "Java Collections Framework (`Iterable<T>`, `Iterator<T>`) and `java.util.Scanner`."
+      ],
+      "diagrams": [
+        {
+          "title": "Iterator Pattern UML Class Diagram — Playlist Traversal",
+          "caption": "Playlist exposes Iterator<Song> so callers traverse songs without accessing internal storage.",
+          "mermaid": "classDiagram\n    class IterableCollection {\n        <<interface>>\n        +createIterator() SongIterator\n    }\n    class SongIterator {\n        <<interface>>\n        +hasNext() boolean\n        +next() Song\n    }\n    class Playlist {\n        -List~Song~ songs\n        +createIterator() SongIterator\n        +createShuffleIterator() SongIterator\n    }\n    class SequentialSongIterator {\n        -int index\n        +hasNext() boolean\n        +next() Song\n    }\n    IterableCollection <|.. Playlist\n    SongIterator <|.. SequentialSongIterator\n    Playlist ..> SequentialSongIterator : creates"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Custom Paginated Cursor Iterator in Java",
+          "language": "java",
+          "filename": "PaginatedIterator.java",
+          "code": "import java.util.Iterator;\nimport java.util.List;\nimport java.util.NoSuchElementException;\nimport java.util.function.IntFunction;\n\npublic final class PaginatedIterator<T> implements Iterator<T> {\n    private final IntFunction<List<T>> pageFetcher;\n    private int page = 0;\n    private List<T> buffer = List.of();\n    private int cursor = 0;\n\n    public PaginatedIterator(IntFunction<List<T>> pageFetcher) {\n        this.pageFetcher = pageFetcher;\n    }\n\n    @Override\n    public boolean hasNext() {\n        if (cursor < buffer.size()) return true;\n        buffer = pageFetcher.apply(page++);\n        cursor = 0;\n        return !buffer.isEmpty();\n    }\n\n    @Override\n    public T next() {\n        if (!hasNext()) throw new NoSuchElementException();\n        return buffer.get(cursor++);\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Hides complex internal traversal state (trees, paginated APIs) behind a 2-method contract.",
+        "Supports multiple concurrent iterators independently."
+      ],
+      "disadvantages": [
+        "Overkill when a plain `List.copyOf()` already meets requirements."
+      ],
+      "commonMistakes": [
+        "Storing traversal cursor state inside the Collection instead of inside the Iterator object (breaks concurrent loops!)."
+      ],
+      "interviewRelevance": "Common coding + LLD crossover: \"Design a PeekingIterator\", \"BST Iterator\", or \"Paginated Feed Iterator\".",
+      "keyTakeaways": [
+        "Keep traversal cursor state inside the Iterator, never on the Collection.",
+        "Implement `Iterable<T>` to unlock Java `for-each` syntax seamlessly."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Iterator Pattern",
+          "url": "https://refactoring.guru/design-patterns/iterator",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-mediator",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-mediator",
+    "categoryGroup": "Behavioral Patterns",
+    "title": "Mediator Pattern",
+    "difficulty": "Intermediate",
+    "readMinutes": 11,
+    "sortOrder": 40,
+    "summary": "Replace chaotic many-to-many object communication meshes with a central coordinator hub.",
+    "content": {
+      "introduction": "Mediator reduces chaotic N-to-N dependencies between collaborating objects by forcing them to communicate exclusively through a central Mediator hub.",
+      "whatItMeans": "If 10 aircraft talked directly to 9 other aircraft to negotiate landing, you get 45 tangled channels. Instead, every aircraft talks ONLY to Air Traffic Control (the Mediator). In software, Chat Rooms, Auction Engines, and complex multi-widget Forms use Mediator to eliminate spaghetti cross-references.",
+      "whyImportant": "Converts O(N^2) peer coupling into O(N) hub-and-spoke relationships, making individual colleague components reusable across contexts.",
+      "howItWorks": [
+        "Define a `Mediator` interface (`ChatMediator.sendMessage(sender, msg)`).",
+        "Give each Colleague (`ChatParticipant`) a reference ONLY to the Mediator — never directly to other colleagues.",
+        "Centralize routing, conflict resolution, and broadcasting rules inside the Concrete Mediator."
+      ],
+      "whenToUse": [
+        "Chat rooms, Air Traffic / Elevator Central Dispatchers, Stock Order Matching Engines, Complex synchronized UI forms."
+      ],
+      "whenNotToUse": [
+        "Simple 1-to-1 communication or when the Mediator itself threatens to become an unmaintainable God Object."
+      ],
+      "realWorldAnalogy": "Airport Air Traffic Control Tower: pilots never coordinate runways directly with other planes; all clearances route through the tower.",
+      "realWorldExamples": [
+        "In-App Chat Room (`ChatRoomMediator`) routing messages between participants.",
+        "Elevator `DispatchController` mediating between Hall Panels and multiple `ElevatorCar` instances."
+      ],
+      "diagrams": [
+        {
+          "title": "Mediator Pattern UML Class Diagram — Chat Room Hub",
+          "caption": "Participants communicate solely through ChatMediator instead of referencing every peer directly.",
+          "mermaid": "classDiagram\n    class ChatMediator {\n        <<interface>>\n        +register(UserParticipant user) void\n        +broadcast(String fromId, String message) void\n    }\n    class ChatRoom {\n        -List~UserParticipant~ users\n        +register(UserParticipant user) void\n        +broadcast(String fromId, String message) void\n    }\n    class UserParticipant {\n        -String userId\n        -ChatMediator mediator\n        +send(String msg) void\n        +receive(String fromId, String msg) void\n    }\n    ChatMediator <|.. ChatRoom\n    ChatRoom o-- UserParticipant : routes messages\n    UserParticipant --> ChatMediator : sends via hub"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Decoupled ChatRoom Mediator in Java",
+          "language": "java",
+          "filename": "ChatRoomMediator.java",
+          "code": "import java.util.List;\nimport java.util.concurrent.CopyOnWriteArrayList;\n\npublic interface ChatMediator {\n    void register(Participant user);\n    void broadcast(String senderId, String message);\n}\n\npublic final class Participant {\n    private final String id;\n    private final ChatMediator mediator;\n\n    public Participant(String id, ChatMediator mediator) {\n        this.id = id;\n        this.mediator = mediator;\n        mediator.register(this);\n    }\n\n    public void send(String msg) { mediator.broadcast(id, msg); }\n    public void receive(String from, String msg) {\n        System.out.println(\"[\" + id + \"] received from \" + from + \": \" + msg);\n    }\n    public String getId() { return id; }\n}\n\npublic final class ChatRoom implements ChatMediator {\n    private final List<Participant> users = new CopyOnWriteArrayList<>();\n    @Override public void register(Participant user) { users.add(user); }\n    @Override public void broadcast(String senderId, String message) {\n        for (Participant u : users) {\n            if (!u.getId().equals(senderId)) u.receive(senderId, message);\n        }\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Eliminates O(N^2) spaghetti connections between collaborating objects."
+      ],
+      "disadvantages": [
+        "A poorly disciplined Mediator can grow into a bloated God Class — delegate domain sub-rules to Strategies!"
+      ],
+      "commonMistakes": [
+        "Confusing Mediator with Observer: Observer broadcasts one-way events anonymously; Mediator actively coordinates bidirectional multi-party logic."
+      ],
+      "interviewRelevance": "Great for Chat Application, Auction System, and Elevator Dispatcher LLD rounds.",
+      "keyTakeaways": [
+        "Mediator converts an N-to-N mesh into a clean hub-and-spoke topology.",
+        "Combine Mediator with Strategy so the hub stays lean."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Mediator Pattern",
+          "url": "https://refactoring.guru/design-patterns/mediator",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-visitor",
+    "topicId": "topic-design-patterns",
+    "slug": "pattern-visitor",
+    "categoryGroup": "Behavioral Patterns",
+    "title": "Visitor Pattern",
+    "difficulty": "Advanced",
+    "readMinutes": 12,
+    "sortOrder": 41,
+    "summary": "Add new operations across a stable hierarchy of element classes using Double Dispatch without modifying the element classes.",
+    "content": {
+      "introduction": "Visitor separates algorithms/operations from the stable object structure they operate on, allowing you to add brand-new operations (JSON export, tax calculation, AST type-checking) without modifying any element class.",
+      "whatItMeans": "Suppose you have a stable set of document or AST nodes (`Paragraph`, `Image`, `Table`). Over time product teams keep requesting new operations: `HtmlExporter`, `MarkdownExporter`, `WordCountVisitor`, `AccessibilityAuditor`. Rather than polluting `Paragraph` with 12 unrelated export methods, each operation becomes a clean `DocumentVisitor` class using Double Dispatch (`element.accept(visitor)` -> `visitor.visit(this)`).",
+      "whyImportant": "Solves the classic OOP extensibility trade-off: when your DATA TYPES are stable but OPERATIONS grow frequently, Visitor keeps every operation cohesive (SRP) and extensible (OCP).",
+      "howItWorks": [
+        "Give each Element class an `accept(Visitor v)` method that calls `v.visit(this)` (Double Dispatch resolves both element type and visitor type at runtime!).",
+        "Define a `Visitor` interface with one overloaded `visit(ConcreteElement)` method per element type.",
+        "Implement new operations as standalone Visitor classes."
+      ],
+      "whenToUse": [
+        "Compilers / ASTs (type-checking, optimization, codegen), Document exporters, Tax/Audit calculators over fixed item hierarchies."
+      ],
+      "whenNotToUse": [
+        "When you frequently add NEW element subclasses — every new Element class forces adding a new `visit(...)` method to EVERY existing Visitor!"
+      ],
+      "realWorldAnalogy": "An insurance agent (Visitor) visiting a fixed set of building types (Home, Factory, Hospital): each building lets the agent inspect (`accept`), and the agent applies building-specific policy rules without renovating the buildings.",
+      "realWorldExamples": [
+        "Java NIO `FileVisitor<Path>` (`Files.walkFileTree`) and `javax.lang.model.element.ElementVisitor` in `javac`."
+      ],
+      "diagrams": [
+        {
+          "title": "Visitor Pattern UML Class Diagram — Double Dispatch",
+          "caption": "Stable CartItem elements accept new Visitor operations (TaxCalculator, JsonExporter) without modifying item classes.",
+          "mermaid": "classDiagram\n    class CartItem {\n        <<interface>>\n        +accept(CartVisitor v) void\n    }\n    class BookItem {\n        +accept(CartVisitor v) void\n    }\n    class ElectronicsItem {\n        +accept(CartVisitor v) void\n    }\n    class CartVisitor {\n        <<interface>>\n        +visit(BookItem b) void\n        +visit(ElectronicsItem e) void\n    }\n    class TaxVisitor {\n        +visit(BookItem b) void\n        +visit(ElectronicsItem e) void\n    }\n    CartItem <|.. BookItem\n    CartItem <|.. ElectronicsItem\n    CartVisitor <|.. TaxVisitor\n    CartItem ..> CartVisitor : double dispatch"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Double Dispatch Tax Visitor in Java",
+          "language": "java",
+          "filename": "CartTaxVisitor.java",
+          "code": "public interface CartItem {\n    void accept(CartVisitor visitor);\n}\n\npublic record BookItem(String title, long pricePaise) implements CartItem {\n    @Override public void accept(CartVisitor visitor) { visitor.visit(this); }\n}\n\npublic record ElectronicsItem(String model, long pricePaise) implements CartItem {\n    @Override public void accept(CartVisitor visitor) { visitor.visit(this); }\n}\n\npublic interface CartVisitor {\n    void visit(BookItem book);\n    void visit(ElectronicsItem electronics);\n}\n\npublic final class GstTaxVisitor implements CartVisitor {\n    private long totalTaxPaise = 0;\n    @Override public void visit(BookItem b) { totalTaxPaise += 0; } // Books 0% GST\n    @Override public void visit(ElectronicsItem e) { totalTaxPaise += Math.round(e.pricePaise() * 0.18); }\n    public long getTotalTaxPaise() { return totalTaxPaise; }\n}"
+        }
+      ],
+      "advantages": [
+        "Adding new cross-cutting operations requires zero changes to element classes.",
+        "Gathers all logic for one operation cleanly inside one Visitor class."
+      ],
+      "disadvantages": [
+        "Hard to add new concrete Element types; in Java 21, `sealed` interfaces + pattern-matching `switch` often replace Visitor cleanly."
+      ],
+      "commonMistakes": [
+        "Using Visitor when your element hierarchy changes every sprint."
+      ],
+      "interviewRelevance": "Mentioning Java 21 `sealed interface` + exhaustive `switch` as a modern alternative to GoF Visitor signals deep, up-to-date Java expertise.",
+      "keyTakeaways": [
+        "Stable data types + frequent new operations = Visitor (or Java 21 sealed switch).",
+        "Frequent new data types + stable operations = standard Polymorphism."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Visitor Pattern",
+          "url": "https://refactoring.guru/design-patterns/visitor",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-pattern-comparisons",
+    "topicId": "topic-design-patterns",
+    "slug": "design-pattern-comparisons",
+    "categoryGroup": "Pattern Comparisons",
+    "title": "Head-to-Head Comparisons of Commonly Confused Design Patterns",
+    "difficulty": "Intermediate",
+    "readMinutes": 14,
+    "sortOrder": 42,
+    "summary": "Master the 5 most frequently asked pattern-vs-pattern interview comparisons: Strategy vs State, Factory Method vs Abstract Factory, Adapter vs Decorator, Facade vs Proxy, Builder vs Factory.",
+    "content": {
+      "introduction": "Several design patterns look nearly identical on a UML Class Diagram — yet their INTENT, ownership of control, and real-world triggers are completely different. Interviewers love testing these exact pairs to see if you truly understand patterns rather than memorizing UML shapes.",
+      "whatItMeans": "Never pick a pattern by how its boxes look; pick it by the PROBLEM it solves and WHO controls the change.",
+      "whyImportant": "Being able to crisply contrast Strategy vs State or Adapter vs Decorator in 45 seconds is one of the fastest ways to earn a Strong Hire signal in LLD interviews.",
+      "howItWorks": [
+        "Strategy vs State: Both compose a polymorphic interface inside a Context. In Strategy, the CALLER picks an independent algorithm (e.g., NearestDriver vs SurgePricing) and strategies do not know about each other. In State, the CONTEXT’S LIFECYCLE drives transitions and states know which next state to transition into (e.g., Idle -> HasMoney -> Dispensing).",
+        "Factory Method vs Abstract Factory: Factory Method creates ONE product type via a polymorphic method/subclass. Abstract Factory creates FAMILIES of related, mutually compatible products (e.g., India Gateway + GST Invoice) via composition.",
+        "Adapter vs Decorator: Adapter CHANGES an incompatible interface so two existing classes can work together. Decorator PRESERVES the exact same interface while dynamically stacking extra responsibilities (Retry, Logging, Caching).",
+        "Facade vs Proxy: Facade wraps a WHOLE SUBSYSTEM behind a brand-new simpler interface. Proxy wraps ONE service behind the EXACT SAME interface to control access (auth, lazy loading, caching).",
+        "Builder vs Factory: Factory decides WHICH subtype to instantiate based on input/config. Builder focuses on HOW to construct ONE complex object step-by-step with optional parameters and validation."
+      ],
+      "whenToUse": [
+        "Use this matrix right before LLD interviews and whenever choosing between two similar-looking patterns."
+      ],
+      "whenNotToUse": [
+        "Do not force patterns into a problem just to showcase vocabulary — always justify the pattern against a concrete requirement."
+      ],
+      "comparisonTable": {
+        "title": "5 Essential Pattern-vs-Pattern Comparisons",
+        "headers": [
+          "Pattern Pair",
+          "Key Difference in Intent",
+          "Interface Change?",
+          "Who Controls Behavior?",
+          "Concrete Example"
+        ],
+        "rows": [
+          [
+            "Strategy vs State",
+            "Strategy swaps independent algorithms; State models lifecycle transitions",
+            "Same interface in both",
+            "Caller chooses Strategy; State transitions itself",
+            "PricingStrategy vs VendingMachineState"
+          ],
+          [
+            "Factory Method vs Abstract Factory",
+            "One product vs matched family of multiple products",
+            "Creates product(s)",
+            "Subclass method vs injected Factory object",
+            "NotificationCreator vs RegionalBillingFactory"
+          ],
+          [
+            "Adapter vs Decorator",
+            "Translate incompatible API vs stack extra behavior",
+            "Adapter changes; Decorator keeps same",
+            "Wraps external SDK vs stacks middleware layers",
+            "TwilioSmsAdapter vs RetrySenderDecorator"
+          ],
+          [
+            "Facade vs Proxy",
+            "Simplify whole subsystem vs gate/cache one object",
+            "Facade simplifies; Proxy keeps same",
+            "Coarse coordinator vs transparent gatekeeper",
+            "OrderFacade vs SecureCachingReportProxy"
+          ],
+          [
+            "Builder vs Factory",
+            "Step-by-step complex construction vs subtype selection",
+            "Fluent builder vs creation method",
+            "Caller configures steps vs Factory selects class",
+            "HttpRequest.builder() vs PaymentFactory.of(\"UPI\")"
+          ]
+        ]
+      },
+      "realWorldExamples": [
+        "Combining patterns harmoniously: An ATM uses State (lifecycle), Chain of Responsibility (cash dispenser), and Adapter (bank network SDK) — each solving a distinct sub-problem."
+      ],
+      "diagrams": [
+        {
+          "title": "Quick Design Pattern Selection Flowchart",
+          "caption": "A practical decision tree to pick the right pattern cleanly during an LLD interview.",
+          "mermaid": "flowchart TD\n    Q{What problem are you solving?} -->|Complex multi-step creation| B[Builder]\n    Q -->|Create product family| AF[Abstract Factory]\n    Q -->|Wrap incompatible 3rd-party SDK| AD[Adapter]\n    Q -->|Stack retries / logging / encryption| DEC[Decorator]\n    Q -->|Control auth / cache / lazy load| PRX[Proxy]\n    Q -->|Swap algorithms at runtime| STR[Strategy]\n    Q -->|Object lifecycle transitions| STA[State]\n    Q -->|Broadcast events to listeners| OBS[Observer]\n    Q -->|Sequential pipeline / dispenser| COR[Chain of Responsibility]"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Factory + Strategy + Decorator Working Together Cleanly",
+          "language": "java",
+          "filename": "PatternSynergy.java",
+          "code": "// Factory picks the right base channel; Decorator wraps resilience around it\npublic final class ResilientChannelFactory {\n    public static MessageSender createEmailSender(boolean withRetry) {\n        MessageSender base = new BaseEmailSender();\n        return withRetry ? new RetrySenderDecorator(new AuditLogDecorator(base), 3) : base;\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Eliminates hesitation and imprecise terminology during design discussions."
+      ],
+      "disadvantages": [
+        "None — clarity of intent always improves architecture."
+      ],
+      "commonMistakes": [
+        "Claiming Strategy and State are identical because their UML diagrams look similar."
+      ],
+      "interviewRelevance": "Expect at least ONE direct comparison question from this exact table in nearly every SDE-2 / Senior LLD interview.",
+      "keyTakeaways": [
+        "Always compare patterns by INTENT (why it exists), not merely by UML box layout.",
+        "Great systems combine 2–3 complementary patterns naturally rather than forcing one pattern everywhere."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Design Pattern Catalog",
+          "url": "https://refactoring.guru/design-patterns/catalog",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-adv-composition-di-ioc",
+    "topicId": "topic-advanced-lld",
+    "slug": "composition-over-inheritance-di-and-ioc",
+    "categoryGroup": "Advanced LLD",
+    "title": "Composition over Inheritance, Dependency Injection & Inversion of Control",
+    "difficulty": "Intermediate",
+    "readMinutes": 14,
+    "sortOrder": 43,
+    "summary": "Master why senior engineers favor composition over inheritance and how Inversion of Control + Dependency Injection wire decoupled systems.",
+    "content": {
+      "introduction": "Three foundational principles separate junior OOP code from production-grade architecture: Composition over Inheritance, Inversion of Control (IoC), and Dependency Injection (DI).",
+      "whatItMeans": "Composition builds complex behavior by combining small collaborating objects (`HAS-A`) rather than inheriting giant parent classes (`IS-A`). Inversion of Control flips object creation away from business classes to an external assembler. Dependency Injection is the concrete technique of supplying those collaborators via constructors.",
+      "whyImportant": "Together, these three techniques make systems dynamically configurable at runtime, effortlessly unit-testable, and immune to fragile base class explosions.",
+      "howItWorks": [
+        "Composition over Inheritance: Instead of `CachingRetryingEncryptedHttpClient extends HttpClient`, compose `Cache`, `RetryPolicy`, and `HttpTransport` inside a clean service.",
+        "Inversion of Control (IoC): Business code declares WHAT abstractions it needs (`PaymentGateway`), and an external container/assembler (Spring IoC or a manual `AppWiring` composition root) decides WHICH concrete beans to instantiate and inject.",
+        "Three forms of DI: Constructor Injection (BEST — immutable `final` fields, explicit required dependencies), Setter Injection (optional dependencies), Field Injection (`@Autowired` on fields — AVOID because it hides dependencies and breaks plain unit tests)."
+      ],
+      "whenToUse": [
+        "Every backend service, domain orchestrator, and pluggable library."
+      ],
+      "whenNotToUse": [
+        "Do not inject simple immutable value objects (`Money`, `LocalDate`) through an IoC container."
+      ],
+      "realWorldExamples": [
+        "Spring Framework IoC Container managing `@Service`, `@Repository`, and `@Configuration` beans via Constructor Injection.",
+        "Chess / Game Entities composing MovementBehavior and AttackBehavior instead of deep brittle subclass hierarchies."
+      ],
+      "diagrams": [
+        {
+          "title": "Inversion of Control & Constructor Dependency Injection",
+          "caption": "AppCompositionRoot instantiates concrete infrastructure and injects abstractions into BookingService.",
+          "mermaid": "classDiagram\n    class AppCompositionRoot {\n        +wireBookingService() BookingService\n    }\n    class BookingService {\n        -final SeatLockManager lockManager\n        -final PaymentGateway paymentGateway\n        +BookingService(SeatLockManager lm, PaymentGateway pg)\n    }\n    class SeatLockManager {\n        <<interface>>\n        +lock(String seatId) boolean\n    }\n    class PaymentGateway {\n        <<interface>>\n        +charge(long paise) String\n    }\n    class RedisSeatLockManager\n    class RazorpayGateway\n    AppCompositionRoot ..> BookingService : injects deps\n    AppCompositionRoot ..> RedisSeatLockManager : creates\n    AppCompositionRoot ..> RazorpayGateway : creates\n    BookingService o-- SeatLockManager : composition\n    BookingService o-- PaymentGateway : composition\n    SeatLockManager <|.. RedisSeatLockManager\n    PaymentGateway <|.. RazorpayGateway"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Constructor Dependency Injection with Pure Composition",
+          "language": "java",
+          "filename": "CompositionAndDi.java",
+          "code": "public interface RetryPolicy { int maxAttempts(); }\npublic interface HttpSender { boolean post(String url, String payload); }\n\n// Composes focused collaborators; zero inheritance needed; 100% testable\npublic final class WebhookDispatcher {\n    private final HttpSender sender;\n    private final RetryPolicy retryPolicy;\n\n    public WebhookDispatcher(HttpSender sender, RetryPolicy retryPolicy) {\n        this.sender = sender;\n        this.retryPolicy = retryPolicy;\n    }\n\n    public boolean dispatch(String url, String payload) {\n        for (int i = 0; i < retryPolicy.maxAttempts(); i++) {\n            if (sender.post(url, payload)) return true;\n        }\n        return false;\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Runtime flexibility, trivial unit testing with mocks/fakes, and clear dependency graphs."
+      ],
+      "disadvantages": [
+        "Excessive constructor parameters (> 6–7) are a code smell indicating the class violates SRP and should be split."
+      ],
+      "commonMistakes": [
+        "Using `@Autowired` field injection instead of constructor injection, making classes impossible to instantiate safely in plain unit tests."
+      ],
+      "interviewRelevance": "Be ready to explain the exact distinction between DIP (principle), IoC (architectural control inversion), and DI (wiring mechanism).",
+      "keyTakeaways": [
+        "Favor Composition over Inheritance by default.",
+        "Always prefer Constructor Injection with `private final` fields."
+      ],
+      "externalResources": [
+        {
+          "title": "Martin Fowler — Inversion of Control",
+          "url": "https://martinfowler.com/bliki/InversionOfControl.html",
+          "source": "Martin Fowler"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-adv-layered-ddd",
+    "topicId": "topic-advanced-lld",
+    "slug": "repository-service-layer-ddd-and-cohesion",
+    "categoryGroup": "Advanced LLD",
+    "title": "Repository Pattern, Service Layer, DDD Fundamentals & Cohesion/Coupling",
+    "difficulty": "Intermediate",
+    "readMinutes": 15,
+    "sortOrder": 44,
+    "summary": "Structure clean backend architectures using Repository Pattern, Service Layer, Separation of Concerns, Entities vs Value Objects, and DDD Aggregates.",
+    "content": {
+      "introduction": "As an application grows beyond 10 classes, clean internal layering determines whether engineers can ship features confidently for years or drown in tangled spaghetti.",
+      "whatItMeans": "Separation of Concerns divides software into clean horizontal layers: Presentation/API (Controllers/DTOs), Application Orchestration (Service Layer), Pure Domain Model (Entities, Value Objects, Aggregates, Domain Services), and Persistence Infrastructure (Repository Pattern).",
+      "whyImportant": "Keeping SQL out of Services and business invariants inside Domain Entities makes code readable, database-agnostic, and resilient to requirement pivots.",
+      "howItWorks": [
+        "Repository Pattern: Presents an in-memory collection-like abstraction (`Optional<Booking> findById(id)`, `save(booking)`) over PostgreSQL/Redis so domain code never writes SQL.",
+        "Service Layer: Coordinates transaction boundaries (`@Transactional`), authorization checks, repository reads/writes, and external side effects without swallowing core domain invariants.",
+        "DDD Fundamentals: Align class names with Ubiquitous Language (e.g., `BookItem`, `ShowSeat`, `LoanRecord`). Group tightly coupled entities into an Aggregate protected by an Aggregate Root (e.g., `Order` guards `OrderLineItem` invariants).",
+        "Entity vs Value Object: Entities are compared by unique `id` (`userA.equals(userB)` iff IDs match) and have mutable lifecycles; Value Objects (`Money`, `Address`, `SeatCoordinate`) are immutable and compared by ALL field values.",
+        "High Cohesion & Low Coupling: Keep closely related logic inside one module (high cohesion) while minimizing cross-module dependencies (low coupling)."
+      ],
+      "whenToUse": [
+        "Any production microservice, SaaS backend, or multi-entity LLD interview design."
+      ],
+      "whenNotToUse": [
+        "Do not introduce heavy DDD ceremony (Bounded Contexts, Event Sourcing) for trivial single-table CRUD utilities."
+      ],
+      "realWorldExamples": [
+        "InterviewPilot AI Backend: Controllers validate DTOs, Services enforce entitlements & transactions, Repositories encapsulate PostgreSQL access, and Entities guard invariants."
+      ],
+      "diagrams": [
+        {
+          "title": "Layered Architecture with Repository, Service Layer & DDD Aggregate",
+          "caption": "Dependencies point cleanly inward: API -> Service Layer -> Domain Aggregate & Repository Interface <- Postgres Implementation.",
+          "mermaid": "flowchart TD\n    API[API Controller + Validated DTOs] --> SVC[Application Service Layer: Transactions & Orchestration]\n    SVC --> DOM[Domain Model: Aggregate Root Entity + Immutable Value Objects]\n    SVC --> REPO_IF[Repository Interface]\n    PG[PostgreSQL Repository Implementation] -. implements .-> REPO_IF"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Repository Abstraction + Aggregate Root Entity + Value Object",
+          "language": "java",
+          "filename": "DddAggregateExample.java",
+          "code": "import java.util.ArrayList;\nimport java.util.List;\nimport java.util.Optional;\n\n// Value Object: immutable, equality by value\npublic record Money(long paise, String currency) {}\n\n// Aggregate Root Entity: identity + invariant protection\npublic final class ShoppingCart {\n    private final String cartId;\n    private final List<Money> lineTotals = new ArrayList<>();\n    private boolean checkedOut = false;\n\n    public ShoppingCart(String cartId) { this.cartId = cartId; }\n\n    public void addLine(Money amount) {\n        if (checkedOut) throw new IllegalStateException(\"Cannot modify a checked-out cart\");\n        lineTotals.add(amount);\n    }\n\n    public void markCheckedOut() { this.checkedOut = true; }\n    public String getCartId() { return cartId; }\n}\n\n// Repository Pattern: collection-like persistence boundary\npublic interface ShoppingCartRepository {\n    Optional<ShoppingCart> findById(String cartId);\n    void save(ShoppingCart cart);\n}"
+        }
+      ],
+      "advantages": [
+        "Cleanly separates domain rules from web frameworks and SQL storage engines.",
+        "Aggregate roots provide natural transactional consistency boundaries."
+      ],
+      "disadvantages": [
+        "Requires discipline to avoid \"Anemic Domain Models\" where Entities hold zero behavior and Services become giant procedural scripts."
+      ],
+      "commonMistakes": [
+        "Allowing external services to mutate child entities directly, bypassing the Aggregate Root’s invariant checks."
+      ],
+      "interviewRelevance": "Explaining Entities vs Value Objects and Aggregate Root boundaries immediately showcases Staff/Senior-level LLD mastery.",
+      "keyTakeaways": [
+        "Entity = Identity + Lifecycle; Value Object = Immutability + Value Equality.",
+        "Repository isolates persistence; Service Layer coordinates transactions and workflows."
+      ],
+      "externalResources": [
+        {
+          "title": "Martin Fowler — Domain-Driven Design & Value Objects",
+          "url": "https://martinfowler.com/bliki/EvansClassification.html",
+          "source": "Martin Fowler"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-adv-concurrency",
+    "topicId": "topic-advanced-lld",
+    "slug": "concurrency-thread-safety-and-deadlocks",
+    "categoryGroup": "Advanced LLD",
+    "title": "Concurrency, Thread Safety, Race Conditions & Deadlock Prevention",
+    "difficulty": "Advanced",
+    "readMinutes": 16,
+    "sortOrder": 45,
+    "summary": "Design thread-safe concurrent objects using atomic CAS, fine-grained locks, lock ordering, and deadlock-free state transitions.",
+    "content": {
+      "introduction": "A class diagram that looks spotless for 1 user can fail catastrophically when 200 concurrent users click \"Book Seat A1\" or enter a Parking Lot at the exact same millisecond.",
+      "whatItMeans": "Thread safety means an object maintains its invariants correctly regardless of how the OS interleaves threads — without race conditions (check-then-act corruption) or deadlocks (two threads permanently waiting on each other’s locks).",
+      "whyImportant": "Almost every flagship LLD interview problem — BookMyShow Seat Locking, Parking Lot Entry Gates, Rate Limiter, Bank Transfers, Ride Driver Dispatch — tests concurrency directly.",
+      "howItWorks": [
+        "Race Condition (Check-Then-Act): `if (!spot.isOccupied()) { spot.occupy(); }` fails when Thread A and Thread B both pass `if` simultaneously! Fix with atomic CAS (`AtomicBoolean.compareAndSet(false, true)`) or fine-grained per-entity locking.",
+        "Synchronization Primitives: Prefer lock-free `Atomic*` / `ConcurrentHashMap` for simple state; use `ReentrantLock` (with `tryLock(timeout)`!) or `ReadWriteLock` (many readers, exclusive writer) for multi-field invariants; keep critical sections tiny (NEVER make HTTP/DB calls while holding an in-memory lock!).",
+        "Deadlock Prevention (4 Coffman conditions): Break Circular Wait by acquiring locks in a deterministic global order! E.g., when transferring money from Account A to Account B, always lock `min(A.id, B.id)` first, then `max(A.id, B.id)`!",
+        "Immutability: Immutable objects (`record`, `final` fields) require ZERO synchronization and can never race."
+      ],
+      "whenToUse": [
+        "Shared mutable inventory (ParkingSpot, ShowSeat, RateLimiter Bucket, BankAccount, DriverAvailability, Log Buffer)."
+      ],
+      "whenNotToUse": [
+        "Coarse-grained global `synchronized` on an entire service class — this serializes all users into a single bottleneck!"
+      ],
+      "realWorldExamples": [
+        "Parking Lot: `AtomicBoolean.compareAndSet(false, true)` on each `ParkingSpot` allows 10 entry gates to allocate spots concurrently with zero global lock contention.",
+        "Bank Account Transfer: Ordering `ReentrantLock` acquisition by sorted `accountId` mathematically eliminates transfer deadlocks."
+      ],
+      "diagrams": [
+        {
+          "title": "Deadlock Scenario vs Canonical Lock Ordering Fix",
+          "caption": "Locking accounts in ascending ID order breaks the circular wait cycle completely.",
+          "mermaid": "sequenceDiagram\n    participant T1 as Thread 1 (A -> B)\n    participant LockA as Lock(Account A)\n    participant LockB as Lock(Account B)\n    participant T2 as Thread 2 (B -> A)\n    T1->>LockA: acquire Lock(A) [min ID first]\n    T2->>LockA: wait for Lock(A) [same global order!]\n    T1->>LockB: acquire Lock(B)\n    T1->>LockB: release Lock(B)\n    T1->>LockA: release Lock(A)\n    T2->>LockA: acquire Lock(A) -> acquire Lock(B) -> safe!"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Deadlock-Free Bank Transfer with Canonical Lock Ordering & CAS Spot Reservation",
+          "language": "java",
+          "filename": "ConcurrentDesign.java",
+          "code": "import java.util.concurrent.atomic.AtomicBoolean;\nimport java.util.concurrent.locks.ReentrantLock;\n\npublic final class ThreadSafeAccount {\n    private final String id;\n    private long balancePaise;\n    private final ReentrantLock lock = new ReentrantLock();\n\n    public ThreadSafeAccount(String id, long balancePaise) {\n        this.id = id;\n        this.balancePaise = balancePaise;\n    }\n\n    // Deadlock-free transfer: always acquire locks in deterministic ascending ID order\n    public static void transfer(ThreadSafeAccount from, ThreadSafeAccount to, long amountPaise) {\n        if (from.id.equals(to.id)) throw new IllegalArgumentException(\"Same account\");\n        ThreadSafeAccount first = from.id.compareTo(to.id) < 0 ? from : to;\n        ThreadSafeAccount second = first == from ? to : from;\n\n        first.lock.lock();\n        try {\n            second.lock.lock();\n            try {\n                if (from.balancePaise < amountPaise) throw new IllegalStateException(\"Insufficient funds\");\n                from.balancePaise -= amountPaise;\n                to.balancePaise += amountPaise;\n            } finally {\n                second.lock.unlock();\n            }\n        } finally {\n            first.lock.unlock();\n        }\n    }\n}\n\n// Lock-free fine-grained atomic spot reservation\npublic final class AtomicSeat {\n    private final AtomicBoolean booked = new AtomicBoolean(false);\n    public boolean tryBook() { return booked.compareAndSet(false, true); }\n}"
+        }
+      ],
+      "advantages": [
+        "Fine-grained locks and CAS guarantee both correctness AND high multi-core throughput."
+      ],
+      "disadvantages": [
+        "Requires careful reasoning about lock granularity, visibility (`volatile`), and lock ordering."
+      ],
+      "commonMistakes": [
+        "Slapping `synchronized` on a singleton service method (destroys throughput).",
+        "Locking `from` then `to` without ordering (classic deadlock!).",
+        "Using `HashMap` instead of `ConcurrentHashMap` inside shared concurrent services."
+      ],
+      "interviewRelevance": "Proactively addressing race conditions, fine-grained locking, and deadlock prevention is often the deciding factor between SDE-1 and SDE-2/Senior offers.",
+      "keyTakeaways": [
+        "Eliminate Check-Then-Act races with CAS (`compareAndSet`) or per-resource locks.",
+        "Prevent deadlocks with deterministic lock ordering or `tryLock(timeout)`.",
+        "Prefer immutable Value Objects wherever possible."
+      ],
+      "externalResources": [
+        {
+          "title": "Oracle Java Concurrency Tutorial",
+          "url": "https://docs.oracle.com/javase/tutorial/essential/concurrency/",
+          "source": "Oracle Java Docs"
+        }
+      ]
+    }
+  },
+  {
+    "id": "lld-adv-refactoring-smells",
+    "topicId": "topic-advanced-lld",
+    "slug": "refactoring-code-smells-and-extensibility",
+    "categoryGroup": "Advanced LLD",
+    "title": "Extensibility, Maintainability, Refactoring & Code Smells",
+    "difficulty": "Intermediate",
+    "readMinutes": 13,
+    "sortOrder": 46,
+    "summary": "Spot classic code smells (God Class, Long Parameter List, Feature Envy, Switch Statements, Primitive Obsession) and refactor cleanly.",
+    "content": {
+      "introduction": "Clean design is rarely written perfectly on the first draft — great engineers recognize subtle \"code smells\" early and refactor continuously before technical debt compounds.",
+      "whatItMeans": "A Code Smell is a structural symptom in source code (not necessarily a bug yet) that indicates deeper design rot — making future changes slow, risky, and painful.",
+      "whyImportant": "In real teams and refactoring interview rounds, spotting smells like God Class, Primitive Obsession, Feature Envy, or Shotgun Surgery tells you EXACTLY which SOLID principle or Design Pattern to apply.",
+      "howItWorks": [
+        "God Class / Bloaters: One class knows and does too much -> Apply SRP + Extract Class.",
+        "Switch Statements / Type-Code Conditionals: Repeated `if (type == ...)` across methods -> Replace Conditional with Polymorphism / Strategy / State.",
+        "Primitive Obsession: Passing raw `String email`, `double price`, `String currency` everywhere -> Introduce cohesive Value Objects (`EmailAddress`, `Money`).",
+        "Feature Envy: A method in Class A spends 90% of its lines calling getters on Class B -> Move the method onto Class B (Tell, Don’t Ask).",
+        "Long Parameter List (> 4 params): Introduce Parameter Object (`SearchCriteria`) or Fluent Builder.",
+        "Shotgun Surgery: Adding one small feature forces tiny edits in 12 separate files -> Consolidate cohesive behavior behind clean interfaces."
+      ],
+      "whenToUse": [
+        "During PR reviews, before adding a major feature to a messy area (\"make the change easy, then make the easy change\"), and during refactoring interviews."
+      ],
+      "whenNotToUse": [
+        "Never do giant speculative rewrites without automated tests locking down existing behavior first."
+      ],
+      "comparisonTable": {
+        "title": "Common Code Smells & Targeted LLD Refactorings",
+        "headers": [
+          "Code Smell",
+          "How to Spot It",
+          "Targeted Refactoring"
+        ],
+        "rows": [
+          [
+            "God Class",
+            "1,000+ lines mixing business logic, SQL, and formatting",
+            "Extract Class (SRP) + Service/Repository layering"
+          ],
+          [
+            "Switch on Type",
+            "Same `switch(vehicleType)` repeated in 3+ methods",
+            "Replace with Polymorphism / Strategy / State"
+          ],
+          [
+            "Primitive Obsession",
+            "Raw `double` money, raw `int` status codes everywhere",
+            "Introduce Value Objects (`Money`, `Enum`)"
+          ],
+          [
+            "Feature Envy",
+            "Service pulls 5 fields from Entity just to compute a total",
+            "Move behavior into the Entity (Information Expert)"
+          ],
+          [
+            "Long Parameter List",
+            "Method takes 7 arguments including booleans and nulls",
+            "Introduce Parameter Object or Builder Pattern"
+          ]
+        ]
+      },
+      "realWorldExamples": [
+        "Refactoring a legacy `CheckoutUtil.compute(double price, String coupon, boolean vip, String country)` into `CheckoutCalculator` + `Money` + `DiscountStrategy`."
+      ],
+      "diagrams": [
+        {
+          "title": "Safe Continuous Refactoring Loop",
+          "caption": "Always lock behavior with unit tests before refactoring a detected code smell.",
+          "mermaid": "flowchart LR\n    A[Spot Code Smell] --> B[Ensure Unit Tests Pass]\n    B --> C[Apply Small Targeted Refactoring]\n    C --> D[Re-run Tests: Behavior Preserved]\n    D --> E[Add New Feature Cleanly via OCP]"
+        }
+      ],
+      "codeExamples": [
+        {
+          "title": "Eliminating Feature Envy & Primitive Obsession",
+          "language": "java",
+          "filename": "RefactoringSmells.java",
+          "code": "// BEFORE (Feature Envy + Primitive Obsession):\n// long total = order.getUnitPrice() * order.getQty() - order.getDiscount();\n\n// AFTER: Behavior moved onto cohesive LineItem Value Object\npublic record LineItem(String sku, int quantity, long unitPricePaise, long discountPaise) {\n    public long netTotalPaise() {\n        return Math.max(0, (unitPricePaise * quantity) - discountPaise);\n    }\n}"
+        }
+      ],
+      "advantages": [
+        "Keeps development velocity steady even as a codebase scales past 100k+ lines."
+      ],
+      "disadvantages": [
+        "Refactoring without test coverage risks introducing silent regressions."
+      ],
+      "commonMistakes": [
+        "Mixing behavioral changes and large structural refactors in one huge untested edit."
+      ],
+      "interviewRelevance": "Many companies now run dedicated \"Code Refactoring / LLD Review\" rounds where you are handed smelly Java code and asked to critique and clean it up.",
+      "keyTakeaways": [
+        "Make the change easy (via small tested refactoring), then make the easy change.",
+        "Every classic code smell maps directly to a clean OOP/SOLID remedy."
+      ],
+      "externalResources": [
+        {
+          "title": "Refactoring.Guru — Code Smells & Refactoring Catalog",
+          "url": "https://refactoring.guru/refactoring/smells",
+          "source": "Refactoring.Guru"
+        }
+      ]
+    }
+  }
+]

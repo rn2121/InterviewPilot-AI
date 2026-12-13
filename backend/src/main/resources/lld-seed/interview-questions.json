@@ -1,0 +1,888 @@
+[
+  {
+    "id": "iq-oop-01",
+    "category": "OOP Interview Questions",
+    "topicSlug": "object-oriented-programming",
+    "difficulty": "Easy",
+    "questionTitle": "What is the difference between abstraction and encapsulation?",
+    "whatInterviewerExpects": "A crisp distinction between design-level contract hiding (Abstraction) and implementation-level invariant protection (Encapsulation), backed by a real software example rather than textbook memorization.",
+    "detailedExplanation": "Abstraction operates at the design and API boundary: it decides WHAT essential operations a caller needs while hiding volatile mechanics behind an interface or abstract class. Encapsulation operates at the implementation boundary inside a class: it bundles private state with validated domain methods so external callers cannot put an object into an illegal state. You can have private fields with blind getters and setters and still violate encapsulation if callers can set invalid balances; true encapsulation guards invariants and returns defensive copies.",
+    "stepByStepReasoning": [
+      "1. Explain Abstraction: hiding complexity by exposing only the essential contract (WHAT an object does).",
+      "2. Explain Encapsulation: hiding mutable internal representation and enforcing invariants (HOW state is protected).",
+      "3. Highlight the fundamental difference: Abstraction solves complexity at the design/interface level; Encapsulation solves data integrity and coupling at the implementation level.",
+      "4. Anchor on a production PaymentGateway + WalletAccount example.",
+      "5. Explain when each is useful (abstraction to isolate vendor churn; encapsulation to enforce domain rules centrally)."
+    ],
+    "interviewReadyAnswer": "Abstraction and encapsulation work together but solve different problems. Abstraction is a design-level concept: it hides implementation complexity behind a clean contract so callers only care about WHAT an operation does — for example, CheckoutService calling PaymentGateway.charge() without knowing Stripe or Razorpay internals. Encapsulation is an implementation-level concept: it keeps internal state private and guards domain invariants through validated methods — for example, WalletAccount keeping balancePaise private and checking sufficient funds inside debit() rather than exposing a raw setBalance(). Abstraction makes systems extensible; encapsulation makes state impossible to corrupt.",
+    "practicalExample": "In an e-commerce checkout, `PaymentGateway` is an abstraction hiding HTTP retries, HMAC signing, and provider endpoints. Inside `RazorpayGateway`, the API secret, retry counters, and mutable request state are encapsulated as `private` fields so no external class can tamper with them.",
+    "diagramMermaid": "classDiagram\n    class CheckoutService {\n        -PaymentGateway gateway\n        +pay(String orderId, long paise) Receipt\n    }\n    class PaymentGateway {\n        <<interface>>\n        +charge(String orderId, long paise) Receipt\n    }\n    class WalletAccount {\n        -long balancePaise\n        +debit(long paise) void\n        +getBalancePaise() long\n    }\n    CheckoutService --> PaymentGateway : Abstraction (WHAT)\n    CheckoutService ..> WalletAccount : Encapsulation guards state (HOW)",
+    "followUpQuestions": [
+      "Can you have encapsulation without abstraction, or abstraction without encapsulation?",
+      "Why do auto-generated public getters and setters for every private field often violate encapsulation?",
+      "How do immutable Java records relate to encapsulation?"
+    ],
+    "commonMistakes": [
+      "Saying \"encapsulation means making variables private and adding getters/setters.\"",
+      "Giving vague definitions without contrasting the interface level vs implementation level."
+    ],
+    "sortOrder": 1
+  },
+  {
+    "id": "iq-oop-02",
+    "category": "OOP Interview Questions",
+    "topicSlug": "object-oriented-programming",
+    "difficulty": "Easy",
+    "questionTitle": "When should you choose an Abstract Class over an Interface in Java?",
+    "whatInterviewerExpects": "Clear architectural criteria beyond syntax trivia: shared mutable state, constructors, Template Method skeletons vs multiple capability contracts and loose coupling.",
+    "detailedExplanation": "Interfaces define pure capabilities (\"can-do\" contracts) that completely unrelated classes can implement, and Java allows implementing multiple interfaces. Abstract classes model a tight taxonomic family (\"is-a\") that shares common instance fields, constructor validation, protected helper methods, or a fixed `final` Template Method workflow. Even though Java 8+ added `default` methods to interfaces, interfaces still cannot hold mutable instance state or constructors.",
+    "stepByStepReasoning": [
+      "1. Contrast capability contracts (Interface) vs shared base state & template skeleton (Abstract Class).",
+      "2. Explain Java’s single class inheritance constraint vs multiple interface realization.",
+      "3. Give a concrete example where both work together (e.g., `FileStorage` interface + `BaseValidatedStorage` abstract class)."
+    ],
+    "interviewReadyAnswer": "I default to interfaces when defining behavioral contracts or plugin boundaries like PaymentGateway, PricingStrategy, or NotificationChannel because classes can implement multiple focused interfaces without burning their single inheritance slot. I choose an abstract class only when a tight family of subclasses shares common instance state, constructor invariants, or a fixed final Template Method skeleton — for example, BaseHttpGateway holding shared timeout configuration and retry orchestration while concrete providers implement executeCharge().",
+    "practicalExample": "In a Chess Game, `Piece` is an abstract class because every piece genuinely IS-A Piece and shares immutable `Color` state and helper board-bounds checks, while overriding `canMove(Board, Cell, Cell)`. By contrast, `Serializable` or `Comparable` are interfaces representing capabilities.",
+    "diagramMermaid": "classDiagram\n    class FileStorage {\n        <<interface>>\n        +upload(String key, byte[] data) String\n    }\n    class BaseValidatedStorage {\n        <<abstract>>\n        #long maxBytes\n        +final upload(String key, byte[] data) String\n        #doUpload(String key, byte[] data)* String\n    }\n    class S3Storage {\n        #doUpload(String key, byte[] data) String\n    }\n    FileStorage <|.. BaseValidatedStorage\n    BaseValidatedStorage <|-- S3Storage",
+    "followUpQuestions": [
+      "Since Java 8 added default methods to interfaces, why do abstract classes still exist?",
+      "What happens if a class implements two interfaces that define the exact same default method signature?"
+    ],
+    "commonMistakes": [
+      "Only listing syntax differences (\"interfaces have no constructors\") without explaining WHEN to pick each in real architecture."
+    ],
+    "sortOrder": 2
+  },
+  {
+    "id": "iq-oop-03",
+    "category": "OOP Interview Questions",
+    "topicSlug": "object-oriented-programming",
+    "difficulty": "Medium",
+    "questionTitle": "Explain Compile-Time vs Runtime Polymorphism and how JVM Dynamic Method Dispatch works.",
+    "whatInterviewerExpects": "Accurate understanding of static binding (method overloading) vs dynamic binding via virtual method tables (method overriding), plus why private/static/final methods are not dynamically dispatched.",
+    "detailedExplanation": "Compile-time polymorphism (method overloading) occurs when multiple methods share the same name with different parameter types/counts; the Java compiler resolves the exact method descriptor at compile time using the static reference types. Runtime polymorphism (method overriding) occurs when a subclass overrides an instance method from a parent or interface; the compiler emits `invokevirtual` / `invokeinterface`, and at runtime the JVM inspects the actual object header’s class pointer (vtable) to execute the concrete implementation.",
+    "stepByStepReasoning": [
+      "1. Define compile-time polymorphism (overloading, resolved via static types).",
+      "2. Define runtime polymorphism (overriding, resolved via actual runtime instance vtable).",
+      "3. Note edge cases: `static`, `private`, and `final` methods use static binding (method hiding, not overriding).",
+      "4. Connect runtime polymorphism to eliminating `if-else` chains in LLD."
+    ],
+    "interviewReadyAnswer": "Compile-time polymorphism is method overloading — the compiler picks the exact method signature statically based on parameter types, like Logger.log(String) versus Logger.log(String, Throwable). Runtime polymorphism is method overriding via JVM dynamic dispatch: when CheckoutService invokes discountPolicy.apply(subtotal), the JVM inspects the concrete object’s runtime class vtable and executes PercentageDiscount or FlatCouponDiscount. Note that static, private, and final methods are bound statically and cannot participate in runtime overriding.",
+    "practicalExample": "In a Parking Lot, `List<Vehicle>` holds `Motorcycle`, `Car`, and `ElectricCar`. Calling `vehicle.requiredSpotType()` dispatches dynamically to each concrete class without a single `if (v instanceof ElectricCar)` check.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "What happens if you pass a `Parent` reference holding a `Child` object to an overloaded method `process(Parent)` vs `process(Child)`?",
+      "Can a subclass narrow the return type of an overridden method (covariant return types)?"
+    ],
+    "commonMistakes": [
+      "Thinking overloaded methods dispatch on runtime types (overloading is ALWAYS resolved by the declared compile-time type!).",
+      "Claiming `static` methods can be overridden."
+    ],
+    "sortOrder": 3
+  },
+  {
+    "id": "iq-oop-04",
+    "category": "OOP Interview Questions",
+    "topicSlug": "object-oriented-programming",
+    "difficulty": "Medium",
+    "questionTitle": "Why does excessive inheritance create brittle systems, and when is Composition better?",
+    "whatInterviewerExpects": "Understanding of the Fragile Base Class problem, static compile-time rigidity, combinatorial subclass explosion, and how composition enables dynamic behavior swapping.",
+    "detailedExplanation": "Inheritance is the tightest form of coupling in OOP. A subclass depends on its superclass’s internal call sequences (Fragile Base Class problem): changing how `super.addAll()` calls `add()` can silently double-count elements in a subclass! Moreover, inheritance is frozen at compile time and explodes exponentially (N × M) when behavior varies along multiple axes. Composition builds capabilities by delegating to injected interfaces at runtime.",
+    "stepByStepReasoning": [
+      "1. Explain the Fragile Base Class problem (superclass implementation details leak into subclasses).",
+      "2. Show the combinatorial explosion example (e.g., 4 Notification Types × 4 Delivery Channels = 16 subclasses).",
+      "3. Show how Composition reduces 16 subclasses to 4 + 4 clean collaborators swappable at runtime."
+    ],
+    "interviewReadyAnswer": "Excessive inheritance causes three major production problems: the Fragile Base Class problem where changing internal parent behavior silently breaks subclasses, compile-time rigidity because an object cannot change its parent at runtime, and combinatorial explosion when requirements vary across multiple dimensions — like DiscountType × PaymentChannel. Composition solves all three by injecting small behavioral interfaces like PricingStrategy or DeliveryChannel, letting you mix, swap, and unit-test behaviors independently.",
+    "practicalExample": "Instead of `CachedRetryingEncryptedEmailSender extends RetryingEmailSender extends EmailSender`, compose `new CacheDecorator(new RetryDecorator(new EmailSender()))`.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "Is inheritance ever still the right choice? Give two concrete examples.",
+      "How does Effective Java’s InstrumentedHashSet example demonstrate inheritance fragility?"
+    ],
+    "commonMistakes": [
+      "Saying \"never use inheritance\" instead of articulating the exact criteria for shallow IS-A hierarchies vs Composition."
+    ],
+    "sortOrder": 4
+  },
+  {
+    "id": "iq-oop-05",
+    "category": "OOP Interview Questions",
+    "topicSlug": "object-oriented-programming",
+    "difficulty": "Hard",
+    "questionTitle": "What is an Anemic Domain Model, and how do you design a Rich Domain Model instead?",
+    "whatInterviewerExpects": "Recognition of the anti-pattern where entities are pure getter/setter data bags and all business logic leaks into giant procedural Service classes.",
+    "detailedExplanation": "An Anemic Domain Model puts zero behavior inside entities (`Order`, `Booking`, `Seat`) — every field has public getters and setters, and a 2,000-line `OrderService` manipulates those fields externally. This breaks Encapsulation and SRP because invariants are scattered across every service that touches `Order`. A Rich Domain Model places state-guarding behavior directly on the entity (`order.applyDiscount()`, `order.cancel(reason)`, `seat.tryLock(userId, ttl)`), while Services stay thin and focus on transactions, persistence, and cross-entity orchestration.",
+    "stepByStepReasoning": [
+      "1. Define Anemic Domain Model (data bags + procedural God Services).",
+      "2. Explain the maintenance risk (duplicated validation, illegal state transitions).",
+      "3. Contrast with a Rich Domain Model applying \"Tell, Don’t Ask\" and Information Expert."
+    ],
+    "interviewReadyAnswer": "An Anemic Domain Model reduces domain classes to passive structs with public getters and setters while pushing all business rules into giant procedural service classes. That breaks encapsulation because any caller can set an order to DELIVERED without checking whether it was paid. In a Rich Domain Model, entities own their own invariants and state transitions — like seat.tryHold(userId, ttl) or order.confirmPayment(receipt) — while Application Services stay lean and coordinate repositories, transactions, and external gateways.",
+    "practicalExample": "In a Movie Ticket Booking system, `ShowSeat.lock(userId, now, ttl)` checks availability and expiration atomically inside `ShowSeat`, instead of `BookingService` calling `seat.setStatus(\"LOCKED\")` and `seat.setLockedBy(userId)` manually.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "Where should cross-entity validation (e.g., checking a user’s total active loans across multiple books) live?",
+      "How do you avoid injecting Spring repositories into Domain Entities?"
+    ],
+    "commonMistakes": [
+      "Injecting database repositories directly into Domain Entities instead of passing required data in or using a Domain Service."
+    ],
+    "sortOrder": 5
+  },
+  {
+    "id": "iq-solid-01",
+    "category": "SOLID Principles Questions",
+    "topicSlug": "solid-principles",
+    "difficulty": "Easy",
+    "questionTitle": "How do you identify and fix a Single Responsibility Principle (SRP) violation in an existing service?",
+    "whatInterviewerExpects": "Understanding that \"responsibility\" means a cohesive actor/axis of change — NOT \"one method per class\" — plus a clean refactoring plan.",
+    "detailedExplanation": "A class violates SRP when unrelated business actors can force changes to it — for example, a `ReportManager` that runs SQL queries (DBA/Schema changes), computes financial KPIs (Finance rules), formats PDF layouts (Design team), and emails attachments (Infra/SMTP). To fix it, isolate each axis of change into its own cohesive class (`ReportRepository`, `KpiCalculator`, `PdfRenderer`, `EmailNotifier`) coordinated by a thin orchestrator.",
+    "stepByStepReasoning": [
+      "1. Clarify what \"one responsibility\" actually means (one cohesive reason to change / one actor).",
+      "2. Identify the telltale smells: mixed I/O + domain math, 600+ line classes, hard-to-write unit tests requiring mocks for DB + SMTP + filesystem.",
+      "3. Extract focused classes and compose them via Constructor Injection."
+    ],
+    "interviewReadyAnswer": "I look for classes that change for multiple unrelated reasons — typically mixing core domain logic with database queries, formatting, or external notifications. SRP does not mean one method per class; it means high cohesion around one actor or business capability. When I spot a God class like InvoiceManager doing tax math, SQL persistence, and PDF generation, I split it into Invoice (pure domain math), InvoiceRepository (persistence), and InvoicePdfRenderer (presentation), coordinated by a thin BillingService.",
+    "practicalExample": "Refactoring a monolithic `ParkingLotManager` into `ParkingSpot` (atomic bay state), `SpotAllocationStrategy` (search policy), `PricingStrategy` (fee calculation), and `TicketRepository` (persistence).",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "Can applying SRP too aggressively ever hurt readability? How do you know when to stop splitting?",
+      "How does SRP improve unit test execution speed?"
+    ],
+    "commonMistakes": [
+      "Claiming SRP means every class should have only one public method."
+    ],
+    "sortOrder": 6
+  },
+  {
+    "id": "iq-solid-02",
+    "category": "SOLID Principles Questions",
+    "topicSlug": "solid-principles",
+    "difficulty": "Medium",
+    "questionTitle": "Explain the Open/Closed Principle with a real refactoring example, and explain when NOT to apply it.",
+    "whatInterviewerExpects": "Practical OCP refactoring using polymorphism/Strategy AND mature engineering judgment recognizing YAGNI (avoiding speculative over-abstraction).",
+    "detailedExplanation": "OCP means you can extend system behavior by adding new classes without editing stable orchestration logic. Whenever a core method contains a growing `if/else` or `switch` on business types (pricing plans, notification channels, export formats), extracting an interface (`PricingStrategy`) makes future additions isolated and regression-free. However, you should NOT apply OCP speculatively to fixed, unlikely-to-change logic — wait for real variation requirements or a second concrete implementation (\"Rule of Three\") to avoid pointless indirection.",
+    "stepByStepReasoning": [
+      "1. Define OCP concisely.",
+      "2. Walk through a before/after refactoring (e.g., replacing `switch(pricingType)` with `PricingStrategy`).",
+      "3. Address the trade-off: avoid speculative over-engineering when no axis of change exists."
+    ],
+    "interviewReadyAnswer": "Open/Closed means designing key variation points so new behavior is added via new classes rather than modifying tested core workflows. For example, instead of adding another else-if branch inside ExitGate.calculateFee() every time marketing launches a new EV or Weekend tariff, ExitGate depends on a PricingStrategy interface and each tariff is a self-contained class. That said, I apply OCP strategically to real axes of change — never by wrapping static one-off helper logic in needless interfaces.",
+    "practicalExample": "Adding a new `WhatsAppChannel implements NotificationChannel` and registering it in a `Map<ChannelType, NotificationChannel>` without modifying `NotificationDispatcher`.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "How does a Factory or Spring bean map work with OCP so even the wiring stays clean?",
+      "Is modifying a class to fix a bug a violation of OCP?"
+    ],
+    "commonMistakes": [
+      "Thinking OCP means you can never edit code to fix bugs — OCP specifically targets adding new features without mutating stable core orchestration."
+    ],
+    "sortOrder": 7
+  },
+  {
+    "id": "iq-solid-03",
+    "category": "SOLID Principles Questions",
+    "topicSlug": "solid-principles",
+    "difficulty": "Medium",
+    "questionTitle": "Why does Square extending Rectangle violate the Liskov Substitution Principle, and what is a real backend example?",
+    "whatInterviewerExpects": "Deep grasp of behavioral subtyping (preconditions, postconditions, invariants) translated into a realistic software engineering scenario beyond geometry.",
+    "detailedExplanation": "Mathematically a square IS-A rectangle, but in mutable OOP a caller holding a `Rectangle r` reasonably expects `r.setWidth(5); r.setHeight(10); assert r.area() == 50;`. If `Square` overrides `setHeight(10)` to also overwrite width to 10, `area()` becomes 100 — breaking the parent’s behavioral postcondition! In real backend systems, the exact same bug happens with `FixedDepositAccount extends BankAccount` (throwing `UnsupportedOperationException` on `withdraw()`) or `ReadOnlyCache extends Cache` (failing on `put()`). Fix it by modeling capabilities via segregated interfaces (`Account` vs `WithdrawableAccount`, `ReadableCache` vs `WritableCache`).",
+    "stepByStepReasoning": [
+      "1. Explain why mutable `Square extends Rectangle` breaks caller postconditions.",
+      "2. Bridge immediately to a real backend violation (`FixedDepositAccount` throwing `UnsupportedOperationException` on `withdraw()`).",
+      "3. Show the clean interface-based fix (`Account` + `WithdrawableAccount`)."
+    ],
+    "interviewReadyAnswer": "LSP is about behavioral substitutability, not English taxonomy. In mutable OOP, callers of Rectangle expect setWidth(5) and setHeight(10) to remain independent and yield an area of 50; substituting a Square breaks that postcondition. In real backend systems, we see the exact same LSP violation when FixedDepositAccount extends BankAccount and throws UnsupportedOperationException inside withdraw(). The clean fix is splitting capabilities into Account and WithdrawableAccount so withdrawal workflows only accept types that genuinely honor the withdraw contract.",
+    "practicalExample": "Separating `ReadOnlyRepository<T>` from `CrudRepository<T>` so audit/archive tables never inherit a broken `delete()` method.",
+    "diagramMermaid": "classDiagram\n    class ReadOnlyRepository {\n        <<interface>>\n        +findById(String id) Object\n    }\n    class MutableRepository {\n        <<interface>>\n        +save(Object entity) void\n        +delete(String id) void\n    }\n    ReadOnlyRepository <|-- MutableRepository",
+    "followUpQuestions": [
+      "Would immutable `Square` and `Rectangle` (no setters) still violate LSP?",
+      "What are preconditions and postconditions in behavioral subtyping?"
+    ],
+    "commonMistakes": [
+      "Only repeating the Bird/Penguin cliché without connecting LSP to real backend interfaces and `UnsupportedOperationException`."
+    ],
+    "sortOrder": 8
+  },
+  {
+    "id": "iq-solid-04",
+    "category": "SOLID Principles Questions",
+    "topicSlug": "solid-principles",
+    "difficulty": "Easy",
+    "questionTitle": "How does Interface Segregation Principle (ISP) prevent ripple effects in large multi-team repositories?",
+    "whatInterviewerExpects": "Understanding how fat interfaces force unnecessary dependencies, empty stubs, and recompilation cascades across unrelated teams.",
+    "detailedExplanation": "When a single bloated interface (`UserAccountService` with 20 methods covering auth, billing, GDPR export, and admin moderation) is consumed by 8 different services, changing one method signature for GDPR forces edits, rebuilds, and mock updates across every consumer — even services that only needed `findEmailById()`. Segregating into small role interfaces (`UserProfileReader`, `UserBillingPort`, `UserModerationPort`) ensures each client depends strictly on the 2–3 methods it actually calls.",
+    "stepByStepReasoning": [
+      "1. Define the \"fat interface\" problem and client coupling.",
+      "2. Explain two symptoms: dummy `UnsupportedOperationException` stubs on implementers AND bloated mocks in tests.",
+      "3. Show role-based interface segregation in Java."
+    ],
+    "interviewReadyAnswer": "Fat interfaces couple unrelated clients together so a signature change for one team breaks builds and unit-test mocks for five other teams, and forces simpler implementers to write dummy UnsupportedOperationException stubs. Applying ISP splits one bulky contract into small, role-specific interfaces — like Chargeable, Refundable, and SubscriptionCapable for payment providers — so CashOnDelivery only implements Chargeable while Stripe implements all three cleanly.",
+    "practicalExample": "Splitting `NotificationProvider` into `SingleMessageSender` and `BulkCampaignSender` so an OTP SMS provider does not implement broken batch-campaign methods.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "How do ISP and LSP reinforce each other?",
+      "How many methods is \"too many\" for a Java interface?"
+    ],
+    "commonMistakes": [
+      "Confusing ISP with SRP: SRP is about a CLASS having one reason to change; ISP is about splitting INTERFACES from the CLIENT’S perspective."
+    ],
+    "sortOrder": 9
+  },
+  {
+    "id": "iq-solid-05",
+    "category": "SOLID Principles Questions",
+    "topicSlug": "solid-principles",
+    "difficulty": "Medium",
+    "questionTitle": "What is the difference between Dependency Inversion Principle (DIP), Dependency Injection (DI), and Inversion of Control (IoC)?",
+    "whatInterviewerExpects": "Exact precision separating the design principle (DIP), architectural control flip (IoC), and concrete wiring technique (DI).",
+    "detailedExplanation": "Engineers often use these three terms interchangeably, which interviewers quickly probe. DIP is a SOLID DESIGN PRINCIPLE stating that high-level business modules and low-level infrastructure modules should both depend on abstractions. IoC is a broader ARCHITECTURAL PRINCIPLE where control of object creation and lifecycle flow is inverted from application code to an external framework or composition root (\"Hollywood Principle\"). DI is a CONCRETE IMPLEMENTATION PATTERN for achieving DIP/IoC by passing dependencies into a class (preferably via constructor) rather than instantiating them internally with `new`.",
+    "stepByStepReasoning": [
+      "1. Define DIP (design principle: depend on interfaces, invert source-code dependency arrow).",
+      "2. Define IoC (control of creation/flow handed to external container/assembler).",
+      "3. Define DI (wiring technique: constructor/setter injection).",
+      "4. Give one unified Spring Boot / Java example tying all three together."
+    ],
+    "interviewReadyAnswer": "DIP is the design principle: high-level business logic like OrderService should depend on an OrderRepository interface instead of PostgresOrderDao. IoC is the broader architectural shift where an external assembler or framework controls object creation and lifecycle instead of your classes calling new directly. Dependency Injection is the specific wiring technique — passing OrderRepository into OrderService’s constructor — that implements DIP cleanly and makes unit testing effortless with in-memory fakes.",
+    "practicalExample": "In Spring Boot: `OrderRepository` interface realizes DIP; Spring’s ApplicationContext creating beans realizes IoC; `public OrderService(OrderRepository repo)` is Constructor DI.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "Why is Constructor Injection strongly preferred over `@Autowired` Field Injection?",
+      "Can you practice DIP and DI in plain Java without Spring?"
+    ],
+    "commonMistakes": [
+      "Saying \"DIP and DI are the same thing\" or \"you need Spring to do Dependency Injection.\""
+    ],
+    "sortOrder": 10
+  },
+  {
+    "id": "iq-uml-01",
+    "category": "UML and Class Design Questions",
+    "topicSlug": "uml-diagrams",
+    "difficulty": "Easy",
+    "questionTitle": "How do you systematically identify classes, attributes, and methods from an ambiguous LLD prompt?",
+    "whatInterviewerExpects": "A repeatable, disciplined methodology (Requirements -> Actors/Use Cases -> Core Entities/Value Objects -> Services/Strategies -> Relationships) rather than random guessing.",
+    "detailedExplanation": "Start by clarifying 4–6 core functional requirements and 2–3 key non-functional constraints (concurrency, extensibility). Next, perform noun-verb analysis: persistent domain nouns become candidate Entities (`ParkingLot`, `Ticket`, `ShowSeat`), immutable descriptive concepts become Value Objects (`Money`, `Location`), finite lifecycles become Enums or States, and verbs spanning multiple entities become Service methods (`BookingService.confirmBooking`). Finally, prune redundant synonyms and assign every method to the class holding the state it needs (Information Expert).",
+    "stepByStepReasoning": [
+      "1. Clarify Functional & Non-Functional Requirements + Actors (2–3 mins).",
+      "2. Extract core Entities, Value Objects, and Enums via noun analysis.",
+      "3. Identify variation points -> extract Strategy/Adapter interfaces.",
+      "4. Assign methods via Information Expert and validate with 1–2 key Sequence flows."
+    ],
+    "interviewReadyAnswer": "I follow a structured 4-step workflow. First, I clarify core actors, functional flows, and non-functional constraints like concurrency or extensibility. Second, I extract domain nouns into Entities with identity (like ShowSeat, Booking), immutable Value Objects (like Money), and lifecycle Enums. Third, I spot volatile business rules like pricing or seat allocation and hide them behind Strategy interfaces. Finally, I assign methods to whichever class owns the state invariants and dry-run the trickiest flow with a Sequence Diagram to catch missing fields or race conditions.",
+    "practicalExample": "For a Library System prompt, nouns yield `Book` (catalog metadata), `BookItem` (physical barcode copy), `Member`, `LoanRecord`, and `Reservation`; verbs yield `checkout()`, `returnCopy()`, and `calculateFine()` via `FineStrategy`.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "How do you decide whether a concept should be a separate Class vs a simple field/enum?",
+      "How do you avoid over-designing classes that are never used in the requested scope?"
+    ],
+    "commonMistakes": [
+      "Modeling database join tables or REST controllers before nailing down clean domain classes."
+    ],
+    "sortOrder": 11
+  },
+  {
+    "id": "iq-uml-02",
+    "category": "UML and Class Design Questions",
+    "topicSlug": "uml-diagrams",
+    "difficulty": "Easy",
+    "questionTitle": "When should you draw a Class Diagram vs a Sequence Diagram vs a State Diagram in an LLD interview?",
+    "whatInterviewerExpects": "Clear understanding of static structure (Class), dynamic collaboration over time (Sequence), and single-entity lifecycle transitions (State).",
+    "detailedExplanation": "Each UML diagram answers a distinct engineering question. A Class Diagram captures static structure — classes, interfaces, fields, methods, and relationships. A Sequence Diagram captures dynamic runtime interactions across multiple objects in chronological order, exposing lock order and failure rollbacks. A State Diagram captures all legal lifecycle transitions of ONE stateful entity (like an Order, ATM, or Vending Machine) so illegal transitions become impossible.",
+    "stepByStepReasoning": [
+      "1. Class Diagram: ALWAYS draw first to establish static domain architecture.",
+      "2. State Diagram: Draw whenever a core entity has 3+ strict lifecycle states (Order, ATM, Vending Machine, Ride).",
+      "3. Sequence Diagram: Draw for the most critical multi-object flow (concurrent booking, payment rollback, driver dispatch)."
+    ],
+    "interviewReadyAnswer": "I always start with a Class Diagram to establish static entities, interfaces, and relationships. If the core domain entity has strict lifecycle rules — like a Vending Machine, ATM, or Food Order — I add a State Diagram to make legal transitions explicit. Finally, for the riskiest multi-object interaction like concurrent seat locking plus payment capture and rollback, I sketch a Sequence Diagram to verify ordering and error handling over time.",
+    "practicalExample": "In BookMyShow LLD: Class Diagram models Show/ShowSeat/SeatLockManager/Booking; State Diagram models ShowSeat (AVAILABLE -> LOCKED -> BOOKED); Sequence Diagram traces lock -> pay -> confirm/release.",
+    "diagramMermaid": "stateDiagram-v2\n    [*] --> AVAILABLE\n    AVAILABLE --> LOCKED : acquireTtlLock\n    LOCKED --> BOOKED : paymentConfirmed\n    LOCKED --> AVAILABLE : ttlExpiredOrFailed\n    BOOKED --> [*]",
+    "followUpQuestions": [
+      "What does an Object Diagram show that a Class Diagram does not?",
+      "How do you represent error/fallback branches in a Sequence Diagram?"
+    ],
+    "commonMistakes": [
+      "Drawing a flowchart when asked for a UML Class Diagram."
+    ],
+    "sortOrder": 12
+  },
+  {
+    "id": "iq-uml-03",
+    "category": "UML and Class Design Questions",
+    "topicSlug": "class-design-fundamentals",
+    "difficulty": "Medium",
+    "questionTitle": "Explain High Cohesion and Low Coupling with concrete examples of each.",
+    "whatInterviewerExpects": "Ability to define both metrics accurately, explain why they go hand-in-hand, and give real good-vs-bad class examples.",
+    "detailedExplanation": "Cohesion measures how tightly related the responsibilities INSIDE a single class are — high cohesion means every field and method collaborates toward one clear purpose (e.g., `TokenBucketRateLimiter` only tracks tokens, refill rate, and `tryAcquire()`). Coupling measures how strongly one class depends on the internal details of OTHER classes — low coupling means classes communicate through narrow interfaces rather than reaching into each other’s internals.",
+    "stepByStepReasoning": [
+      "1. Define High Cohesion (intra-class focus).",
+      "2. Define Low Coupling (inter-class independence).",
+      "3. Show how high cohesion naturally lowers coupling because each class exposes a clean, small API."
+    ],
+    "interviewReadyAnswer": "Cohesion is about focus inside a class, while coupling is about independence between classes. High cohesion means every field and method in a class serves one unified job — like TokenBucketRateLimiter handling only token refills and permit checks. Low coupling means classes talk through narrow interfaces rather than concrete internals — like ApiGateway depending on a RateLimiter interface instead of Redis keys directly. High cohesion and low coupling together keep changes localized and tests fast.",
+    "practicalExample": "Bad (Low Cohesion + High Coupling): `UserUtil` doing password hashing, JWT parsing, SMTP emailing, and PostgreSQL queries directly. Good: separate `PasswordHasher`, `JwtTokenService`, `EmailService`, and `UserRepository`.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "What is the Law of Demeter (Principle of Least Knowledge), and how does it reduce coupling?",
+      "Can you have zero coupling in a working system?"
+    ],
+    "commonMistakes": [
+      "Flipping the definitions (saying \"low cohesion and high coupling\" is good — it is the exact opposite!)."
+    ],
+    "sortOrder": 13
+  },
+  {
+    "id": "iq-uml-04",
+    "category": "UML and Class Design Questions",
+    "topicSlug": "class-design-fundamentals",
+    "difficulty": "Medium",
+    "questionTitle": "How do you design Immutable Objects in Java, and why are they so valuable in LLD?",
+    "whatInterviewerExpects": "All 5 rules for true Java immutability (including defensive copying of mutable fields) plus concurrency and caching benefits.",
+    "detailedExplanation": "An immutable object’s state can never change after construction. In Java, you achieve true immutability by: (1) marking the class `final` (preventing mutable subclasses), (2) marking all fields `private final`, (3) exposing zero setters, (4) defensively copying mutable inputs in the constructor (`List.copyOf(items)`), and (5) returning defensive copies or unmodifiable views from getters. Immutable objects (`Money`, `GeoCoordinate`, `DateRange`) are automatically thread-safe, safe as `HashMap` keys, and immune to spooky side-effect mutations.",
+    "stepByStepReasoning": [
+      "1. State the 5 mechanical rules for true immutability in Java (or Java `record` + defensive copy in compact constructor).",
+      "2. Highlight the #1 trap: a `final List<String>` field is NOT immutable unless defensively copied!",
+      "3. Explain the practical wins: lock-free thread safety, safe caching/Flyweight sharing, predictable hashCodes."
+    ],
+    "interviewReadyAnswer": "To make a Java class truly immutable, I mark the class final, make all fields private final, omit setters, and defensively copy any mutable inputs like Lists or Dates both entering the constructor and leaving getters — or use a Java record with List.copyOf() inside its compact constructor. Immutability is huge in LLD because immutable Value Objects like Money, SeatCoordinate, or LogEvent are inherently thread-safe with zero locking overhead and can be safely shared across threads or caches.",
+    "practicalExample": "`public record PricingSnapshot(long totalPaise, List<String> appliedRules) { public PricingSnapshot { appliedRules = List.copyOf(appliedRules); } }`",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "Why is a Java `record` holding a `List` NOT automatically deeply immutable?",
+      "What happens if you mutate a field used in `hashCode()` after putting an object into a `HashMap`?"
+    ],
+    "commonMistakes": [
+      "Thinking `private final List<String> tags` prevents callers from calling `tags.add(\"hack\")` — `final` only locks the reference, not the list contents!"
+    ],
+    "sortOrder": 14
+  },
+  {
+    "id": "iq-uml-05",
+    "category": "UML and Class Design Questions",
+    "topicSlug": "class-design-fundamentals",
+    "difficulty": "Medium",
+    "questionTitle": "Why should REST APIs separate DTOs from Domain Entities instead of returning Entities directly?",
+    "whatInterviewerExpects": "Security (preventing mass assignment & password/internal field leaks), API contract stability, and decoupling persistence from HTTP payloads.",
+    "detailedExplanation": "Exposing domain or JPA entities directly on HTTP endpoints causes four real production hazards: (1) Security leaks (accidentally serializing `passwordHash`, internal flags, or accepting forged `role=\"ADMIN\"` via mass-assignment), (2) Tight coupling (renaming a database column breaks mobile clients), (3) Serialization issues (Hibernate lazy-loading exceptions or bidirectional JSON infinite recursion), and (4) Mixed validation rules between API shapes and domain invariants.",
+    "stepByStepReasoning": [
+      "1. Highlight security risks (mass-assignment & sensitive field exposure).",
+      "2. Highlight schema evolution stability (API contracts evolve independently of DB/entities).",
+      "3. Mention clean Bean Validation (`@Valid`) on request DTOs at the edge."
+    ],
+    "interviewReadyAnswer": "Separating DTOs from Domain Entities protects both security and evolvability. Returning entities directly risks leaking internal fields like password hashes or triggering lazy-loading and circular-JSON failures, while accepting entities on POST requests opens mass-assignment vulnerabilities where callers inject fields like role or price. Dedicated validated DTO records at the API boundary let our internal domain entities and database schema evolve freely without breaking API clients.",
+    "practicalExample": "In InterviewPilot AI, `ContestController` accepts `AdminContestRequest` (validated with `@NotBlank`, `@Size`) and returns `ContestSummaryView` — hiding upcoming contest problem IDs before `LIVE` without altering the underlying `coding_contests` schema.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "Where should Entity-to-DTO mapping live: Controller, Service, or dedicated Mapper?",
+      "How do Java `record` types make DTOs nearly zero-boilerplate?"
+    ],
+    "commonMistakes": [
+      "Saying \"DTOs are only for performance\" while missing the critical security and contract-decoupling reasons."
+    ],
+    "sortOrder": 15
+  },
+  {
+    "id": "iq-pat-01",
+    "category": "Design Patterns Questions",
+    "topicSlug": "design-patterns",
+    "difficulty": "Medium",
+    "questionTitle": "What is the real difference between the Strategy Pattern and the State Pattern if their UML diagrams look identical?",
+    "whatInterviewerExpects": "Clear contrast of intent, who initiates changes, and whether concrete implementations know about one another.",
+    "detailedExplanation": "Both Strategy and State use composition to delegate work from a Context class to an interface. However, their INTENT and control flow are completely different. In Strategy, the CALLER explicitly chooses which interchangeable algorithm to inject (e.g., `NearestDriverStrategy` vs `HighestRatedStrategy`), and concrete strategies are completely independent and unaware of each other. In State, the CONTEXT’S LIFECYCLE drives behavior changes over time, and concrete states are aware of neighboring states so they trigger legal transitions (e.g., `IdleState` transitions the machine to `HasMoneyState`).",
+    "stepByStepReasoning": [
+      "1. Acknowledge the structural UML similarity (both compose an interface in a Context).",
+      "2. Contrast intent: interchangeable algorithms (Strategy) vs lifecycle state machine (State).",
+      "3. Contrast control: caller picks Strategy externally; State objects transition the Context internally.",
+      "4. Give one clear real example of each."
+    ],
+    "interviewReadyAnswer": "Although Strategy and State look nearly identical in UML because both delegate from a Context to an interface, their intent and control flow are opposite. Strategy encapsulates independent, interchangeable algorithms chosen externally by the caller — like swapping NearestDriverStrategy for SurgeMatchingStrategy — and strategies never know about each other. State models a finite lifecycle where behavior changes based on internal state and states themselves trigger valid transitions — like a VendingMachine moving from IdleState to HasMoneyState to DispensingState.",
+    "practicalExample": "In an Elevator System, BOTH patterns coexist harmoniously: `ElevatorCar` uses **State** (`IDLE`, `MOVING_UP`, `MOVING_DOWN`, `MAINTENANCE`) for its lifecycle, while `DispatchController` uses **Strategy** (`LOOK`, `SCAN`, `ZoneDispatch`) to choose which car serves a hall call!",
+    "diagramMermaid": "classDiagram\n    class ElevatorController {\n        -DispatchStrategy strategy\n        +assignCar(HallRequest req) ElevatorCar\n    }\n    class DispatchStrategy {\n        <<interface>>\n        +selectCar(List~ElevatorCar~ cars, HallRequest req) ElevatorCar\n    }\n    class ElevatorCar {\n        -CarState state\n        +step() void\n    }\n    class CarState {\n        <<interface>>\n        +handleStep(ElevatorCar car) void\n    }\n    ElevatorController o-- DispatchStrategy : Strategy (caller picks)\n    ElevatorCar o-- CarState : State (lifecycle transitions)",
+    "followUpQuestions": [
+      "In the State Pattern, should transitions be controlled inside ConcreteState classes or inside the Context class?",
+      "Can State objects be stateless singletons shared across 10,000 entity instances?"
+    ],
+    "commonMistakes": [
+      "Saying \"State has more methods than Strategy\" — method count is NOT the difference; lifecycle transitions vs interchangeable algorithms is."
+    ],
+    "sortOrder": 16
+  },
+  {
+    "id": "iq-pat-02",
+    "category": "Design Patterns Questions",
+    "topicSlug": "design-patterns",
+    "difficulty": "Medium",
+    "questionTitle": "Compare Adapter, Decorator, Proxy, and Facade — how do you pick the right structural pattern quickly?",
+    "whatInterviewerExpects": "A razor-sharp 4-way distinction based on whether the interface changes, how many objects are wrapped, and primary intent.",
+    "detailedExplanation": "All four wrap other objects, yet each solves a unique structural problem: Adapter wraps an incompatible class to CHANGE its interface to match what you expect; Decorator wraps an object keeping the SAME interface to dynamically stack extra responsibilities; Proxy wraps a single subject keeping the SAME interface to control access (auth, lazy loading, caching); Facade wraps an ENTIRE SUBSYSTEM behind a brand-new, simplified high-level interface.",
+    "stepByStepReasoning": [
+      "1. Adapter -> Changes interface to bridge incompatible APIs.",
+      "2. Decorator -> Keeps same interface, layers composable behavior.",
+      "3. Proxy -> Keeps same interface, controls access/caching/lazy init.",
+      "4. Facade -> New simplified interface over a complex multi-class subsystem."
+    ],
+    "interviewReadyAnswer": "I separate these four structural wrappers by two questions: does the interface change, and what is the intent? Adapter changes an incompatible third-party interface into our domain interface, like TwilioSmsAdapter. Facade creates a brand-new simplified interface over an entire multi-class subsystem, like OrderFacade. Decorator and Proxy both preserve the original interface, but Decorator lets clients dynamically stack extra behaviors like RetryDecorator(AuditDecorator(sender)), whereas Proxy acts as a gatekeeper controlling access, caching, or lazy loading for a real service.",
+    "practicalExample": "Spring Boot uses all four naturally: `WebSecurity` uses Proxy (`@PreAuthorize`), `RestClient` wrappers act as Adapters, `BufferedInputStream` uses Decorator, and `CheckoutFacade` coordinates order subsystems.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "Why does Spring AOP use Dynamic Proxies instead of Decorators for `@Transactional`?",
+      "Can a single class act as both an Adapter and a Facade?"
+    ],
+    "commonMistakes": [
+      "Blurring Decorator and Proxy without highlighting dynamic client-driven stacking vs transparent access control."
+    ],
+    "sortOrder": 17
+  },
+  {
+    "id": "iq-pat-03",
+    "category": "Design Patterns Questions",
+    "topicSlug": "design-patterns",
+    "difficulty": "Medium",
+    "questionTitle": "Why is `volatile` mandatory in Double-Checked Locking Singleton in Java, and what are safer alternatives?",
+    "whatInterviewerExpects": "Java Memory Model (JMM) instruction-reordering insight (alloc -> assign reference -> run constructor) plus Bill Pugh Static Holder and Enum Singletons.",
+    "detailedExplanation": "In Java, `instance = new Singleton()` executes three low-level steps: (1) allocate memory, (2) initialize fields via constructor, (3) assign memory address to `instance`. Without `volatile`, the JIT compiler or CPU may reorder steps 2 and 3! Another thread checking `if (instance == null)` outside the `synchronized` block could see a non-null reference pointing to a HALF-INITIALIZED object and crash. Adding `volatile` establishes a happens-before memory barrier forbidding that reordering. Even cleaner alternatives are the Bill Pugh Static Inner Holder (lazy + lock-free via JVM class loading) or a single-element `enum` (also immune to reflection and deserialization).",
+    "stepByStepReasoning": [
+      "1. Break down object creation into allocate -> construct -> assign.",
+      "2. Explain how instruction reordering leaks a partially constructed object without `volatile`.",
+      "3. Recommend Bill Pugh Holder, Enum Singleton, or Spring DI-managed singleton beans."
+    ],
+    "interviewReadyAnswer": "Without volatile, the JVM can reorder object initialization and reference assignment inside new Singleton(), allowing a second thread in the outer null check to receive a non-null pointer to a partially constructed object. Marking the field volatile enforces a happens-before barrier that prevents reordering. In practice, I prefer either the Bill Pugh static inner holder idiom for lazy thread-safe initialization without synchronization overhead, a single-element enum if reflection safety matters, or letting Spring DI manage the singleton lifecycle so unit tests stay decoupled.",
+    "practicalExample": "`private static final class Holder { static final LoggerManager INSTANCE = new LoggerManager(); }` — initialized lazily and atomically by the JVM on first access.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "How can Java Reflection or ObjectInputStream deserialization break a classic Singleton?",
+      "Why do many senior engineers consider static `Singleton.getInstance()` an anti-pattern in unit-tested apps?"
+    ],
+    "commonMistakes": [
+      "Claiming `volatile` is only about visibility and missing the instruction-reordering half-constructed object bug."
+    ],
+    "sortOrder": 18
+  },
+  {
+    "id": "iq-pat-04",
+    "category": "Design Patterns Questions",
+    "topicSlug": "design-patterns",
+    "difficulty": "Medium",
+    "questionTitle": "When should you use Factory Method vs Abstract Factory vs Builder?",
+    "whatInterviewerExpects": "Clear decision framework across the three most asked Creational patterns.",
+    "detailedExplanation": "Factory Method decouples creating ONE product type by delegating instantiation to subclasses or factory methods. Abstract Factory creates FAMILIES of related, mutually compatible products (e.g., India Gateway + GST Invoice vs US Gateway + SalesTax Invoice) so incompatible pairs cannot be mixed. Builder solves a completely different problem: constructing ONE complex, typically immutable object step-by-step when there are many optional parameters and cross-field validations.",
+    "stepByStepReasoning": [
+      "1. Single polymorphic product selection -> Factory Method.",
+      "2. Multiple matching products per ecosystem/region -> Abstract Factory.",
+      "3. One complex object with many optional parameters -> Builder."
+    ],
+    "interviewReadyAnswer": "I pick between them by what makes construction hard. If I need to select and instantiate one polymorphic type without coupling callers to new — like creating an Email or SMS NotificationChannel — I use Factory Method. If I need to produce a coordinated family of compatible objects — like an IndiaBillingFactory creating both a RazorpayGateway and a GstInvoiceGenerator — I use Abstract Factory. If I am building a single complex immutable object with many optional fields like an HttpRequest or RateLimiterConfig, I use Builder.",
+    "practicalExample": "An `AlertFactory` (Factory Method) chooses the channel; a `NotificationMessage.builder()` (Builder) constructs the immutable payload; a `CloudProviderFactory` (Abstract Factory) supplies matching S3 + SQS + KMS clients.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "Can Abstract Factory internally use Builder or Factory Method to build its products?",
+      "How do you enforce required parameters at compile time with Builder?"
+    ],
+    "commonMistakes": [
+      "Using Builder just to replace a 2-argument constructor."
+    ],
+    "sortOrder": 19
+  },
+  {
+    "id": "iq-pat-05",
+    "category": "Design Patterns Questions",
+    "topicSlug": "design-patterns",
+    "difficulty": "Hard",
+    "questionTitle": "How do you make the Observer Pattern production-safe under high concurrency and slow or failing subscribers?",
+    "whatInterviewerExpects": "Real engineering depth: thread-safe listener lists, exception isolation, avoiding deadlocks during callbacks, async execution, and preventing memory leaks.",
+    "detailedExplanation": "A textbook Observer storing an `ArrayList<Listener>` breaks immediately in production: concurrent subscribe/unsubscribe throws `ConcurrentModificationException`, one subscriber throwing an exception aborts notifications to all remaining subscribers, a slow HTTP subscriber blocks the publisher thread, and forgetting to unsubscribe leaks memory. Production fixes: (1) use `CopyOnWriteArrayList`, (2) wrap each callback in try/catch with logging/metrics, (3) never hold the publisher’s internal lock while invoking external callbacks (prevents lock-inversion deadlocks!), (4) offload heavy/I/O listeners to a bounded `ExecutorService`, and (5) pass immutable event payloads.",
+    "stepByStepReasoning": [
+      "1. Thread-safe iteration: `CopyOnWriteArrayList` prevents `ConcurrentModificationException`.",
+      "2. Fault isolation: per-subscriber try/catch ensures one bad listener cannot starve others.",
+      "3. Deadlock & latency safety: invoke callbacks outside locks and dispatch slow I/O asynchronously via ExecutorService.",
+      "4. Memory safety: explicit `unsubscribe()` or weak references for short-lived UI listeners."
+    ],
+    "interviewReadyAnswer": "To make Observer production-safe, I store listeners in a CopyOnWriteArrayList so concurrent subscriptions never cause ConcurrentModificationException, pass immutable event objects, and wrap every listener invocation in a try/catch so one failing observer cannot block others. Crucially, I never invoke external callbacks while holding internal locks to avoid deadlocks, and for I/O-heavy subscribers like webhooks or emails I dispatch asynchronously onto a bounded ExecutorService.",
+    "practicalExample": "In a Ride Booking system, when a trip completes, `TripEventPublisher` emits an immutable `TripCompletedEvent` asynchronously to `BillingListener`, `ReceiptEmailListener`, and `DriverMetricsListener` independently.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "When would you replace an in-process Observer with an external message broker like Kafka?",
+      "How do you prevent an unbounded async queue from causing OutOfMemoryError if subscribers stall?"
+    ],
+    "commonMistakes": [
+      "Calling `listener.onEvent()` inside a `synchronized(this)` block, risking instant deadlocks if the listener calls back into the publisher."
+    ],
+    "sortOrder": 20
+  },
+  {
+    "id": "iq-rel-01",
+    "category": "Object Relationships Questions",
+    "topicSlug": "class-relationships",
+    "difficulty": "Easy",
+    "questionTitle": "Explain the exact difference between Aggregation and Composition with ownership and database implications.",
+    "whatInterviewerExpects": "Lifecycle dependency test, UML hollow vs filled diamond, Java instantiation contrast, and cascade-delete implications.",
+    "detailedExplanation": "Both Aggregation and Composition model whole-part (\"HAS-A\") relationships, but they differ strictly in lifecycle ownership. In Composition (filled diamond `*--`), the parent exclusively owns the child — if the parent is destroyed, the child has no meaningful independent existence and is destroyed too (`Order` owns `OrderLineItems`; `ParkingLot` owns `ParkingFloors`). In Aggregation (hollow diamond `o--`), the child has an independent lifecycle and can outlive or belong to multiple parents (`Playlist` aggregates `Songs`; `Department` aggregates `Employees`).",
+    "stepByStepReasoning": [
+      "1. Apply the destruction test: if parent dies, does child die too?",
+      "2. Contrast UML symbols: hollow diamond (Aggregation) vs filled diamond (Composition).",
+      "3. Show code + SQL impact (`ON DELETE CASCADE` for Composition vs nullable/join table for Aggregation)."
+    ],
+    "interviewReadyAnswer": "The decisive test between Aggregation and Composition is lifecycle ownership: if the parent is destroyed, should the child cease to exist? In Composition — drawn with a filled diamond — the parent exclusively owns the child’s lifecycle, like an Order owning OrderLineItems or a ParkingLot owning ParkingFloors, which typically maps to ON DELETE CASCADE in PostgreSQL. In Aggregation — drawn with a hollow diamond — the child exists independently, like Songs inside a Playlist or Employees inside a Department, so deleting a playlist never deletes the underlying songs.",
+    "practicalExample": "In a Food Delivery App: `Order *-- OrderItem` (Composition), `OrderItem --> MenuItem` (Association), and `Restaurant o-- DeliveryPartner` (Aggregation/Association).",
+    "diagramMermaid": "classDiagram\n    class Restaurant {\n        -String id\n        -List~MenuItem~ menu\n    }\n    class MenuItem {\n        -String itemId\n        -long pricePaise\n    }\n    class Order {\n        -String orderId\n        -List~OrderItem~ items\n    }\n    class OrderItem {\n        -int quantity\n        -MenuItem menuItem\n    }\n    Order *-- OrderItem : Composition\n    OrderItem --> MenuItem : Association\n    Restaurant o-- MenuItem : Aggregation",
+    "followUpQuestions": [
+      "Can a child object in a Composition relationship be shared simultaneously by two parents?",
+      "How does Composition map to Aggregate Roots in Domain-Driven Design?"
+    ],
+    "commonMistakes": [
+      "Drawing Composition between `OrderItem` and `Product` (which would wrongly imply deleting an order deletes the product!)."
+    ],
+    "sortOrder": 21
+  },
+  {
+    "id": "iq-rel-02",
+    "category": "Object Relationships Questions",
+    "topicSlug": "class-relationships",
+    "difficulty": "Easy",
+    "questionTitle": "How does Dependency (\"uses-a\") differ from Association (\"knows-a\") in Java code?",
+    "whatInterviewerExpects": "Transient method-parameter/local usage vs persistent instance-field reference, plus thread-safety consequences.",
+    "detailedExplanation": "Association means Class A stores a reference to Class B as an instance field across multiple method calls (`OrderService` holds a `final PaymentGateway gateway` field). Dependency is weaker and transient: Class A only receives Class B as a method parameter, local variable, or return value for the duration of one operation (`ReceiptPrinter.print(ParkingTicket ticket)`). Using Dependency for request-scoped objects keeps services stateless and thread-safe.",
+    "stepByStepReasoning": [
+      "1. Contrast field storage (Association) vs method-parameter/local usage (Dependency).",
+      "2. Contrast UML arrows: solid arrow (`-->`) vs dashed arrow (`..>`).",
+      "3. Highlight thread-safety danger of turning per-request data into an Association field on a singleton."
+    ],
+    "interviewReadyAnswer": "Association is a structural relationship where one object stores another as an instance field over time, like CheckoutService holding a PaymentGateway reference. Dependency is a weaker, transient uses-a relationship where a class only touches another type as a method parameter or return value — like TicketPrinter.print(ParkingTicket). For per-request data in backend services, we MUST use Dependency parameters rather than instance fields so shared singleton services remain stateless and thread-safe.",
+    "practicalExample": "`MoveValidator.isValid(Board board, Move move)` depends on `Board` and `Move` via method parameters without holding mutable game state.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "Why are circular Associations (`A -> B -> A`) harmful, and how do you break them?"
+    ],
+    "commonMistakes": [
+      "Storing per-request user context inside a service instance field (Association) instead of passing it per call (Dependency)."
+    ],
+    "sortOrder": 22
+  },
+  {
+    "id": "iq-rel-03",
+    "category": "Object Relationships Questions",
+    "topicSlug": "class-relationships",
+    "difficulty": "Medium",
+    "questionTitle": "When should a relationship be Unidirectional vs Bidirectional, and what problems do Bidirectional links cause?",
+    "whatInterviewerExpects": "Awareness of sync-inconsistency bugs, cyclic serialization/JSON stack overflows, memory leaks, and defaulting to unidirectional links.",
+    "detailedExplanation": "In a bidirectional association (`Order` holds `List<OrderItem>` AND each `OrderItem` holds `Order parent`), BOTH sides must stay synchronized on every add/remove — forgetting one side corrupts object state! Bidirectional links also cause Jackson JSON infinite recursion (`StackOverflowError`), complicate unit test setup, and tightly couple packages. Default to unidirectional navigation from the owning Aggregate Root (`Order -> OrderItem`) and add a back-pointer ONLY when O(1) reverse lookup is genuinely needed (or store just the parent `orderId` String instead of a full object reference!).",
+    "stepByStepReasoning": [
+      "1. Default to Unidirectional references to cut coupling in half.",
+      "2. List 3 concrete bugs caused by Bidirectional object graphs (sync drift, JSON StackOverflowError, tighter coupling).",
+      "3. Suggest ID references (`String orderId`) as a clean decoupled alternative to object back-pointers."
+    ],
+    "interviewReadyAnswer": "I default to unidirectional relationships from the owning entity downward — like Order referencing OrderLineItems — because bidirectional object pointers double coupling, risk state desynchronization if one side is updated without the other, and trigger infinite JSON serialization loops. When reverse navigation is truly needed, I prefer storing the immutable parent ID like String orderId or querying via a Repository rather than holding a full cyclic object reference.",
+    "practicalExample": "In Splitwise, `Expense` references `groupId` (`String`) rather than holding a full `Group` object that also holds `List<Expense>`.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "How do you break a circular dependency between two Java packages/services?"
+    ],
+    "commonMistakes": [
+      "Adding bidirectional pointers between every pair of entities automatically \"just in case.\""
+    ],
+    "sortOrder": 23
+  },
+  {
+    "id": "iq-rel-04",
+    "category": "Object Relationships Questions",
+    "topicSlug": "class-relationships",
+    "difficulty": "Medium",
+    "questionTitle": "How do you model Many-to-Many relationships cleanly in Object-Oriented LLD (e.g., Students & Courses, Users & Groups)?",
+    "whatInterviewerExpects": "Introducing an explicit Association Class (`Enrollment`, `GroupMembership`) whenever the relationship itself carries attributes like timestamps, roles, or grades.",
+    "detailedExplanation": "If a many-to-many link has zero extra attributes, a simple collection may work — but in 95% of real business domains, the link ITSELF carries critical data: when did a Student enroll in a Course, what is their status (`ENROLLED`, `DROPPED`), and what grade did they earn? Modeling this as an explicit first-class Association Class (`Enrollment` holding `studentId`, `courseId`, `enrolledAt`, `grade`) turns a messy M:N link into two clean 1:N relationships and gives relationship-specific invariants a proper home.",
+    "stepByStepReasoning": [
+      "1. Spot relationship-owned attributes (joinedAt, role, seatPrice, splitAmount).",
+      "2. Reify the link into an explicit Association Class (`Enrollment`, `ShowSeat`, `GroupMembership`).",
+      "3. Show how this maps 1-to-1 to clean PostgreSQL join tables with unique constraints."
+    ],
+    "interviewReadyAnswer": "Whenever a many-to-many relationship carries its own state — like enrollment date and grade between Student and Course, or seat status and price between Show and PhysicalSeat — I promote the relationship into a first-class Association Class like Enrollment or ShowSeat. That replaces a tangled many-to-many link with two clean one-to-many relationships, gives relationship invariants a cohesive home, and maps directly onto a normalized PostgreSQL join table.",
+    "practicalExample": "In BookMyShow: a `Screen` has `Seat`s and hosts many `Show`s. The M:N intersection is `ShowSeat(showId, seatId, status, pricePaise, lockedBy, lockExpiresAt)` — the exact class that owns booking locks!",
+    "diagramMermaid": "classDiagram\n    class Show {\n        -String showId\n        -Instant startTime\n    }\n    class Seat {\n        -String seatId\n        -String rowCol\n        -SeatCategory category\n    }\n    class ShowSeat {\n        -String showId\n        -String seatId\n        -SeatStatus status\n        -long pricePaise\n        +tryLock(String userId) boolean\n    }\n    Show *-- ShowSeat : 1..*\n    ShowSeat --> Seat : references physical seat",
+    "followUpQuestions": [
+      "Why is separating `Seat` (physical chair) from `ShowSeat` (bookable inventory for one showtime) essential in BookMyShow?"
+    ],
+    "commonMistakes": [
+      "Putting `isBooked` directly on the physical `Seat` class, which breaks as soon as a theater runs 2 different shows on the same screen!"
+    ],
+    "sortOrder": 24
+  },
+  {
+    "id": "iq-rel-05",
+    "category": "Object Relationships Questions",
+    "topicSlug": "class-relationships",
+    "difficulty": "Hard",
+    "questionTitle": "How do you eliminate a circular dependency between two services (e.g., OrderService and PaymentService)?",
+    "whatInterviewerExpects": "Practical architectural cures: Extract shared abstraction/interface, introduce a higher-level Orchestrator/Facade, or decouple via Domain Events (Observer).",
+    "detailedExplanation": "Circular dependencies (`OrderService -> PaymentService -> OrderService`) cause Spring startup failures, make independent testing impossible, and signal blurred module boundaries. Three clean cures exist: (1) **Domain Events / Observer**: `PaymentService` publishes a `PaymentCapturedEvent` and `OrderService` subscribes to confirm the order (zero back-dependency!); (2) **Extract Orchestrator / Facade**: `CheckoutOrchestrator` calls `OrderService` and `PaymentService` sequentially so neither knows about the other; (3) **Dependency Inversion**: extract a narrow callback interface (`OrderPaymentCallback`) owned by the payment boundary.",
+    "stepByStepReasoning": [
+      "1. Diagnose WHY the cycle exists (mixed orchestration and state ownership).",
+      "2. Option A: Introduce a higher-level Orchestrator/Facade coordinating both cleanly.",
+      "3. Option B: Decouple the return direction using Domain Events / Observer."
+    ],
+    "interviewReadyAnswer": "Circular dependencies usually mean two services are trying to orchestrate each other. I break them in one of two clean ways: either lift the coordination up into a dedicated CheckoutOrchestrator facade that calls OrderService and PaymentService linearly, or invert the reverse notification using the Observer pattern where PaymentService emits an immutable PaymentCapturedEvent and OrderService subscribes to confirm the order. Both turn a cycle into a clean directed acyclic graph.",
+    "practicalExample": "In InterviewPilot AI, `PaymentService` verifies Razorpay webhooks and updates `EntitlementService` cleanly in one direction without `EntitlementService` ever depending back on `PaymentService`.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "Why is using `@Lazy` in Spring usually a band-aid rather than a real architectural fix for circular dependencies?"
+    ],
+    "commonMistakes": [
+      "Only answering \"add `@Lazy` in Spring\" without fixing the underlying cyclic design."
+    ],
+    "sortOrder": 25
+  },
+  {
+    "id": "iq-adv-01",
+    "category": "Advanced LLD Questions",
+    "topicSlug": "advanced-lld-concepts",
+    "difficulty": "Hard",
+    "questionTitle": "How do you prevent race conditions and double-booking in an in-memory Seat Reservation or Parking Spot system?",
+    "whatInterviewerExpects": "Fine-grained concurrency control (CAS / per-seat ReentrantLock), TTL expiration handling, atomic multi-seat lock ordering (deadlock prevention), and zero I/O inside locks.",
+    "detailedExplanation": "A naive `if (seat.isAvailable()) { seat.setBooked(true); }` suffers from a classic check-then-act race condition. For single-resource allocation (ParkingSpot), an `AtomicBoolean.compareAndSet(false, true)` provides lock-free single-winner guarantees. For multi-seat booking (User A wants `[S1, S2]` while User B wants `[S2, S1]`), acquire per-seat `ReentrantLock`s in deterministic **sorted seatId order** (eliminates deadlock!), check that ALL requested seats are free or lock-expired, stamp a TTL hold (`expiresAt = now + 10m`), release the in-memory locks immediately, and THEN call the external PaymentGateway outside the lock.",
+    "stepByStepReasoning": [
+      "1. Identify the check-then-act race condition and why global `synchronized` destroys throughput.",
+      "2. Use fine-grained per-resource CAS or per-seat locks.",
+      "3. Sort seat IDs before acquiring multiple locks to mathematically prevent deadlocks.",
+      "4. Stamp TTL expiration and release memory locks BEFORE making slow external PaymentGateway calls!"
+    ],
+    "interviewReadyAnswer": "To prevent double-booking without serializing the whole theater behind one global lock, I use fine-grained per-seat locking combined with TTL holds. When a user requests multiple seats like S2 and S1, I sort the seat IDs first and acquire their locks in canonical ascending order to prevent deadlocks. Inside the critical section, I verify all seats are either AVAILABLE or have an expired hold, atomically stamp LOCKED with a 10-minute TTL, and immediately release the in-memory locks before calling the external payment gateway.",
+    "practicalExample": "Multi-seat BookMyShow lock acquisition: sorting `[A12, A10, A11]` -> `[A10, A11, A12]` ensures two overlapping checkout requests never deadlock.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "What if the user’s payment webhook arrives 2 seconds AFTER the 10-minute TTL expired and another user locked the seat?",
+      "How does this evolve when you scale from 1 JVM instance to 5 clustered backend instances (Optimistic Locking / Redis SETNX)?"
+    ],
+    "commonMistakes": [
+      "Holding a Java `synchronized` lock while calling an external HTTP payment gateway (freezes threads and tanks throughput!)."
+    ],
+    "sortOrder": 26
+  },
+  {
+    "id": "iq-adv-02",
+    "category": "Advanced LLD Questions",
+    "topicSlug": "advanced-lld-concepts",
+    "difficulty": "Hard",
+    "questionTitle": "Explain how Deadlocks happen in concurrent Java objects and three proven ways to prevent them.",
+    "whatInterviewerExpects": "The 4 Coffman conditions, a concrete lock-inversion example, and practical prevention techniques (canonical lock ordering, `tryLock(timeout)`, single-lock / lock-free CAS).",
+    "detailedExplanation": "A deadlock occurs when four conditions hold simultaneously: Mutual Exclusion, Hold and Wait, No Preemption, and Circular Wait. The classic LLD example is `transfer(accountA, accountB)` running concurrently with `transfer(accountB, accountA)`: Thread 1 locks A and waits for B while Thread 2 locks B and waits for A forever. Proven cures: (1) **Canonical Lock Ordering** (always lock lower ID first — breaks Circular Wait), (2) **Timed Lock Acquisition** (`ReentrantLock.tryLock(50, MILLISECONDS)` with backoff/rollback — breaks Hold-and-Wait), and (3) **Lock-Free Atomics / Immutability** (eliminates locks altogether where feasible).",
+    "stepByStepReasoning": [
+      "1. State the 4 Coffman conditions concisely.",
+      "2. Show the classic `transfer(A, B)` vs `transfer(B, A)` circular wait.",
+      "3. Present canonical lock ordering as the cleanest deterministic fix, plus `tryLock(timeout)` for fallbacks."
+    ],
+    "interviewReadyAnswer": "Deadlocks require mutual exclusion, hold-and-wait, no preemption, and circular wait — classically seen when Thread 1 transfers from Account A to B while Thread 2 transfers from B to A, each holding one lock and waiting forever for the other. My primary fix is breaking circular wait through deterministic lock ordering: always compare account IDs and lock the smaller ID first. Where global ordering is impossible, I use ReentrantLock.tryLock with a timeout and randomized retry backoff, or switch to immutable objects and lock-free CAS atomics.",
+    "practicalExample": "`ThreadSafeAccount.transfer`: compare `from.id.compareTo(to.id)` to lock `first`, then `second`, releasing in `finally` blocks in reverse order.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "What is a tie-breaking strategy if two objects have the exact same `System.identityHashCode`?",
+      "How does a Livelock differ from a Deadlock?"
+    ],
+    "commonMistakes": [
+      "Only mentioning `synchronized` without addressing lock ordering or forgetting `try/finally` unlock blocks with `ReentrantLock`."
+    ],
+    "sortOrder": 27
+  },
+  {
+    "id": "iq-adv-03",
+    "category": "Advanced LLD Questions",
+    "topicSlug": "advanced-lld-concepts",
+    "difficulty": "Medium",
+    "questionTitle": "What is the difference between an Entity, a Value Object, and an Aggregate Root in Domain-Driven Design?",
+    "whatInterviewerExpects": "Identity vs structural value equality, immutability of Value Objects, and Aggregate Roots as transactional consistency boundaries.",
+    "detailedExplanation": "An **Entity** is defined by a continuous unique identity (`userId`, `orderId`) — two Users with the same name are still different people, and an Order remains the same Order as its status transitions from CREATED to DELIVERED. A **Value Object** (`Money(500, \"INR\")`, `GeoPoint(12.97, 77.59)`) has NO identity; it is immutable and equal purely by its attribute values. An **Aggregate Root** is the single guardian Entity at the top of a tightly coupled cluster (e.g., `Order` guarding `OrderLineItem`s) — external code may ONLY mutate the cluster through the Aggregate Root so all cluster invariants stay atomically valid.",
+    "stepByStepReasoning": [
+      "1. Entity: identity-based equality + controlled lifecycle.",
+      "2. Value Object: immutable + value-based equality (`record`).",
+      "3. Aggregate Root: entry point guarding multi-entity consistency boundaries."
+    ],
+    "interviewReadyAnswer": "An Entity has a persistent unique identity that stays constant even as its state changes over time — like an Order or BankAccount. A Value Object has no identity, is strictly immutable, and is compared purely by its attribute values — like Money(50000, \"INR\") or a DateRange. An Aggregate Root is the single gateway entity protecting a cluster of tightly coupled objects — for instance, Order is the aggregate root for OrderLineItems, so external code adds or removes line items only through Order methods to guarantee the order total and discount invariants never go out of sync.",
+    "practicalExample": "In a Parking Lot: `ParkingTicket` is an Entity (`ticketId`), `Money` and `LicensePlate` are Value Objects, and `ParkingFloor` acts as the aggregate boundary managing its `ParkingSpot` inventory counts.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "Why should repositories exist ONLY per Aggregate Root rather than for every child table?",
+      "How do you decide how big an Aggregate should be?"
+    ],
+    "commonMistakes": [
+      "Making `Money` or `Address` mutable entities with setters instead of immutable Value Objects."
+    ],
+    "sortOrder": 28
+  },
+  {
+    "id": "iq-adv-04",
+    "category": "Advanced LLD Questions",
+    "topicSlug": "advanced-lld-concepts",
+    "difficulty": "Medium",
+    "questionTitle": "When should you use `ConcurrentHashMap`, `ReadWriteLock`, or `Optimistic Locking` in object design?",
+    "whatInterviewerExpects": "Practical judgment picking the right concurrency mechanism for single-key maps, read-heavy in-memory structures, and multi-instance database updates.",
+    "detailedExplanation": "`ConcurrentHashMap` shines for thread-safe key-value lookups and atomic single-key updates (`compute`, `computeIfAbsent`, `putIfAbsent`) without locking the entire map. `ReentrantReadWriteLock` excels when an in-memory composite structure (like a routing table or config snapshot) has 95% concurrent reads and 5% exclusive writes. **Optimistic Locking** (`@Version` / `UPDATE ... WHERE id=? AND version=?`) excels in database-backed multi-node services where contention is low-to-moderate and holding DB row locks across user think-time is unacceptable.",
+    "stepByStepReasoning": [
+      "1. Single-key atomic in-memory map -> `ConcurrentHashMap.compute(...)`.",
+      "2. Read-heavy multi-field in-memory state -> `ReadWriteLock` (or copy-on-write immutable snapshots).",
+      "3. Multi-node persistent entities -> Optimistic Locking (`version` column) with clean retry/conflict handling."
+    ],
+    "interviewReadyAnswer": "I match the concurrency tool to the contention profile and boundary. For thread-safe in-memory registries and per-key atomic updates like rate-limiter buckets, ConcurrentHashMap.compute() is ideal. For read-heavy in-memory structures with occasional multi-field updates like a pricing catalog, ReadWriteLock lets readers run in parallel while writers update safely. Once state lives in PostgreSQL across multiple backend instances, I use optimistic locking with a version column — or short pessimistic SELECT FOR UPDATE when contention on hot inventory like concert tickets is extreme.",
+    "practicalExample": "A Rate Limiter stores `ConcurrentHashMap<String, TokenBucket>` so different client keys never block each other, while each `TokenBucket` synchronizes only its own tiny refill math.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "Why is `map.get()` followed by `map.put()` on a `ConcurrentHashMap` STILL a race condition?",
+      "When does Pessimistic Locking beat Optimistic Locking?"
+    ],
+    "commonMistakes": [
+      "Assuming `ConcurrentHashMap` makes compound check-then-put sequences atomic without using `compute()` / `putIfAbsent()`."
+    ],
+    "sortOrder": 29
+  },
+  {
+    "id": "iq-adv-05",
+    "category": "Advanced LLD Questions",
+    "topicSlug": "advanced-lld-concepts",
+    "difficulty": "Medium",
+    "questionTitle": "You inherit a 1,200-line `OrderProcessor` God Class with nested `if/else` blocks. How do you refactor it safely?",
+    "whatInterviewerExpects": "Disciplined incremental refactoring: characterization tests first, identifying code smells, extracting Value Objects & Strategies, and preserving existing behavior.",
+    "detailedExplanation": "Never rewrite a 1,200-line production class from scratch in one risky commit! Step 1: Write characterization/golden unit tests pinning current inputs and outputs. Step 2: Identify distinct smells (mixed DB/HTTP I/O, repeated `switch(paymentType)`, primitive obsession, duplicate validation). Step 3: Apply small, green-test-verified refactorings in order — extract Value Objects (`Money`), isolate I/O behind Repository/Gateway interfaces (DIP), replace conditional branches with Strategy/State classes (OCP), and shrink `OrderProcessor` into a clean 60-line orchestrator.",
+    "stepByStepReasoning": [
+      "1. Pin existing behavior with automated characterization tests FIRST.",
+      "2. Separate I/O infrastructure behind interfaces (DIP) so tests run fast.",
+      "3. Replace repeated type-switches with Strategy/State (OCP).",
+      "4. Extract cohesive domain entities and Value Objects (SRP) in small reversible PRs."
+    ],
+    "interviewReadyAnswer": "I never start with a big-bang rewrite. First, I write characterization tests capturing every existing behavior and edge case so regressions are caught immediately. Next, I isolate side effects like SQL and HTTP gateways behind interfaces to unlock fast unit tests. Then, in small tested commits, I replace repeated type conditionals with polymorphic Strategy classes, promote raw primitives like double amounts into immutable Money value objects, and reduce OrderProcessor to a lean, readable orchestrator.",
+    "practicalExample": "Extracting `DiscountStrategy`, `TaxCalculator`, `InventoryGateway`, and `OrderRepository` from a legacy checkout monolith one PR at a time.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "What is the Strangler Fig approach when refactoring a huge legacy module in production?",
+      "How do you prioritize which code smell to fix first?"
+    ],
+    "commonMistakes": [
+      "Jumping straight into deleting and rewriting code without tests locking down current production behavior."
+    ],
+    "sortOrder": 30
+  },
+  {
+    "id": "iq-rw-01",
+    "category": "Real-World LLD Design Questions",
+    "topicSlug": "real-world-lld",
+    "difficulty": "Medium",
+    "questionTitle": "In a Parking Lot LLD, how do you support multiple concurrent entry gates finding the nearest spot in O(log N) without double-allocation?",
+    "whatInterviewerExpects": "Per-gate distance-ordered Min-Heaps (PriorityQueues) paired with lock-free CAS (`AtomicBoolean.compareAndSet`) on `ParkingSpot` and lazy cleanup.",
+    "detailedExplanation": "Scanning all 5,000 spots linearly on every car entry is O(N) and scales poorly. Instead, precompute one Min-Heap (`PriorityQueue<ParkingSpot>`) per `(EntryGate, SpotType)` ordered by walking distance from that gate. When a car enters Gate 2, the strategy pops the closest candidate spot in O(log N) and calls `spot.tryOccupy(vehicle)` using `AtomicBoolean.compareAndSet(false, true)`. If Gate 1 snatched that spot 1 millisecond earlier, CAS returns `false` and Gate 2 simply pops the next closest spot! On exit, `spot.vacate()` pushes the spot back into all gate heaps cleanly.",
+    "stepByStepReasoning": [
+      "1. Pre-index free spots per `(EntryGate, SpotType)` in Min-Heaps ordered by distance.",
+      "2. Guard each `ParkingSpot` with lock-free `AtomicBoolean.compareAndSet(false, true)`.",
+      "3. Loop-pop on CAS miss so simultaneous gates never double-assign the same bay.",
+      "4. Notify `DisplayBoard` observers asynchronously on occupy/vacate."
+    ],
+    "interviewReadyAnswer": "To keep entry O(log N) across multiple gates, I maintain a distance-sorted Min-Heap per (EntryGate, SpotType). When a vehicle arrives at Gate 2, the NearestGateStrategy pops the closest spot and calls spot.tryOccupy(vehicle), which uses AtomicBoolean.compareAndSet(false, true) for lock-free single assignment. If Gate 1 claimed that spot concurrently, CAS returns false and Gate 2 smoothly falls through to the next spot in its heap. On exit, vacating re-inserts the spot into the gate heaps and updates DisplayBoard observers.",
+    "practicalExample": "A 5-floor mall with 4 entry gates and 2,000 spots allocates the nearest EV or Compact bay in microseconds with zero global lock contention.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "How do you avoid duplicate entries if a spot is pushed back to heaps while still lazily present in another gate’s heap?",
+      "How would you support a motorcycle parking in a compact car spot when motorcycle spots are full?"
+    ],
+    "commonMistakes": [
+      "Synchronizing the entire `ParkingLot.enterVehicle()` method globally, creating an unnecessary bottleneck across independent gates."
+    ],
+    "sortOrder": 31
+  },
+  {
+    "id": "iq-rw-02",
+    "category": "Real-World LLD Design Questions",
+    "topicSlug": "real-world-lld",
+    "difficulty": "Hard",
+    "questionTitle": "In a Splitwise LLD, how do you prevent floating-point rounding drift and simplify group debts cleanly?",
+    "whatInterviewerExpects": "Minor-unit integer math (paise/cents) with deterministic remainder distribution, immutable ledger entries, and net-balance greedy Min/Max Heap settlement.",
+    "detailedExplanation": "Splitting ₹100 equally among 3 friends using `double` gives `33.333333...`, losing ₹0.01 on every split! Always store currency in integer minor units (`10000 paise`), compute `base = 10000 / 3 = 3333`, and distribute the `remainder = 1` paise deterministically (e.g., to the first participant or payer) so `sum(splits) == totalPaise` holds as a strict invariant. To simplify debts across a group, compute each member’s net balance (`totalPaid - totalOwed`), discard zeros, and put creditors in a Max-Heap and debtors in a Min-Heap — repeatedly matching the largest debtor with the largest creditor settles N people in at most N − 1 transfers.",
+    "stepByStepReasoning": [
+      "1. Store all money as `long minorUnits` (paise/cents), NEVER `double`.",
+      "2. Enforce invariant `sum(shares) == totalAmount` by distributing integer remainder deterministically.",
+      "3. Maintain immutable `Expense` ledger records + net balances per user.",
+      "4. Simplify transfers greedily via Creditor Max-Heap & Debtor Min-Heap (<= N - 1 transactions)."
+    ],
+    "interviewReadyAnswer": "First, I represent all amounts in integer minor units like paise so floating-point drift is impossible, and in EqualSplitStrategy I distribute integer remainders deterministically so the sum of splits always equals the exact expense total. Second, I store Expenses as an immutable ledger and compute each user’s net group balance (paid minus owed). For debt simplification, I push positive creditors into a Max-Heap and negative debtors into a Min-Heap, greedily settling the minimum of their magnitudes each step to clear the entire group in at most N minus 1 transfers.",
+    "practicalExample": "₹100 split 3 ways = `[3334, 3333, 3333]` paise (exact sum = `10000`). If A owes B ₹50 and B owes C ₹50, net balances `{A: -50, B: 0, C: +50}` simplify directly to `A pays C ₹50`.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "Is the greedy Max/Min-Heap settlement always the absolute minimum number of transactions (NP-complete subset-sum edge case)?",
+      "How do you support multi-currency expenses inside the same Splitwise group?"
+    ],
+    "commonMistakes": [
+      "Using `double` or `float` for financial splits (instant red flag in fintech/SaaS interviews)."
+    ],
+    "sortOrder": 32
+  },
+  {
+    "id": "iq-rw-03",
+    "category": "Real-World LLD Design Questions",
+    "topicSlug": "real-world-lld",
+    "difficulty": "Hard",
+    "questionTitle": "In an In-Process Rate Limiter LLD, compare Token Bucket vs Sliding Window Log and design a thread-safe pluggable library.",
+    "whatInterviewerExpects": "Trade-off analysis (burstiness, memory per client, precision), Strategy interface for pluggable algorithms, and fine-grained per-key synchronization.",
+    "detailedExplanation": "**Token Bucket** stores just 2 numbers per client `(tokens, lastRefillNanos)` — O(1) memory, O(1) time, and naturally allows short bursts up to bucket capacity while enforcing average steady-state rate. **Sliding Window Log** stores every request timestamp in a `Deque<Long>` — exact precision with zero boundary spikes, but O(R) memory per client where R is max requests per window. Clean LLD exposes `RateLimiter.tryAcquire(String clientKey)` backed by a pluggable `RateLimitAlgorithm` strategy and `ConcurrentHashMap<String, ClientBucket>` with an injectable `Clock` (for deterministic unit testing without `Thread.sleep()`!).",
+    "stepByStepReasoning": [
+      "1. Contrast Token Bucket (O(1) memory, allows controlled bursts) vs Sliding Window Log (exact, O(R) memory) vs Sliding Window Counter (approximate O(1) memory).",
+      "2. Design `RateLimiter` interface + Strategy factory + per-key `ConcurrentHashMap`.",
+      "3. Inject `java.time.Clock` so unit tests verify refill math deterministically in 1 millisecond!"
+    ],
+    "interviewReadyAnswer": "Token Bucket uses O(1) memory per client — just remaining tokens and last refill timestamp — and handles legitimate short bursts gracefully, making it my default for general API gateways. Sliding Window Log gives exact enforcement with zero window-boundary spikes at the cost of O(requests) memory per user. In LLD, I expose a clean RateLimiter.tryAcquire(key) interface backed by a pluggable algorithm Strategy, isolate contention per key inside a ConcurrentHashMap, and inject a Clock interface so refill logic is 100% deterministically unit-testable without sleeping.",
+    "practicalExample": "`RateLimiter limiter = RateLimiterFactory.tokenBucket(100, 10, Clock.systemUTC());`",
+    "diagramMermaid": "classDiagram\n    class RateLimiter {\n        <<interface>>\n        +tryAcquire(String clientKey) boolean\n    }\n    class TokenBucketLimiter {\n        -ConcurrentHashMap~String, Bucket~ buckets\n        -Clock clock\n        +tryAcquire(String clientKey) boolean\n    }\n    class SlidingWindowLogLimiter {\n        -ConcurrentHashMap~String, Deque~Long~~ logs\n        -Clock clock\n        +tryAcquire(String clientKey) boolean\n    }\n    RateLimiter <|.. TokenBucketLimiter\n    RateLimiter <|.. SlidingWindowLogLimiter",
+    "followUpQuestions": [
+      "How do you evict stale client buckets from `ConcurrentHashMap` so inactive keys do not leak memory forever?",
+      "How would you swap the storage backend to Redis Lua scripts for distributed rate limiting?"
+    ],
+    "commonMistakes": [
+      "Using `System.currentTimeMillis()` directly instead of monotonic `Clock` / `System.nanoTime()` (wall-clock NTP jumps can freeze or over-refill buckets!)."
+    ],
+    "sortOrder": 33
+  },
+  {
+    "id": "iq-rw-04",
+    "category": "Real-World LLD Design Questions",
+    "topicSlug": "real-world-lld",
+    "difficulty": "Medium",
+    "questionTitle": "In an Elevator System LLD, how does the LOOK scheduling algorithm work and how do you structure its data structures?",
+    "whatInterviewerExpects": "Dual sorted sets (`upStops` ascending, `downStops` descending) inside each `ElevatorCar`, plus pluggable `DispatchStrategy` separating car selection from car movement.",
+    "detailedExplanation": "Unlike FIFO (which makes the elevator ping-pong wildly from Floor 1 -> 28 -> 3 -> 25), the **LOOK algorithm** continues sweeping in the current direction until no more stops remain ahead, then reverses direction. Inside each `ElevatorCar`, store two `TreeSet<Integer>` queues: `upStops` (ascending) and `downStops` (descending). While moving UP, `upStops.ceiling(currentFloor)` finds the next stop in O(log F). Separating `DispatchStrategy` (deciding WHICH car takes a hall call) from `ElevatorCar` (executing its own LOOK sweep) cleanly enforces SRP and OCP.",
+    "stepByStepReasoning": [
+      "1. Explain why FIFO causes terrible wait times and how LOOK improves throughput without starving floors.",
+      "2. Model `upStops` (ascending TreeSet) and `downStops` (descending TreeSet) per car.",
+      "3. Separate `DispatchStrategy` (car assignment) from `ElevatorCar` state (`IDLE`, `MOVING_UP`, `MOVING_DOWN`, `MAINTENANCE`)."
+    ],
+    "interviewReadyAnswer": "Each ElevatorCar maintains two sorted sets: upStops in ascending order and downStops in descending order. Using the LOOK algorithm, a car moving UP serves every request in upStops at or above its current floor via O(log F) ceiling lookups before reversing into downStops, avoiding wasteful ping-ponging while bounding wait time. Meanwhile, DispatchController delegates external hall calls to a pluggable DispatchStrategy — such as NearestSameDirectionStrategy — so building rush-hour policies can swap without changing ElevatorCar.",
+    "practicalExample": "A car at Floor 5 moving UP with `upStops={8, 12}` receives a new hall call UP at Floor 7 — `upStops.add(7)` inserts it cleanly so the car stops at 7 -> 8 -> 12 automatically.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "How do you prevent an overloaded elevator (> maxWeightKg) from accepting additional hall pickups?",
+      "What happens when an emergency stop button is pressed mid-flight?"
+    ],
+    "commonMistakes": [
+      "Using a single FIFO `Queue<Integer>` for stops, causing chaotic floor thrashing."
+    ],
+    "sortOrder": 34
+  },
+  {
+    "id": "iq-rw-05",
+    "category": "Real-World LLD Design Questions",
+    "topicSlug": "real-world-lld",
+    "difficulty": "Hard",
+    "questionTitle": "How do you design a Logging Framework LLD so logging calls never block application threads under heavy I/O?",
+    "whatInterviewerExpects": "Chain of Responsibility for log levels, Strategy for Formatters, Observer/Appender sinks, and a bounded asynchronous `BlockingQueue` + background flusher thread with graceful backpressure.",
+    "detailedExplanation": "Writing synchronously to disk or remote HTTP log servers inside every `logger.info(...)` call stalls request threads! Clean Logging LLD separates: (1) `Logger` facade & level filtering (`DEBUG < INFO < WARN < ERROR < FATAL`), (2) `LogFormatter` strategy (`TextFormatter`, `JsonFormatter`), (3) `LogAppender` sinks (`ConsoleAppender`, `RollingFileAppender`, `RemoteHttpAppender`), and (4) `AsyncAppender` Decorator wrapping a bounded `ArrayBlockingQueue<LogEvent>` drained by a dedicated daemon worker thread. Choose a clear backpressure policy when full (drop DEBUG/INFO logs, preserve ERROR/FATAL) and flush remaining events on JVM shutdown hooks.",
+    "stepByStepReasoning": [
+      "1. Separate Level Filtering (Chain/Threshold), Formatting (Strategy), and Output Sinks (Appenders).",
+      "2. Decouple app threads from disk/network latency using a bounded `BlockingQueue` + background worker thread.",
+      "3. Define overflow backpressure (never OOM the app!) and graceful JVM shutdown flushing."
+    ],
+    "interviewReadyAnswer": "I separate the framework into four clean parts: a Logger facade enforcing severity thresholds, a LogFormatter strategy for text or JSON output, pluggable LogAppender sinks for console, file, or remote storage, and an AsyncLogDispatcher backed by a bounded ArrayBlockingQueue and background worker thread. Application threads simply enqueue immutable LogEvent records in nanoseconds without waiting on disk I/O. If the queue fills under a log storm, we apply priority backpressure — dropping DEBUG logs while preserving ERROR and FATAL — and register a JVM shutdown hook to flush buffered logs cleanly.",
+    "practicalExample": "Logback’s `AsyncAppender` uses this exact bounded-queue + `discardingThreshold` architecture in Spring Boot.",
+    "diagramMermaid": null,
+    "followUpQuestions": [
+      "Why must `LogEvent` capture the timestamp and thread name on the CALLER thread before enqueueing?",
+      "How do you prevent recursive infinite logging if an appender itself logs an error?"
+    ],
+    "commonMistakes": [
+      "Using an unbounded `LinkedBlockingQueue` (which causes `OutOfMemoryError` if the disk or remote log sink stalls)."
+    ],
+    "sortOrder": 35
+  }
+]

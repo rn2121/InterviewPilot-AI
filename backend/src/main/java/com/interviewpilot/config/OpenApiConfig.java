@@ -19,7 +19,7 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("InterviewPilot AI SaaS API")
                         .version("1.0.0")
-                        .description("Production-ready Spring Boot 3 / PostgreSQL backend powering authentication, entitlements, Razorpay billing, Aptitude, Core Subjects, Learning Hub, College Prep, DSA Judge0 execution, System Design LLD/HLD, and AI Mock Interviews.")
+                        .description("Production-ready Spring Boot 3 / PostgreSQL backend powering authentication, entitlements, Razorpay billing, Aptitude, Core Subjects, Learning Hub, Career Roadmaps, DSA Judge0 execution, System Design LLD/HLD, and AI Mock Interviews.")
                         .contact(new Contact().name("InterviewPilot AI Engineering")))
                 .addSecurityItem(new SecurityRequirement().addList(schemeName))
                 .components(new Components().addSecuritySchemes(

@@ -29,6 +29,11 @@ public final class PaymentDtos {
             @NotBlank String razorpaySignature
     ) {}
 
+    public record TestPaymentConfirmRequest(
+            @NotBlank String outcome, // SUCCESS | FAILED | CANCELLED | EXPIRED
+            @Size(max = 255) String failureReason
+    ) {}
+
     public record RefundRequest(
             @Min(1) int amountInr,
             @NotBlank @Size(max = 255) String reason,

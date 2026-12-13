@@ -38,23 +38,24 @@ public class ActivityService {
         pageParams.add(safePage * safeSize);
 
         List<ActivityController.ActivityView> items = jdbc.query(
-                "SELECT id, activity_type, title, subtitle, metric, duration_sec, href, created_at FROM user_activity" + where + " ORDER BY created_at DESC LIMIT ? OFFSET ?",
+                "SELECT id, activity_type, title, subtitle, metric, duration_sec, href, created_at FROM user_activity"
+                        + where + " ORDER BY created_at DESC LIMIT ? OFFSET ?",
                 (rs, idx) -> new ActivityController.ActivityView(
                         rs.getObject("id", UUID.class), rs.getString("activity_type"), rs.getString("title"),
                         rs.getString("subtitle"), rs.getString("metric"), rs.getInt("duration_sec"),
-                        rs.getString("href"), rs.getTimestamp("created_at").toInstant()
-                ),
-                pageParams.toArray()
-        );
+                        rs.getString("href"), rs.getTimestamp("created_at").toInstant()),
+                pageParams.toArray());
 
         int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / safeSize);
-        return new PageResponse<>(items, safePage, safeSize, total, totalPages, safePage == 0, safePage + 1 >= totalPages);
+        return new PageResponse<>(items, safePage, safeSize, total, totalPages, safePage == 0,
+                safePage + 1 >= totalPages);
     }
 
-    public void record(UUID userId, String type, String title, String subtitle, String metric, int durationSec, String href) {
+    public void record(UUID userId, String type, String title, String subtitle, String metric, int durationSec,
+            String href) {
         jdbc.update(
                 "INSERT INTO user_activity (id, user_id, activity_type, title, subtitle, metric, duration_sec, href, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
-                UUID.randomUUID(), userId, type, title, subtitle, metric, Math.max(0, durationSec), href, Timestamp.from(Instant.now())
-        );
+                UUID.randomUUID(), userId, type, title, subtitle, metric, Math.max(0, durationSec), href,
+                Timestamp.from(Instant.now()));
     }
 }

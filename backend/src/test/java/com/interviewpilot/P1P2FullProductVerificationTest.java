@@ -96,17 +96,9 @@ class P1P2FullProductVerificationTest {
         assertThat(objectMapper.readTree(coursesRes.getResponse().getContentAsString()).path("data").size())
                 .isGreaterThanOrEqualTo(8);
 
-        // 4. College Prep degrees + unit completion persistence
+        // 4. Standalone College Preparation module has been retired (returns 404)
         mvc.perform(get("/api/v1/college/degrees").header("Authorization", "Bearer " + user.token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[?(@.id=='bca')]").isNotEmpty());
-
-        mvc.perform(post("/api/v1/college/units/btech-cse-sem4-dbms-u1/progress")
-                        .header("Authorization", "Bearer " + user.token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"completed\":true}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.completed").value(true));
+                .andExpect(status().isNotFound());
 
         // 5. DSA catalog >= 12 problems + code snapshot save & retrieve
         MvcResult dsaRes = mvc.perform(get("/api/v1/dsa/problems?page=0&size=50").header("Authorization", "Bearer " + user.token))

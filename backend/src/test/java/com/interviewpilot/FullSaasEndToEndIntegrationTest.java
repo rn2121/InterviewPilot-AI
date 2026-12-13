@@ -252,13 +252,12 @@ class FullSaasEndToEndIntegrationTest {
         assertThat(dsaSubmit.at("/data/status").asText()).isEqualTo("Accepted");
         assertThat(dsaSubmit.at("/data/passedCases").asInt()).isEqualTo(3);
 
-        // 16. System Design LLD/HLD + Core Subjects + Learning Hub + College Prep
+        // 16. System Design LLD/HLD + Core Subjects + Learning Hub
         getJson("/api/v1/system-design/topics/lld-solid-principles", tokenA, 200);
         getJson("/api/v1/system-design/topics/hld-rate-limiting", tokenA, 402); // Paid HLD locked!
         postJson("/api/v1/system-design/items/lld-solid-principles/progress", tokenA, Map.of("categoryId", "LLD", "completed", true), 200);
         postJson("/api/v1/subjects/topics/dbms-acid/progress", tokenA, Map.of("completed", true), 200);
         postJson("/api/v1/learning/lessons/lesson-java-hashmap/complete?completed=true", tokenA, Map.of(), 200);
-        getJson("/api/v1/college/degrees", tokenA, 200);
 
         // 17. AI Mock Interview lifecycle: create -> multi-turn + duplicate idempotency -> complete -> report
         JsonNode interview = postJson("/api/v1/interviews", tokenA, Map.of(

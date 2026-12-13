@@ -1,0 +1,848 @@
+{
+  "courses": [
+    {
+      "id": "operating-systems",
+      "title": "Operating Systems Essentials",
+      "subtitle": "Processes, threads, CPU scheduling, synchronization, deadlocks, and virtual memory",
+      "category": "Core CS",
+      "level": "Intermediate",
+      "estimatedHours": 12,
+      "isFree": true,
+      "priceInr": 0,
+      "sortOrder": 9,
+      "modules": [
+        { "id": "mod-os-core", "title": "Concurrency, Deadlocks & Memory", "sortOrder": 1 }
+      ]
+    },
+    {
+      "id": "computer-networks",
+      "title": "Computer Networks & Web Protocols",
+      "subtitle": "DNS, TCP 3-way handshake, HTTP/2 & HTTPS/TLS, and load balancing in practice",
+      "category": "Core CS",
+      "level": "Intermediate",
+      "estimatedHours": 11,
+      "isFree": true,
+      "priceInr": 0,
+      "sortOrder": 10,
+      "modules": [
+        { "id": "mod-cn-core", "title": "Transport & Application Protocols", "sortOrder": 1 }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "id": "db-indexing-acid",
+      "courseId": "database-engineering",
+      "moduleId": "mod-db-mig",
+      "title": "Database Indexing (B-Trees) & ACID Transactions",
+      "summary": "Understand how B-Tree indexes accelerate SQL queries, composite index ordering, and ACID isolation guarantees.",
+      "readMinutes": 15,
+      "difficulty": "Medium",
+      "isFree": true,
+      "priceInr": 0,
+      "sortOrder": 1,
+      "keyTakeaways": [
+        "B-Tree indexes turn O(N) full table scans into O(log N) balanced tree lookups.",
+        "Composite index (user_id, created_at) accelerates queries filtering by user_id (leftmost prefix rule).",
+        "ACID (Atomicity, Consistency, Isolation, Durability) guarantees safe concurrent money and entitlement updates.",
+        "Every extra index speeds up SELECTs but slightly slows down INSERT/UPDATE/DELETE."
+      ],
+      "sections": [
+        {
+          "heading": "1. Introduction — What are Indexes and ACID Transactions?",
+          "content": "A database **index** is a sorted lookup structure (typically a B+Tree in PostgreSQL/MySQL) that lets the database locate rows without reading the entire table. An **ACID transaction** groups multiple SQL statements into one all-or-nothing unit of work."
+        },
+        {
+          "heading": "2. Why Do We Need Them?",
+          "content": "Without an index on `user_id`, finding one user's 5 orders inside a 10-million-row table requires scanning all 10 million rows. Without ACID transactions, a crash halfway between debiting one account and crediting another would corrupt financial balances."
+        },
+        {
+          "heading": "3. How Does It Work?",
+          "content": "A B+Tree stores sorted keys in balanced multi-way nodes (often 3–4 levels deep even for millions of rows) with leaf nodes pointing to heap row locations (TIDs). For ACID, PostgreSQL uses Write-Ahead Logging (WAL) for durability and MVCC (Multi-Version Concurrency Control) so readers never block writers."
+        },
+        {
+          "heading": "4. Real-World Example",
+          "content": "An index is like the alphabetical index at the back of a 900-page textbook: instead of flipping every page to find 'Deadlock', you jump straight to page 412. ACID is like a bank wire transfer — either both debit and credit succeed, or both roll back completely."
+        },
+        {
+          "heading": "5. Technical Software Example",
+          "content": "In InterviewPilot AI, `CREATE INDEX idx_ai_conv_user_updated ON ai_assistant_conversations(user_id, updated_at DESC)` lets PostgreSQL fetch a user's recent conversations via an Index Scan in under 1 ms, while payment confirmation wraps order update + entitlement insert in a single `@Transactional` block."
+        },
+        {
+          "heading": "6. Step-by-Step Working (B+Tree Index Lookup)",
+          "content": "1) Query arrives: `SELECT * FROM orders WHERE user_id = $1 ORDER BY created_at DESC LIMIT 10`. 2) Query planner compares Sequential Scan vs Index Scan cost. 3) Engine traverses root -> internal -> leaf page (~3 page reads). 4) Fetches matching heap tuples and returns sorted results."
+        },
+        {
+          "heading": "7. B+Tree Lookup Diagram",
+          "content": "Balanced 3-level B+Tree reaching millions of rows in ~3 disk/buffer reads:",
+          "diagram": "             [ Root: 100 | 500 ]\n             /         |         \\\n    [10..99]      [100..499]     [500..999]\n       │               │               │\n  Leaf Pages ◀───▶ Leaf Pages ◀───▶ Leaf Pages ──▶ Heap Table Rows"
+        },
+        {
+          "heading": "8. Practical SQL Example (PostgreSQL)",
+          "content": "Creating a composite index and inspecting the execution plan:",
+          "code": {
+            "filename": "index_tuning.sql",
+            "language": "sql",
+            "snippet": "-- Leftmost prefix matches WHERE user_id = ? ORDER BY created_at DESC\nCREATE INDEX CONCURRENTLY idx_orders_user_created\n    ON payment_orders (user_id, created_at DESC);\n\n-- Verify PostgreSQL chooses an Index Scan instead of Seq Scan\nEXPLAIN ANALYZE\nSELECT id, status, final_payable_inr\nFROM payment_orders\nWHERE user_id = '11111111-1111-1111-1111-111111111111'\nORDER BY created_at DESC\nLIMIT 20;"
+          }
+        },
+        {
+          "heading": "9. Advantages",
+          "content": "Key benefits of proper indexing and transactions:",
+          "bullets": [
+            "Orders-of-magnitude faster point lookups, joins, and ORDER BY pagination.",
+            "Unique indexes enforce idempotency and business invariants at the database level.",
+            "MVCC + WAL guarantee crash-safe consistency under concurrent traffic."
+          ]
+        },
+        {
+          "heading": "10. Disadvantages & Trade-Offs",
+          "content": "Costs to balance:",
+          "bullets": [
+            "Indexes consume extra RAM/disk and must be updated on every INSERT/UPDATE/DELETE.",
+            "Higher isolation levels (Serializable) can trigger serialization retries under heavy contention."
+          ]
+        },
+        {
+          "heading": "11. When to Use It",
+          "content": "Index high-cardinality columns used in `WHERE`, `JOIN`, and `ORDER BY`. Skip indexing tiny tables or low-cardinality boolean columns unless using a partial index (`WHERE active = TRUE`)."
+        },
+        {
+          "heading": "12. Common Mistakes",
+          "content": "Mistakes that silently disable indexes:",
+          "bullets": [
+            "Wrapping an indexed column in a function like `WHERE LOWER(email) = ...` without an expression index.",
+            "Filtering only by the second column of a composite index `(a, b)` (violating the leftmost prefix rule)."
+          ]
+        },
+        {
+          "heading": "13. Frequently Asked Interview Questions",
+          "content": "Top DBMS interview Q&As:",
+          "qa": [
+            {
+              "question": "Why does PostgreSQL use B+Trees instead of Hash Indexes by default?",
+              "answer": "B+Trees support both equality (`=`) and range queries (`<`, `>`, `BETWEEN`, `ORDER BY`, `LIKE 'abc%'`), whereas hash indexes only support exact equality."
+            },
+            {
+              "question": "What is the difference between Read Committed and Repeatable Read?",
+              "answer": "In Read Committed (PostgreSQL default), each statement sees data committed before that statement starts (so two SELECTs in one transaction may see updated rows). In Repeatable Read, the entire transaction sees a single consistent snapshot from transaction start."
+            }
+          ]
+        },
+        {
+          "heading": "15. Knowledge Check",
+          "content": "Verify your indexing knowledge:",
+          "quiz": [
+            {
+              "id": "q-db-idx-1",
+              "prompt": "You create a composite B-Tree index on `(user_id, status, created_at)`. Which query can BEST use this index?",
+              "options": [
+                "WHERE user_id = $1 AND status = 'SUCCESS' ORDER BY created_at DESC",
+                "WHERE created_at > NOW() - INTERVAL '1 day'",
+                "WHERE LOWER(status) = 'success'",
+                "SELECT COUNT(*) FROM payment_orders"
+              ],
+              "correctIndex": 0,
+              "explanation": "Filtering on the leftmost prefix (`user_id`, then `status`) and ordering by `created_at` aligns directly with the B-Tree sort order."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "db-zero-downtime",
+      "courseId": "database-engineering",
+      "moduleId": "mod-db-mig",
+      "title": "Expand-and-Contract Zero-Downtime Migrations",
+      "summary": "Roll out production PostgreSQL schema changes with Flyway without table locks or broken rolling deployments.",
+      "readMinutes": 14,
+      "difficulty": "Hard",
+      "isFree": false,
+      "priceInr": 99,
+      "sortOrder": 2,
+      "keyTakeaways": [
+        "Never drop or rename a live column in a single deployment while old app pods still read it.",
+        "Follow 4 safe phases: Expand (add nullable) -> Dual-Write & Backfill -> Switch Reads -> Contract (drop old).",
+        "Use `CREATE INDEX CONCURRENTLY` on large production tables to avoid blocking writes."
+      ],
+      "sections": [
+        {
+          "heading": "1. Introduction — What is Expand-and-Contract?",
+          "content": "Expand-and-Contract is a multi-step database migration pattern that evolves live schemas safely while two versions of application code run simultaneously during a rolling deployment."
+        },
+        {
+          "heading": "2. Why Do We Need It?",
+          "content": "In cloud deployments, old and new servers coexist for several minutes. Renaming a column directly breaks all old servers immediately, causing 500 errors across live user traffic."
+        },
+        {
+          "heading": "3. How Does It Work?",
+          "content": "First you **Expand** by adding the new column as nullable. Next, deploy app code that writes to both columns and backfill historical rows in small batches. Once backfilled, switch reads to the new column, and finally **Contract** by dropping the deprecated column in a later release."
+        },
+        {
+          "heading": "4. Real-World Example",
+          "content": "Replacing a busy highway bridge without closing traffic: build the new bridge right beside the old one (Expand), redirect traffic onto the new lanes (Switch), and only demolish the old bridge after zero cars use it (Contract)."
+        },
+        {
+          "heading": "5. Technical Software Example",
+          "content": "Splitting `full_name` into `first_name` and `last_name` in PostgreSQL via forward-only Flyway migrations without editing previously applied `V1..V11` files."
+        },
+        {
+          "heading": "6. Step-by-Step Working",
+          "content": "1) V12: Add nullable `first_name` column. 2) Deploy app v2 writing both `full_name` and `first_name`. 3) Run batched backfill script (`LIMIT 5000` per batch). 4) Switch reads to `first_name`. 5) V13 (next release): Drop `full_name`."
+        },
+        {
+          "heading": "7. Migration Lifecycle Diagram",
+          "content": "Zero-downtime rollout across releases:",
+          "diagram": "Release 1 (Expand) ──▶ Add nullable new_col + Dual-Write\nRelease 2 (Migrate) ──▶ Batched Backfill + Switch Reads to new_col\nRelease 3 (Contract) ─▶ Add NOT NULL constraint + Drop old_col"
+        },
+        {
+          "heading": "8. Practical SQL Example (Flyway)",
+          "content": "Non-blocking forward-only Flyway expansion migration:",
+          "code": {
+            "filename": "V12__expand_display_name.sql",
+            "language": "sql",
+            "snippet": "-- Safe Expand phase: instant metadata-only operation in PostgreSQL 11+\nALTER TABLE user_profiles\n    ADD COLUMN IF NOT EXISTS display_name VARCHAR(120);\n\n-- Avoid long lock waits during migrations\nSET lock_timeout = '3s';"
+          }
+        },
+        {
+          "heading": "9. Advantages",
+          "content": "Operational guarantees:",
+          "bullets": [
+            "Zero user-visible downtime during rolling deploys.",
+            "Safe instant rollback to previous application version during Expand and Dual-Write phases."
+          ]
+        },
+        {
+          "heading": "10. Disadvantages & Trade-Offs",
+          "content": "Trade-offs:",
+          "bullets": [
+            "Takes 2–3 releases instead of 1 for breaking renames.",
+            "Temporarily duplicates data for the migrated column."
+          ]
+        },
+        {
+          "heading": "11. When to Use It",
+          "content": "Mandatory for all production databases serving live traffic whenever renaming columns, changing types, or adding `NOT NULL` constraints on large tables."
+        },
+        {
+          "heading": "12. Common Mistakes",
+          "content": "Avoid these production outages:",
+          "bullets": [
+            "Modifying an already-applied Flyway migration file (breaks checksums across environments).",
+            "Running a single giant `UPDATE` across 50M rows, causing table bloat and lock timeouts."
+          ]
+        },
+        {
+          "heading": "13. Frequently Asked Interview Questions",
+          "content": "Production DB migration Q&As:",
+          "qa": [
+            {
+              "question": "Why should you never edit an already-applied Flyway migration?",
+              "answer": "Flyway stores a SHA/CRC checksum in `flyway_schema_history`. Editing an applied file causes checksum validation failures on startup and creates schema drift across staging and production."
+            }
+          ]
+        },
+        {
+          "heading": "15. Knowledge Check",
+          "content": "Verify safe migration ordering:",
+          "quiz": [
+            {
+              "id": "q-mig-1",
+              "prompt": "In Expand-and-Contract migrations, when is it safe to drop the legacy column?",
+              "options": [
+                "Only after all running app instances have stopped reading and writing the legacy column",
+                "In the very first migration before deploying new app code",
+                "During the same SQL transaction that adds the new column",
+                "Before backfilling historical rows"
+              ],
+              "correctIndex": 0,
+              "explanation": "Dropping a column while older app instances still reference it causes immediate runtime SQL errors."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dsa-sliding-window",
+      "courseId": "dsa-track",
+      "moduleId": "mod-dsa-patterns",
+      "title": "Variable & Fixed Sliding Window Template",
+      "summary": "Transform O(N^2) nested subarray/substring loops into crisp O(N) two-pointer scans.",
+      "readMinutes": 14,
+      "difficulty": "Medium",
+      "isFree": true,
+      "priceInr": 0,
+      "sortOrder": 1,
+      "keyTakeaways": [
+        "Every element enters the window once (right++) and leaves at most once (left++), guaranteeing O(N) time.",
+        "Use Fixed Window when length K is constant; use Variable Window for longest/shortest valid subarray.",
+        "Sliding Window requires a monotonic validity property — when negative numbers break monotonicity, switch to Prefix Sum + HashMap."
+      ],
+      "sections": [
+        {
+          "heading": "1. Introduction — What is the Sliding Window Pattern?",
+          "content": "Sliding Window is an algorithmic technique that maintains a contiguous slice `[left .. right]` of an array or string and slides its endpoints forward to avoid recomputing overlapping subarrays from scratch."
+        },
+        {
+          "heading": "2. Why Do We Need It?",
+          "content": "Checking every possible subarray takes O(N^2) time — for N = 100,000, that is 10 billion operations (Time Limit Exceeded). Sliding Window reuses work from the previous step to solve the same problem in O(N) (~100,000 operations)."
+        },
+        {
+          "heading": "3. How Does It Work?",
+          "content": "Expand `right` one element at a time to include new data into window state (sum, frequency map, distinct count). Whenever the window violates the problem rule (e.g., duplicate character or > K distinct items), shrink `left` until valid again, updating the best answer."
+        },
+        {
+          "heading": "4. Real-World Example",
+          "content": "Think of a train moving past a station platform: as the front car enters the platform (`right++`) and the back car leaves (`left++`), you update the passenger count on the platform by adding 1 car and subtracting 1 car instead of recounting the whole train."
+        },
+        {
+          "heading": "5. Technical Software Example",
+          "content": "Used directly in Longest Substring Without Repeating Characters, Minimum Window Substring, StreamPulse Continuous Watch Session (Weekly Contest), and rolling 60-second API rate limiters."
+        },
+        {
+          "heading": "6. Step-by-Step Working",
+          "content": "1) Initialize `left = 0`, state map/sum, and `best = 0`. 2) Loop `right` from `0` to `N - 1`. 3) Add `arr[right]` into window state. 4) While window is invalid, remove `arr[left]` and increment `left`. 5) Record `best = max(best, right - left + 1)`."
+        },
+        {
+          "heading": "7. Window Movement Diagram",
+          "content": "Monotonic left and right pointers scanning once across the array:",
+          "diagram": "Index:  0   1   2   3   4   5\nChars: [a] [b] [c] [a] [b] [b]\n            ▲           ▲\n          left        right   (shrink left when duplicate 'a' enters)"
+        },
+        {
+          "heading": "8. Practical Code Example (Python)",
+          "content": "Reusable variable sliding window template (Longest Substring with at most K distinct chars):",
+          "code": {
+            "filename": "sliding_window.py",
+            "language": "python",
+            "snippet": "from collections import defaultdict\n\ndef longest_k_distinct(s: str, k: int) -> int:\n    counts = defaultdict(int)\n    left = best = 0\n    for right, ch in enumerate(s):\n        counts[ch] += 1\n        while len(counts) > k:\n            out = s[left]\n            counts[out] -= 1\n            if counts[out] == 0:\n                del counts[out]\n            left += 1\n        best = max(best, right - left + 1)\n    return best"
+          }
+        },
+        {
+          "heading": "9. Advantages",
+          "content": "Why interviewers love Sliding Window:",
+          "bullets": [
+            "Reduces O(N^2) brute force to O(N) time and O(K) or O(1) space.",
+            "One clean template solves dozens of string and subarray problems."
+          ]
+        },
+        {
+          "heading": "10. Disadvantages & Trade-Offs",
+          "content": "Important boundary to remember:",
+          "bullets": [
+            "Does NOT work for sum-equals-K when negative numbers exist (shrinking `left` might increase the sum instead of decreasing it)."
+          ]
+        },
+        {
+          "heading": "11. When to Use It",
+          "content": "Look for keywords: 'contiguous subarray', 'substring', 'longest/shortest window', 'at most K distinct', or 'non-negative sum <= target'."
+        },
+        {
+          "heading": "12. Common Mistakes",
+          "content": "Pitfalls to avoid:",
+          "bullets": [
+            "Forgetting to delete keys with count 0 from the frequency map (breaking `len(counts) > k`).",
+            "Applying sliding window to negative-number subarray sum problems (use Prefix Sum + HashMap instead)."
+          ]
+        },
+        {
+          "heading": "13. Frequently Asked Interview Questions",
+          "content": "Sliding Window interview Q&As:",
+          "qa": [
+            {
+              "question": "There is a `while` loop inside the `for` loop — why is Sliding Window still O(N) and not O(N^2)?",
+              "answer": "Because `left` only ever moves forward from 0 to N-1 across the entire execution. Total inner-loop iterations across all outer steps cannot exceed N, so total work is <= 2N = O(N)."
+            }
+          ]
+        },
+        {
+          "heading": "15. Knowledge Check",
+          "content": "Test your pattern recognition:",
+          "quiz": [
+            {
+              "id": "q-sw-1",
+              "prompt": "Why does standard Sliding Window fail for 'Count subarrays summing to K' when the array contains negative numbers?",
+              "options": [
+                "Removing elements from the left does not monotonically decrease the window sum",
+                "Negative numbers cannot be stored in a hash map",
+                "Python loops only iterate over positive integers",
+                "Sliding window only works on strings"
+              ],
+              "correctIndex": 0,
+              "explanation": "Sliding Window relies on monotonicity (expanding increases cost, shrinking decreases cost). Negative numbers break that invariant, so Prefix Sum + HashMap is required."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "os-processes-deadlocks",
+      "courseId": "operating-systems",
+      "moduleId": "mod-os-core",
+      "title": "Processes, Threads, Deadlocks & Virtual Memory",
+      "summary": "Master OS fundamentals asked in every SDE interview: process vs thread, Coffman deadlock conditions, and paging.",
+      "readMinutes": 15,
+      "difficulty": "Medium",
+      "isFree": true,
+      "priceInr": 0,
+      "sortOrder": 1,
+      "keyTakeaways": [
+        "Processes have isolated virtual memory; threads inside one process share heap/code but have private stacks and registers.",
+        "Deadlock requires all 4 Coffman conditions: Mutual Exclusion, Hold & Wait, No Preemption, Circular Wait.",
+        "Breaking Circular Wait via consistent lock ordering is the most practical deadlock prevention strategy.",
+        "Virtual memory uses page tables + TLB hardware caches to isolate processes and run programs larger than physical RAM."
+      ],
+      "sections": [
+        {
+          "heading": "1. Introduction — What Does an Operating System Manage?",
+          "content": "An Operating System (Linux, macOS, Windows) is the core software managing hardware resources — CPU time, RAM, disk, and network — so multiple programs run safely and fairly side by side."
+        },
+        {
+          "heading": "2. Why Do We Need It?",
+          "content": "Without OS process isolation and virtual memory, one buggy browser tab could overwrite another program's memory or monopolize the CPU forever."
+        },
+        {
+          "heading": "3. How Does It Work?",
+          "content": "The OS scheduler time-slices CPU cores among runnable threads (context switching), translates virtual addresses to physical RAM frames via page tables accelerated by the TLB, and provides synchronization primitives (mutexes, semaphores) to coordinate shared memory."
+        },
+        {
+          "heading": "4. Real-World Example",
+          "content": "Think of a restaurant kitchen: two separate restaurants are two **Processes** (isolated pantries/memory), while multiple chefs inside one kitchen are **Threads** sharing the same pantry (heap) while each keeps their own knife and recipe clipboard (stack & registers)."
+        },
+        {
+          "heading": "5. Technical Software Example",
+          "content": "When a Java web server runs on Linux, the JVM is one OS process with a shared heap, while Tomcat spawns worker threads to handle concurrent HTTP requests. If two threads lock `Account A` then `Account B` in opposite orders, they deadlock."
+        },
+        {
+          "heading": "6. Step-by-Step Working (Deadlock vs Prevention)",
+          "content": "1) Thread 1 locks Resource A and requests Resource B. 2) Thread 2 locks Resource B and requests Resource A. 3) Neither releases its lock -> Circular Wait -> Deadlock. Fix: Enforce global ordering so BOTH threads always lock `min(A, B)` first, then `max(A, B)`."
+        },
+        {
+          "heading": "7. Process vs Thread Memory Diagram",
+          "content": "Shared vs private memory segments inside a multi-threaded process:",
+          "diagram": "┌───────────────── PROCESS (Isolated Address Space) ─────────────────┐\n│  Shared: [ Code ] [ Global Data ] [ Heap ] [ Open File Descriptors] │\n│  Thread 1: [ Stack 1 | Registers ]   Thread 2: [ Stack 2 | Regs ]  │\n└────────────────────────────────────────────────────────────────────┘"
+        },
+        {
+          "heading": "8. Practical Code Example (Deadlock-Free Lock Ordering)",
+          "content": "Preventing circular wait during bank transfers:",
+          "code": {
+            "filename": "SafeTransfer.java",
+            "language": "java",
+            "snippet": "void transfer(Account from, Account to, int amount) {\n    Account first = from.id < to.id ? from : to;\n    Account second = from.id < to.id ? to : from;\n    synchronized (first) {\n        synchronized (second) {\n            from.balance -= amount;\n            to.balance += amount;\n        }\n    }\n}"
+          }
+        },
+        {
+          "heading": "9. Advantages",
+          "content": "Why OS abstractions matter:",
+          "bullets": [
+            "Threads have much lower creation and context-switch overhead than full processes.",
+            "Virtual memory gives every process a clean, contiguous, protected address space."
+          ]
+        },
+        {
+          "heading": "10. Disadvantages & Trade-Offs",
+          "content": "Key trade-offs:",
+          "bullets": [
+            "A crash or memory corruption in one thread can bring down the entire process.",
+            "Excessive page faults when working set exceeds RAM cause thrashing (CPU spends all time swapping)."
+          ]
+        },
+        {
+          "heading": "11. When to Use Processes vs Threads",
+          "content": "Use threads when tasks share in-memory data tightly (web server handlers); use separate processes when strong fault/security isolation is required (browser tabs, sandboxed code execution)."
+        },
+        {
+          "heading": "12. Common Mistakes",
+          "content": "Common OS misconceptions:",
+          "bullets": [
+            "Thinking a mutex and a binary semaphore are identical (a mutex has ownership — only the thread that locked it should unlock it).",
+            "Confusing concurrency (structuring multiple tasks) with parallelism (executing simultaneously on multiple CPU cores)."
+          ]
+        },
+        {
+          "heading": "13. Frequently Asked Interview Questions",
+          "content": "Must-know OS Q&As:",
+          "qa": [
+            {
+              "question": "What are the 4 Coffman conditions required for a deadlock?",
+              "answer": "1) Mutual Exclusion, 2) Hold and Wait, 3) No Preemption, and 4) Circular Wait. Breaking ANY ONE of these four makes deadlock impossible."
+            },
+            {
+              "question": "What is thrashing in virtual memory?",
+              "answer": "Thrashing happens when active processes need more memory pages than physical RAM can hold, causing constant page faults and disk swaps so useful CPU work drops near zero."
+            }
+          ]
+        },
+        {
+          "heading": "15. Knowledge Check",
+          "content": "Test your OS fundamentals:",
+          "quiz": [
+            {
+              "id": "q-os-1",
+              "prompt": "Which memory area is PRIVATE to each thread inside the same process?",
+              "options": [
+                "Call stack and CPU registers",
+                "Heap memory",
+                "Global/static variables",
+                "Executable code segment"
+              ],
+              "correctIndex": 0,
+              "explanation": "Threads share code, global data, and heap, while each thread maintains its own call stack and registers."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cn-http-tcp-dns",
+      "courseId": "computer-networks",
+      "moduleId": "mod-cn-core",
+      "title": "What Happens When You Type a URL: DNS, TCP & HTTPS",
+      "summary": "Trace a browser request end-to-end across DNS resolution, TCP 3-way handshake, TLS encryption, and HTTP/2.",
+      "readMinutes": 14,
+      "difficulty": "Easy",
+      "isFree": true,
+      "priceInr": 0,
+      "sortOrder": 1,
+      "keyTakeaways": [
+        "DNS translates human-readable domains into IP addresses using layered caches (browser -> OS -> recursive resolver -> authoritative NS).",
+        "TCP establishes reliable ordered byte streams via the 3-way handshake: SYN -> SYN-ACK -> ACK.",
+        "TLS uses asymmetric crypto during handshake to exchange a fast symmetric session key for encrypted HTTPS traffic.",
+        "HTTP/2 multiplexes multiple streams over a single TCP connection, eliminating HTTP/1.1 head-of-line blocking at the HTTP layer."
+      ],
+      "sections": [
+        {
+          "heading": "1. Introduction — How Does the Web Deliver a Page?",
+          "content": "Every time you visit a website or call a REST API, a coordinated stack of network protocols locates the server (DNS), opens a reliable channel (TCP), encrypts traffic (TLS), and exchanges structured messages (HTTP)."
+        },
+        {
+          "heading": "2. Why Do We Need Layered Protocols?",
+          "content": "Layering lets each protocol focus on one job: IP routes packets across routers, TCP guarantees packets arrive intact and in order, TLS adds privacy and server identity verification, and HTTP defines REST semantics."
+        },
+        {
+          "heading": "3. How Does It Work?",
+          "content": "1) DNS resolves `api.interviewpilot.ai` to an IP address. 2) Browser completes a TCP 3-way handshake (`SYN`, `SYN-ACK`, `ACK`). 3) TLS 1.3 verifies the server's digital certificate and negotiates an AES session key. 4) Client sends an encrypted HTTP request and receives a status code + body."
+        },
+        {
+          "heading": "4. Real-World Example",
+          "content": "DNS is your phone's contacts list (name -> phone number). TCP's handshake is saying 'Hello?' -> 'Hello, I hear you!' -> 'Great, let's talk!' TLS is speaking in a private code only you and your friend understand."
+        },
+        {
+          "heading": "5. Technical Software Example",
+          "content": "Diagnosing a slow API call in Chrome DevTools Network waterfall separates DNS Lookup, Initial Connection (TCP), SSL (TLS), Waiting for Server Response (TTFB), and Content Download."
+        },
+        {
+          "heading": "6. Step-by-Step Request Lifecycle",
+          "content": "1) Check browser/OS DNS cache; if miss, query recursive resolver. 2) Open TCP socket (`SYN` -> `SYN-ACK` -> `ACK`). 3) Run TLS handshake (validate certificate chain against trusted CA). 4) Transmit `GET /api/v1/dashboard HTTP/2`. 5) Server responds `200 OK` with gzipped JSON."
+        },
+        {
+          "heading": "7. Network Handshake Diagram",
+          "content": "End-to-end TCP + TLS + HTTP exchange:",
+          "diagram": "Client                             Server\n  │── DNS Lookup (domain -> IP) ────▶ DNS Resolver\n  │── TCP SYN ──────────────────────▶ (1)\n  │◀─ TCP SYN-ACK ─────────────────── (2)\n  │── TCP ACK + TLS ClientHello ────▶ (3)\n  │◀─ TLS Cert + Finished ─────────── (4)\n  │── Encrypted HTTP Request ───────▶ (5)\n  │◀─ Encrypted HTTP 200 JSON ─────── (6)"
+        },
+        {
+          "heading": "8. Practical Inspection Example (curl)",
+          "content": "Inspecting DNS, TCP, TLS, and TTFB timings from your terminal:",
+          "code": {
+            "filename": "inspect_timings.sh",
+            "language": "bash",
+            "snippet": "curl -o /dev/null -s -w \\\n  \"DNS: %{time_namelookup}s | TCP: %{time_connect}s | TLS: %{time_appconnect}s | TTFB: %{time_starttransfer}s\\n\" \\\n  https://example.com"
+          }
+        },
+        {
+          "heading": "9. Advantages",
+          "content": "Strengths of TCP + TLS + HTTP/2:",
+          "bullets": [
+            "Guaranteed in-order, error-checked delivery with automatic packet retransmission.",
+            "End-to-end encryption and protection against man-in-the-middle tampering.",
+            "Connection reuse (keep-alive + HTTP/2 multiplexing) avoids repeated handshakes."
+          ]
+        },
+        {
+          "heading": "10. Disadvantages & Trade-Offs",
+          "content": "Trade-offs:",
+          "bullets": [
+            "TCP retransmissions add latency spikes for real-time voice/video (which is why WebRTC uses UDP).",
+            "DNS caching TTL means IP changes take time to propagate globally."
+          ]
+        },
+        {
+          "heading": "11. When to Use TCP vs UDP",
+          "content": "Use TCP (HTTP/REST, databases, payments) whenever accuracy and ordering are mandatory. Use UDP (WebRTC video calls, DNS queries, live gaming, HTTP/3 QUIC) when ultra-low latency matters more than retransmitting an old frame."
+        },
+        {
+          "heading": "12. Common Mistakes",
+          "content": "Common networking misunderstandings:",
+          "bullets": [
+            "Thinking HTTPS encrypts data using slow RSA public/private keys for the whole body (RSA/ECDHE is only for handshake; fast symmetric AES encrypts payload).",
+            "Forgetting HTTP status semantics: 401 means unauthenticated, 403 means authenticated but unauthorized."
+          ]
+        },
+        {
+          "heading": "13. Frequently Asked Interview Questions",
+          "content": "Classic networking Q&As:",
+          "qa": [
+            {
+              "question": "Why does TCP use a 3-way handshake instead of 2-way?",
+              "answer": "Both client and server must confirm that their own sequence numbers were received by the peer (full-duplex synchronization). Two messages would confirm only one direction."
+            },
+            {
+              "question": "What is the difference between HTTP 401 and HTTP 403?",
+              "answer": "401 Unauthorized means missing or invalid credentials (who are you?). 403 Forbidden means the server knows who you are, but your role/permissions do not allow this action."
+            }
+          ]
+        },
+        {
+          "heading": "15. Knowledge Check",
+          "content": "Verify your networking basics:",
+          "quiz": [
+            {
+              "id": "q-cn-1",
+              "prompt": "During an HTTPS session, how is the actual HTTP request and response body encrypted after the TLS handshake?",
+              "options": [
+                "With a fast symmetric session key negotiated during the handshake",
+                "With the server's RSA public key for every byte",
+                "With Base64 encoding",
+                "It is sent in plaintext after login"
+              ],
+              "correctIndex": 0,
+              "explanation": "Asymmetric cryptography authenticates the server and derives a shared secret; fast symmetric encryption (like AES-GCM) encrypts the bulk data."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sd-idempotent-payments",
+      "courseId": "system-design-track",
+      "moduleId": "mod-sd-blueprints",
+      "title": "Idempotent Payment Ledgers & Distributed Reliability",
+      "summary": "Guarantee exact-once payment confirmation and entitlement grants across retries, network drops, and duplicate webhooks.",
+      "readMinutes": 16,
+      "difficulty": "Hard",
+      "isFree": false,
+      "priceInr": 149,
+      "sortOrder": 1,
+      "keyTakeaways": [
+        "Idempotency means processing the same payment request 1 time or 5 times yields the exact same result without double-charging.",
+        "Enforce UNIQUE constraints in PostgreSQL on `idempotency_key` and `gateway_event_id` for concurrency safety.",
+        "Model orders as a strict state machine (PENDING -> SUCCESS / FAILED / CANCELLED) that never downgrades SUCCESS.",
+        "Always compute payable amounts server-side from authoritative catalog prices — never trust client totals."
+      ],
+      "sections": [
+        {
+          "heading": "1. Introduction — What is Idempotency in Distributed Systems?",
+          "content": "An operation is **idempotent** if executing it multiple times with the same input produces the exact same system state as executing it once. In payment systems, idempotency stops users from being charged twice when they double-click Pay or retry after a mobile network blip."
+        },
+        {
+          "heading": "2. Why Do We Need It?",
+          "content": "Networks are unreliable: a client may send a payment confirmation, the server succeeds, and the HTTP response drops before reaching the phone. When the client or webhook gateway retries, a non-idempotent API would double-charge or grant duplicate entitlements."
+        },
+        {
+          "heading": "3. How Does It Work?",
+          "content": "The client generates a unique `Idempotency-Key` UUID per checkout attempt. The backend persists `(user_id, idempotency_key)` with a PostgreSQL `UNIQUE` constraint. Similarly, every webhook event stores its `gateway_event_id` uniquely and transitions the order state atomically inside one database transaction."
+        },
+        {
+          "heading": "4. Real-World Example",
+          "content": "Pressing an elevator 'Up' button 10 times does not summon 10 elevators — the system recognizes the request is already registered and sends exactly 1 elevator."
+        },
+        {
+          "heading": "5. Technical Software Example",
+          "content": "In InterviewPilot AI's `PaymentService`, `POST /api/v1/payments/orders` checks `Idempotency-Key`, and `confirmTestPayment` / webhook confirmation checks `if (status == SUCCESS) return existingResult` while `entitlements` enforces unique active grants per `(user_id, content_id)`."
+        },
+        {
+          "heading": "6. Step-by-Step Working",
+          "content": "1) Client sends `POST /orders` with `Idempotency-Key: k1`. 2) Server resolves authoritative price from catalog and inserts `PENDING` order. 3) Gateway confirms payment via verified callback/webhook. 4) Inside one DB transaction: verify state is not already terminal, mark `SUCCESS`, insert `EntitlementEntity`, create invoice, log audit event. 5) Any duplicate confirmation returns the already-verified receipt without creating duplicate rows."
+        },
+        {
+          "heading": "7. Payment State Machine Diagram",
+          "content": "Authoritative order lifecycle with terminal-state protection:",
+          "diagram": "ORDER_CREATED ──▶ PENDING ──(Verified Success)──▶ SUCCESS [Grants Entitlement]\n                     │\n                     ├──(Declined)──────────────▶ FAILED    [Locked]\n                     ├──(User Cancelled)────────▶ CANCELLED [Locked]\n                     └──(Timeout)───────────────▶ EXPIRED   [Locked]"
+        },
+        {
+          "heading": "8. Practical Code Example (Java)",
+          "content": "Idempotent confirmation guard inside a transactional service:",
+          "code": {
+            "filename": "IdempotentConfirm.java",
+            "language": "java",
+            "snippet": "@Transactional\npublic ConfirmResult confirmOrder(UUID userId, UUID orderId) {\n    PaymentOrder order = orderRepo.findByIdAndUserId(orderId, userId)\n        .orElseThrow(() -> ApiException.notFound(\"Order not found\"));\n    if (order.getStatus() == PaymentStatus.SUCCESS) {\n        // Idempotent replay: return existing verified unlock without duplicate grants\n        return ConfirmResult.alreadySucceeded(order);\n    }\n    if (order.getStatus() != PaymentStatus.PENDING) {\n        throw ApiException.conflict(\"Order is already in terminal state: \" + order.getStatus());\n    }\n    return completeAtomically(order);\n}"
+          }
+        },
+        {
+          "heading": "9. Advantages",
+          "content": "Reliability benefits:",
+          "bullets": [
+            "Eliminates double-charges and duplicate entitlements under concurrent retries.",
+            "Clean audit trail via immutable payment event logs.",
+            "Safe for automatic webhook retries from payment gateways."
+          ]
+        },
+        {
+          "heading": "10. Disadvantages & Trade-Offs",
+          "content": "Design considerations:",
+          "bullets": [
+            "Requires storing idempotency keys and event IDs with appropriate indexing and retention policies.",
+            "Must handle unique-constraint races cleanly when two identical requests arrive in the same millisecond."
+          ]
+        },
+        {
+          "heading": "11. When to Use It",
+          "content": "Mandatory for payments, order creation, wallet transfers, entitlement grants, and at-least-once message queue consumers."
+        },
+        {
+          "heading": "12. Common Mistakes",
+          "content": "Critical bugs to avoid:",
+          "bullets": [
+            "Trusting the frontend to pass `priceInr` or `unlocked = true` instead of verifying on the server.",
+            "Unlocking paid access on client button click before backend transaction confirmation."
+          ]
+        },
+        {
+          "heading": "13. Frequently Asked Interview Questions",
+          "content": "System design payment Q&As:",
+          "qa": [
+            {
+              "question": "How do you guarantee exact-once entitlement grants when webhooks are delivered at-least-once?",
+              "answer": "Store each webhook's unique `event_id` with a DB UNIQUE constraint, wrap order-status transition + entitlement upsert in one ACID transaction, and short-circuit idempotently if the order is already `SUCCESS`."
+            }
+          ]
+        },
+        {
+          "heading": "15. Knowledge Check",
+          "content": "Check your distributed reliability intuition:",
+          "quiz": [
+            {
+              "id": "q-idem-1",
+              "prompt": "A payment gateway delivers the exact same `payment.captured` webhook twice due to a network timeout. What should the backend do on the second delivery?",
+              "options": [
+                "Detect the duplicate event/SUCCESS state and return 200 OK without creating a second entitlement",
+                "Grant a second copy of the subscription",
+                "Mark the order as FAILED",
+                "Delete the user's first entitlement"
+              ],
+              "correctIndex": 0,
+              "explanation": "Idempotent handlers acknowledge duplicate deliveries cleanly with 200 OK while keeping database state unchanged."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sd-distributed-cap-scaling",
+      "courseId": "system-design-track",
+      "moduleId": "mod-sd-blueprints",
+      "title": "Distributed Scaling, Sharding, CAP Theorem & Cloud Resilience",
+      "summary": "Understand horizontal scaling, database sharding, replication lag, CAP trade-offs, and circuit breakers in plain English.",
+      "readMinutes": 15,
+      "difficulty": "Medium",
+      "isFree": true,
+      "priceInr": 0,
+      "sortOrder": 2,
+      "keyTakeaways": [
+        "Scale stateless app servers horizontally behind a load balancer; scale databases via read replicas first, then sharding.",
+        "CAP Theorem: during a network partition (P), a distributed store chooses between Consistency (CP) or Availability (AP).",
+        "Circuit breakers stop cascading failures by fast-failing calls to an unhealthy downstream service.",
+        "Choose a high-cardinality shard key (like userId) to avoid hot partitions."
+      ],
+      "sections": [
+        {
+          "heading": "1. Introduction — What is Distributed System Scaling?",
+          "content": "Scaling means growing a system so it continues serving fast, reliable responses as users grow from 100 to 10 million — by spreading traffic across multiple machines (horizontal scaling) and splitting data safely across database nodes (sharding)."
+        },
+        {
+          "heading": "2. Why Do We Need It?",
+          "content": "A single server eventually hits hard CPU, RAM, and disk limits — and if that single machine crashes, the entire product goes offline."
+        },
+        {
+          "heading": "3. How Does It Work?",
+          "content": "Stateless API instances run behind a Load Balancer (storing sessions in Redis/JWTs rather than local RAM). For data, read replicas absorb read traffic, while sharding partitions write-heavy tables by a shard key (e.g., `hash(user_id) % N`). When network partitions occur between replicas, CAP Theorem dictates choosing strict Consistency (CP) or High Availability (AP)."
+        },
+        {
+          "heading": "4. Real-World Example",
+          "content": "A supermarket scales horizontally by opening 10 checkout counters (app servers) instead of asking 1 cashier to scan 10x faster. Sharding is like splitting customer files alphabetically into Cabinet A–M and Cabinet N–Z so two clerks can file records simultaneously."
+        },
+        {
+          "heading": "5. Technical Software Example",
+          "content": "A payment ledger chooses **CP** (never allow double-spending during a partition), while a social media 'Likes' counter chooses **AP** (keep serving slightly stale counts so users never see an error page)."
+        },
+        {
+          "heading": "6. Step-by-Step Scaling Roadmap",
+          "content": "1) Optimize SQL queries and indexes first. 2) Add Redis caching for hot reads. 3) Make app tier stateless and add Load Balancer + autoscaling. 4) Add PostgreSQL read replicas. 5) Offload slow tasks to Kafka/RabbitMQ queues. 6) Shard write-heavy tables only when a single primary hits write saturation."
+        },
+        {
+          "heading": "7. Scaled Cloud Architecture Diagram",
+          "content": "Layered scalable architecture with caching, replicas, and async queues:",
+          "diagram": "Users ──▶ CDN ──▶ Load Balancer ──▶ [ Stateless App Nodes (Autoscaled) ]\n                                          │            │             │\n                                          ▼            ▼             ▼\n                                        Redis      Primary DB     Kafka Queue\n                                       (Cache)      └──▶ Replicas   └──▶ Async Workers"
+        },
+        {
+          "heading": "8. Practical Code Example (Circuit Breaker Pattern)",
+          "content": "Protecting an API from a slow downstream dependency:",
+          "code": {
+            "filename": "SimpleCircuitBreaker.java",
+            "language": "java",
+            "snippet": "class SimpleCircuitBreaker {\n    private int failures = 0;\n    private long openUntilMs = 0;\n\n    boolean allowRequest() {\n        return System.currentTimeMillis() >= openUntilMs;\n    }\n    void recordFailure() {\n        if (++failures >= 5) {\n            openUntilMs = System.currentTimeMillis() + 30_000; // Open for 30s\n            failures = 0;\n        }\n    }\n    void recordSuccess() { failures = 0; }\n}"
+          }
+        },
+        {
+          "heading": "9. Advantages",
+          "content": "Benefits of horizontal cloud scaling:",
+          "bullets": [
+            "Near-linear capacity growth by adding commodity nodes.",
+            "High availability across multiple availability zones with no single point of failure."
+          ]
+        },
+        {
+          "heading": "10. Disadvantages & Trade-Offs",
+          "content": "Distributed complexity costs:",
+          "bullets": [
+            "Cross-shard joins and distributed transactions are slow and complex.",
+            "Async read replicas introduce replication lag (a user may briefly not see their own write)."
+          ]
+        },
+        {
+          "heading": "11. When to Use Sharding",
+          "content": "Only introduce sharding after indexing, caching, vertical scaling, and read replicas are exhausted — premature sharding adds massive operational overhead."
+        },
+        {
+          "heading": "12. Common Mistakes",
+          "content": "Classic HLD interview mistakes:",
+          "bullets": [
+            "Sharding by timestamp (all new writes hit today's shard -> hot-spot bottleneck).",
+            "Saying 'we pick CA in CAP theorem' (network partitions are inevitable in distributed networks; you always choose CP or AP when P happens)."
+          ]
+        },
+        {
+          "heading": "13. Frequently Asked Interview Questions",
+          "content": "Top distributed systems Q&As:",
+          "qa": [
+            {
+              "question": "How do you solve 'read-your-own-writes' consistency with async read replicas?",
+              "answer": "Route reads for the user's own recently modified records to the primary DB for a short window (e.g., 2 seconds), or pass a replication LSN/version token and wait until the replica catches up."
+            },
+            {
+              "question": "Why is consistent hashing preferred over `hash(key) % N` for distributed caches?",
+              "answer": "When adding or removing a cache node, `hash(key) % N` remaps nearly all keys causing a massive cache miss storm, whereas consistent hashing remaps only ~1/N keys."
+            }
+          ]
+        },
+        {
+          "heading": "15. Knowledge Check",
+          "content": "Verify your CAP theorem understanding:",
+          "quiz": [
+            {
+              "id": "q-cap-1",
+              "prompt": "Why is sharding an orders table strictly by `created_date` usually a poor choice for high-throughput writes?",
+              "options": [
+                "All current live writes hit the single shard for today's date, creating a hot-spot bottleneck",
+                "Dates cannot be stored in PostgreSQL",
+                "It makes historical queries impossible",
+                "It violates HTTPS encryption"
+              ],
+              "correctIndex": 0,
+              "explanation": "Time-based shard keys concentrate 100% of active writes on the newest shard; hashing a high-cardinality key like `user_id` or `order_id` distributes writes evenly."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

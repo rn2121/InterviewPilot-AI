@@ -3,6 +3,7 @@ package com.interviewpilot.payment;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.interviewpilot.activity.ActivityService;
+import com.interviewpilot.analytics.PlatformEventService;
 import com.interviewpilot.common.ErrorCode;
 import com.interviewpilot.common.PageResponse;
 import com.interviewpilot.config.AppProperties;
@@ -15,6 +16,7 @@ import com.interviewpilot.payment.PaymentDtos.PaymentOrderResponse;
 import com.interviewpilot.payment.PaymentDtos.PaymentStatusResponse;
 import com.interviewpilot.payment.PaymentDtos.RefundRequest;
 import com.interviewpilot.payment.PaymentDtos.RefundResponse;
+import com.interviewpilot.payment.PaymentDtos.TestPaymentConfirmRequest;
 import com.interviewpilot.payment.PaymentDtos.ValidateCouponRequest;
 import com.interviewpilot.payment.PaymentDtos.VerifyPaymentRequest;
 import com.interviewpilot.payment.PaymentDtos.WebhookProcessResult;
@@ -24,6 +26,7 @@ import jakarta.transaction.Transactional;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -60,6 +63,7 @@ public class PaymentService {
     private final EmailService emailService;
     private final ActivityService activityService;
     private final NotificationService notificationService;
+    private final PlatformEventService platformEventService;
     private final AppProperties properties;
     private final ObjectMapper objectMapper;
 
@@ -80,6 +84,7 @@ public class PaymentService {
             EmailService emailService,
             ActivityService activityService,
             NotificationService notificationService,
+            PlatformEventService platformEventService,
             AppProperties properties,
             ObjectMapper objectMapper
     ) {
@@ -99,6 +104,7 @@ public class PaymentService {
         this.emailService = emailService;
         this.activityService = activityService;
         this.notificationService = notificationService;
+        this.platformEventService = platformEventService;
         this.properties = properties;
         this.objectMapper = objectMapper;
     }
@@ -138,12 +144,24 @@ public class PaymentService {
         }
 
         // 3. Block duplicate purchase for already-owned non-consumable content
+        //    (Allow Pro Monthly subscribers to upgrade to Pro Annual!)
         boolean isConsumable = "interview_pack".equals(item.contentType());
+        boolean isAnnualUpgrade = "pro-annual".equals(item.contentId()) || "plan-pro-annual".equals(item.contentId());
         if (!isConsumable) {
-            EntitlementService.AccessCheckResult access =
-                    entitlementService.checkAccess(userId, item.contentId(), item.contentType(), false);
-            if (access.allowed()) {
-                throw ApiException.conflict("You already own active access to this content");
+            if (isAnnualUpgrade) {
+                boolean alreadyOwnsAnnual = entitlementService.listUserEntitlements(userId).stream()
+                        .anyMatch(e -> ("pro-annual".equals(e.contentId()) || "plan-pro-annual".equals(e.contentId()))
+                                && "ACTIVE".equals(e.status())
+                                && (e.expiresAt() == null || Instant.now().isBefore(e.expiresAt())));
+                if (alreadyOwnsAnnual) {
+                    throw ApiException.conflict("You already own an active Pro Annual subscription");
+                }
+            } else {
+                EntitlementService.AccessCheckResult access =
+                        entitlementService.checkAccess(userId, item.contentId(), item.contentType(), false);
+                if (access.allowed()) {
+                    throw ApiException.conflict("You already own active access to this content");
+                }
             }
         }
 
@@ -155,7 +173,12 @@ public class PaymentService {
         if (pendingReuse.isPresent()
                 && pendingReuse.get().getPaymentMethod().equalsIgnoreCase(method)
                 && equalsNullable(pendingReuse.get().getCouponCode(), normalizeCoupon(req.couponCode()))) {
-            return toOrderResponse(pendingReuse.get(), properties.getPayment().isRazorpayConfigured(), null);
+            PaymentEntity reused = pendingReuse.get();
+            boolean isLive = "RAZORPAY".equals(reused.getGatewayProvider());
+            String reuseNotice = "LOCAL_TEST".equals(reused.getGatewayProvider())
+                    ? "TEST / SIMULATED CHECKOUT: Resumed your pending test order. Confirm or fail below to test backend entitlement unlocking."
+                    : null;
+            return toOrderResponse(reused, isLive, reuseNotice);
         }
 
         // 5. Server-side coupon calculation
@@ -209,6 +232,15 @@ public class PaymentService {
         attempt.setPaymentMethod(method);
         attempt.setStatus(PaymentStatus.PENDING.name());
         attemptRepository.save(attempt);
+        platformEventService.record(
+                "PAYMENT_INITIATED",
+                userId,
+                "PAYMENT",
+                payment.getId().toString(),
+                "pay_init_" + payment.getId(),
+                finalPayable,
+                Map.of("contentId", item.contentId(), "paymentMethod", method, "provider", gw.providerName())
+        );
 
         return toOrderResponse(payment, gw.liveGatewayConfigured(), gw.notice());
     }
@@ -278,6 +310,98 @@ public class PaymentService {
         }
 
         completeVerifiedPayment(payment, req.razorpayPaymentId());
+        return getOrderStatus(userId, orderId);
+    }
+
+    /**
+     * Authoritative Backend Confirmation for Controlled Local/Test Payment Adapter.
+     *
+     * Security & Correctness Guarantees:
+     * - Strictly disabled (`403 FORBIDDEN`) whenever a real gateway is active or in production profile.
+     * - Enforces user ownership (`findByIdAndUserId`), order expiry, and state machine transitions.
+     * - Idempotent: repeated SUCCESS confirmations on an already-SUCCESS order return existing status
+     *   without creating duplicate entitlements, invoices, or interview credits.
+     * - FAILED / CANCELLED / EXPIRED outcomes persist terminal failure state and NEVER grant access.
+     */
+    @Transactional(dontRollbackOn = ApiException.class)
+    public PaymentStatusResponse confirmLocalTestPayment(UUID userId, UUID orderId, TestPaymentConfirmRequest req) {
+        if (!paymentGateway.isTestMode()) {
+            throw ApiException.forbidden(
+                    "Local/test payment confirmation is disabled when a live payment gateway is active.");
+        }
+
+        PaymentEntity payment = paymentRepository.findByIdAndUserId(orderId, userId)
+                .orElseThrow(() -> ApiException.notFound("Payment order not found"));
+
+        String normalizedOutcome = req.outcome().trim().toUpperCase();
+        if (!List.of("SUCCESS", "FAILED", "CANCELLED", "EXPIRED").contains(normalizedOutcome)) {
+            throw ApiException.badRequest("Invalid test payment outcome. Allowed: SUCCESS, FAILED, CANCELLED, EXPIRED");
+        }
+
+        // Idempotent handling: already verified SUCCESS order returns cleanly without duplicate entitlements
+        if (payment.getStatus() == PaymentStatus.SUCCESS) {
+            if ("SUCCESS".equals(normalizedOutcome)) {
+                return getOrderStatus(userId, orderId);
+            }
+            throw ApiException.conflict("Payment is already verified as SUCCESS and cannot be changed to " + normalizedOutcome);
+        }
+
+        if (payment.getStatus().isTerminalWithoutAccess()) {
+            throw ApiException.conflict("Cannot confirm payment in terminal state: " + payment.getStatus());
+        }
+
+        if (!"LOCAL_TEST".equals(payment.getGatewayProvider())
+                && !"RAZORPAY_UNCONFIGURED".equals(payment.getGatewayProvider())) {
+            throw ApiException.forbidden("Order was not created by the local/test payment adapter");
+        }
+
+        if (Instant.now().isAfter(payment.getExpiresAt())) {
+            payment.setStatus(PaymentStatus.EXPIRED);
+            payment.setFailureReason("Test payment order expired before confirmation");
+            paymentRepository.save(payment);
+            throw ApiException.conflict("Payment order has expired. Create a new order to continue.");
+        }
+
+        String eventId = "local_test_evt_" + payment.getId() + "_" + normalizedOutcome + "_" + UUID.randomUUID().toString().substring(0, 8);
+        PaymentEventEntity eventRecord = new PaymentEventEntity();
+        eventRecord.setId(UUID.randomUUID());
+        eventRecord.setPaymentId(payment.getId());
+        eventRecord.setGatewayProvider("LOCAL_TEST");
+        eventRecord.setGatewayEventId(eventId);
+        eventRecord.setEventType("local_test." + normalizedOutcome.toLowerCase());
+        eventRecord.setSignatureValid(true);
+        eventRecord.setProcessed(true);
+        eventRecord.setRawPayload("{\"mode\":\"LOCAL_TEST\",\"orderId\":\"" + payment.getId()
+                + "\",\"outcome\":\"" + normalizedOutcome + "\",\"amountInr\":" + payment.getFinalAmountInr() + "}");
+        eventRepository.save(eventRecord);
+
+        switch (normalizedOutcome) {
+            case "SUCCESS" -> {
+                transition(payment, PaymentStatus.VERIFICATION_PENDING);
+                String testTxRef = "pay_test_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
+                completeVerifiedPayment(payment, testTxRef);
+            }
+            case "FAILED" -> {
+                payment.setStatus(PaymentStatus.FAILED);
+                payment.setFailureReason(
+                        req.failureReason() != null && !req.failureReason().isBlank()
+                                ? req.failureReason().trim()
+                                : "Simulated test payment declined — access remains locked.");
+                paymentRepository.save(payment);
+            }
+            case "CANCELLED" -> {
+                payment.setStatus(PaymentStatus.CANCELLED);
+                payment.setFailureReason("Cancelled by user during test checkout — access remains locked.");
+                paymentRepository.save(payment);
+            }
+            case "EXPIRED" -> {
+                payment.setStatus(PaymentStatus.EXPIRED);
+                payment.setFailureReason("Test payment session expired before confirmation — access remains locked.");
+                paymentRepository.save(payment);
+            }
+            default -> throw ApiException.badRequest("Unsupported test outcome: " + normalizedOutcome);
+        }
+
         return getOrderStatus(userId, orderId);
     }
 
@@ -503,6 +627,15 @@ public class PaymentService {
         if (shouldRevoke) {
             entitlementService.revokeByPayment(paymentId, "Refund: " + req.reason(), actorUserId);
         }
+        platformEventService.record(
+                "PAYMENT_REFUNDED",
+                payment.getUserId(),
+                "PAYMENT",
+                paymentId.toString(),
+                "pay_refund_" + refund.getId(),
+                refund.getAmountInr(),
+                Map.of("fullRefund", isFullRefund, "revokeAccess", shouldRevoke)
+        );
 
         return new RefundResponse(
                 refund.getId(), paymentId, refund.getGatewayRefundId(),
@@ -538,6 +671,31 @@ public class PaymentService {
         payment.setInvoiceNumber(invoiceNo);
         payment.setFailureReason(null);
         paymentRepository.save(payment);
+        platformEventService.record(
+                "PAYMENT_SUCCESS",
+                payment.getUserId(),
+                "PAYMENT",
+                payment.getId().toString(),
+                "pay_success_" + payment.getId(),
+                payment.getFinalAmountInr(),
+                Map.of(
+                        "contentId", payment.getContentId(),
+                        "itemType", payment.getItemType(),
+                        "paymentMethod", payment.getPaymentMethod(),
+                        "provider", payment.getGatewayProvider()
+                )
+        );
+        if (payment.getCouponCode() != null && !payment.getCouponCode().isBlank()) {
+            platformEventService.record(
+                    "COUPON_REDEEMED",
+                    payment.getUserId(),
+                    "COUPON",
+                    payment.getCouponCode(),
+                    "coupon_redeem_" + payment.getId(),
+                    payment.getDiscountInr(),
+                    Map.of("paymentId", payment.getId().toString())
+            );
+        }
 
         if (!invoiceRepository.existsByPaymentId(payment.getId())) {
             InvoiceEntity inv = new InvoiceEntity();

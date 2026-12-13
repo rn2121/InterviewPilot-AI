@@ -11,9 +11,19 @@ management:
   endpoint:
     health:
       show-details: never
+  health:
+    redis:
+      enabled: true
 
 app:
+  redis:
+    enabled: true
   auth:
     require-email-verification: true
   rate-limit:
     enabled: true
+  payment:
+    provider: ${PAYMENT_PROVIDER:razorpay}
+    allow-local-test: false
+  ai:
+    managerial-require-live-provider: ${AI_MANAGERIAL_REQUIRE_LIVE_PROVIDER:true}

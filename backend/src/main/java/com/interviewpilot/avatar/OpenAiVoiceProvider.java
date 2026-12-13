@@ -89,9 +89,9 @@ public class OpenAiVoiceProvider implements SpeechToTextProvider, TextToSpeechPr
         String safeFile = (fileName != null && !fileName.isBlank())
                 ? fileName.replaceAll("[^a-zA-Z0-9._-]", "_")
                 : "audio.webm";
-        String langCode = (language != null && !language.isBlank())
+        String langCode = (language != null && !language.isBlank() && !"auto".equalsIgnoreCase(language.trim()))
                 ? language.trim().split("[-_]")[0].toLowerCase()
-                : "en";
+                : "auto";
 
         String boundary = "----InterviewPilotVoice" + UUID.randomUUID().toString().replace("-", "");
         byte[] multipartBody = buildMultipartSttBody(boundary, safeFile, safeMime, audioBytes, langCode);
@@ -196,7 +196,9 @@ public class OpenAiVoiceProvider implements SpeechToTextProvider, TextToSpeechPr
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             writeField(out, boundary, "model", properties.getVoice().getSttModel());
-            writeField(out, boundary, "language", lang);
+            if (lang != null && !lang.isBlank() && !"auto".equalsIgnoreCase(lang)) {
+                writeField(out, boundary, "language", lang);
+            }
             writeField(out, boundary, "response_format", "json");
             out.write(("--" + boundary + "\r\n").getBytes(StandardCharsets.UTF_8));
             out.write(("Content-Disposition: form-data; name=\"file\"; filename=\"" + fileName + "\"\r\n").getBytes(StandardCharsets.UTF_8));

@@ -53,6 +53,18 @@ public class AptitudeController {
         ));
     }
 
+    @GetMapping("/tests/{testId}/access")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> verifyTestAccess(@PathVariable String testId) {
+        TestSummaryView summary = service.getTestSummary(SecurityUtils.currentUserId(), testId);
+        return ResponseEntity.ok(ApiResponse.ok(Map.of(
+                "testId", summary.id(),
+                "isFree", summary.isFree(),
+                "priceInr", summary.priceInr(),
+                "unlocked", summary.unlocked(),
+                "accessStatus", summary.accessStatus()
+        ), CryptoAndJsonUtils.correlationId()));
+    }
+
     @PostMapping("/tests/{testId}/attempts")
     public ResponseEntity<ApiResponse<AttemptSessionResponse>> beginAttempt(@PathVariable String testId) {
         AttemptSessionResponse session = service.startOrResumeAttempt(SecurityUtils.currentUserId(), testId);

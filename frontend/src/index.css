@@ -1,0 +1,431 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root,
+  .light {
+    /* =========================================================================
+     * Light Mode — Pure White Theme (#FFFFFF canvas, cards & sidebar)
+     * Primary #6D28D9 | Secondary #8B5CF6 | Soft Accent #F3E8FF
+     * Text Primary #17152B | Text Secondary #6B7280
+     * Success #10B981 | Warning #F59E0B | Info #0EA5E9
+     * ========================================================================= */
+    --background: 0 0% 100%;
+    --foreground: 245 34% 13%;
+
+    --sidebar: 0 0% 100%;
+    --sidebar-foreground: 245 34% 13%;
+    --sidebar-border: 220 13% 91%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 245 34% 13%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 245 34% 13%;
+
+    --primary: 263 70% 50%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 258 90% 66%;
+    --secondary-foreground: 0 0% 100%;
+
+    --muted: 240 16% 96%;
+    --muted-foreground: 220 9% 46%;
+
+    --accent: 269 100% 95%;
+    --accent-foreground: 263 70% 42%;
+
+    --destructive: 0 74% 52%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 220 13% 91%;
+    --input: 220 13% 88%;
+    --ring: 263 70% 50%;
+
+    --surface-subtle: 240 20% 98%;
+    --surface-elevated: 0 0% 100%;
+    --soft-lavender: 269 100% 95%;
+    --input-surface: 0 0% 100%;
+    --radius: 0.875rem;
+    color-scheme: light;
+  }
+
+  .dark {
+    /* =========================================================================
+     * Dark Mode — Premium Midnight Theme
+     * Main #0B1020 | Sidebar #0D1428 | Card #141D35 | Elevated #192442
+     * Primary #8B5CF6 | Secondary #A78BFA | Cyan #22D3EE
+     * Success #34D399 | Warning #FBBF24 | Text #F8FAFC / #A7B1C5
+     * ========================================================================= */
+    --background: 226 49% 8%;
+    --foreground: 210 40% 98%;
+
+    --sidebar: 224 51% 10%;
+    --sidebar-foreground: 210 40% 97%;
+    --sidebar-border: 223 36% 18%;
+
+    --card: 224 45% 14%;
+    --card-foreground: 210 40% 98%;
+
+    --popover: 224 45% 16%;
+    --popover-foreground: 210 40% 98%;
+
+    --primary: 258 90% 66%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 255 92% 76%;
+    --secondary-foreground: 226 49% 8%;
+
+    --muted: 224 45% 18%;
+    --muted-foreground: 220 21% 71%;
+
+    --accent: 189 86% 53%;
+    --accent-foreground: 226 49% 8%;
+
+    --destructive: 0 72% 58%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 223 35% 21%;
+    --input: 223 35% 22%;
+    --ring: 258 90% 66%;
+
+    --surface-subtle: 224 51% 10%;
+    --surface-elevated: 224 45% 18%;
+    --soft-lavender: 258 45% 20%;
+    --input-surface: 224 48% 12%;
+    --radius: 0.875rem;
+    color-scheme: dark;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow-x: hidden;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    transition: background-color 0.22s ease, color 0.22s ease;
+  }
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.24);
+  border-radius: 999px;
+}
+
+.light ::-webkit-scrollbar-thumb {
+  background: rgba(107, 114, 128, 0.24);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 92, 246, 0.42);
+}
+
+/* Subtle architectural grid pattern */
+.bg-grid-subtle {
+  background-image: linear-gradient(to right, rgba(39, 51, 75, 0.30) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(39, 51, 75, 0.30) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.light .bg-grid-subtle {
+  background-image: linear-gradient(to right, rgba(109, 40, 217, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(109, 40, 217, 0.06) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* ============================================================================
+ * Pure White Light Mode & Premium Midnight Dark Mode Surfaces
+ * ============================================================================ */
+.studio-canvas-bg {
+  background-color: #ffffff;
+}
+
+.dark .studio-canvas-bg {
+  background-color: #0b1020;
+}
+
+/* Welcome Hero Surface — Soft Lavender Whisper on Pure White / Restrained Midnight Velvet on Dark */
+.welcome-hero-surface {
+  background: linear-gradient(125deg, #f8f4ff 0%, #f3e8ff 36%, #ffffff 74%, #f5f8ff 100%);
+  border-color: rgba(109, 40, 217, 0.14);
+}
+
+.dark .welcome-hero-surface {
+  background: linear-gradient(125deg, #161f3d 0%, #192442 46%, #141d35 100%);
+  border-color: rgba(139, 92, 246, 0.22);
+}
+
+.hero-mesh-dark {
+  background-image:
+    radial-gradient(ellipse 65% 55% at 88% 12%, rgba(139, 92, 246, 0.20), transparent 70%),
+    radial-gradient(ellipse 50% 45% at 12% 90%, rgba(34, 211, 238, 0.12), transparent 68%),
+    linear-gradient(135deg, #141d35 0%, #11182e 55%, #0d1428 100%);
+}
+
+.light .hero-mesh-dark {
+  background-image:
+    radial-gradient(ellipse 60% 55% at 88% 12%, rgba(139, 92, 246, 0.10), transparent 70%),
+    linear-gradient(135deg, #faf7ff 0%, #ffffff 60%, #f3e8ff 100%);
+}
+
+.hero-mesh-student {
+  background-image:
+    radial-gradient(ellipse 65% 60% at 86% 14%, rgba(52, 211, 153, 0.14), transparent 68%),
+    radial-gradient(ellipse 55% 50% at 15% 88%, rgba(139, 92, 246, 0.18), transparent 70%),
+    linear-gradient(135deg, #141d35 0%, #11182e 55%, #0d1428 100%);
+}
+
+.light .hero-mesh-student {
+  background-image:
+    radial-gradient(ellipse 60% 55% at 86% 14%, rgba(16, 185, 129, 0.08), transparent 68%),
+    radial-gradient(ellipse 55% 50% at 15% 88%, rgba(139, 92, 246, 0.08), transparent 70%),
+    linear-gradient(135deg, #faf7ff 0%, #ffffff 58%, #f0fdf4 100%);
+}
+
+/* Restrained Category Hero Banners (Clean White + Soft Accent Wash in Light; Midnight Card in Dark) */
+.studio-hero-purple {
+  background-image: linear-gradient(130deg, #faf5ff 0%, #ffffff 62%, #f5f3ff 100%);
+  border-color: rgba(109, 40, 217, 0.15);
+}
+
+.dark .studio-hero-purple {
+  background-image: linear-gradient(130deg, rgba(139, 92, 246, 0.14) 0%, #141d35 58%, #192442 100%);
+  border-color: rgba(139, 92, 246, 0.24);
+}
+
+.studio-hero-blue {
+  background-image: linear-gradient(130deg, #f0f9ff 0%, #ffffff 62%, #f5f3ff 100%);
+  border-color: rgba(14, 165, 233, 0.18);
+}
+
+.dark .studio-hero-blue {
+  background-image: linear-gradient(130deg, rgba(14, 165, 233, 0.13) 0%, #141d35 58%, #192442 100%);
+  border-color: rgba(34, 211, 238, 0.22);
+}
+
+.studio-hero-emerald {
+  background-image: linear-gradient(130deg, #ecfdf5 0%, #ffffff 62%, #f0fdfa 100%);
+  border-color: rgba(16, 185, 129, 0.18);
+}
+
+.dark .studio-hero-emerald {
+  background-image: linear-gradient(130deg, rgba(52, 211, 153, 0.13) 0%, #141d35 58%, #192442 100%);
+  border-color: rgba(52, 211, 153, 0.22);
+}
+
+.studio-hero-coral {
+  background-image: linear-gradient(130deg, #fff7ed 0%, #ffffff 62%, #fff1f2 100%);
+  border-color: rgba(249, 115, 22, 0.18);
+}
+
+.dark .studio-hero-coral {
+  background-image: linear-gradient(130deg, rgba(249, 115, 22, 0.14) 0%, #141d35 58%, #192442 100%);
+  border-color: rgba(251, 146, 60, 0.24);
+}
+
+.studio-hero-amber {
+  background-image: linear-gradient(130deg, #fffbeb 0%, #ffffff 62%, #fefce8 100%);
+  border-color: rgba(245, 158, 11, 0.20);
+}
+
+.dark .studio-hero-amber {
+  background-image: linear-gradient(130deg, rgba(251, 191, 36, 0.12) 0%, #141d35 58%, #192442 100%);
+  border-color: rgba(251, 191, 36, 0.24);
+}
+
+/* Soft Elevation & Hover Micro-Interactions */
+.light .shadow-soft {
+  box-shadow: 0 1px 2px rgba(23, 21, 43, 0.04), 0 8px 24px -16px rgba(23, 21, 43, 0.12);
+}
+
+.dark .shadow-soft {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24), 0 10px 28px -14px rgba(0, 0, 0, 0.50);
+}
+
+.light .shadow-glow {
+  box-shadow: 0 0 0 1px rgba(109, 40, 217, 0.18), 0 8px 24px -12px rgba(109, 40, 217, 0.24);
+}
+
+.premium-card,
+.studio-card {
+  transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 190ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    background-color 180ms ease;
+}
+
+.premium-card:hover,
+.studio-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px -18px rgba(109, 40, 217, 0.22), 0 4px 12px -6px rgba(23, 21, 43, 0.08);
+}
+
+.dark .premium-card:hover,
+.dark .studio-card:hover {
+  background-color: #192442;
+  box-shadow: 0 16px 34px -16px rgba(0, 0, 0, 0.60), 0 0 0 1px rgba(139, 92, 246, 0.22);
+}
+
+.studio-card .studio-icon {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.studio-card:hover .studio-icon {
+  transform: scale(1.06);
+}
+
+/* Gentle Page Entry & Milestone Celebration Animations */
+@keyframes ipPageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ipCelebratePop {
+  0% {
+    transform: scale(0.92);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-page-enter {
+  animation: ipPageEnter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-celebrate-pop {
+  animation: ipCelebratePop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .studio-card:hover,
+  .premium-card:hover,
+  .studio-card:hover .studio-icon {
+    transform: none !important;
+  }
+}
+
+/* ============================================================================
+ * Light Mode Cohesion Safeguards for Legacy Dark Hex Classes Across Modules
+ * ============================================================================ */
+.light [class*="bg-[#0B1020]"]:not(.keep-dark-surface),
+.light [class*="bg-[#0A0F1E]"]:not(.keep-dark-surface),
+.light [class*="bg-[#0D1426]"]:not(.keep-dark-surface),
+.light [class*="bg-[#0E1629]"]:not(.keep-dark-surface),
+.light [class*="bg-[#0F172A]"]:not(.keep-dark-surface) {
+  background-color: #f8fafc !important;
+}
+
+.light [class*="bg-[#10172A]"]:not(.keep-dark-surface),
+.light [class*="bg-[#11192E]"]:not(.keep-dark-surface),
+.light [class*="bg-[#121B31]"]:not(.keep-dark-surface),
+.light [class*="bg-[#131C31]"]:not(.keep-dark-surface),
+.light [class*="bg-[#151E33]"]:not(.keep-dark-surface),
+.light [class*="bg-[#131D35]"]:not(.keep-dark-surface),
+.light [class*="bg-[#17213B]"]:not(.keep-dark-surface) {
+  background-color: #ffffff !important;
+}
+
+.light [class*="bg-[#1A243C]"]:not(.keep-dark-surface) {
+  background-color: #f3f4f6 !important;
+}
+
+.light [class*="hover:bg-[#131D35]"]:hover:not(.keep-dark-surface),
+.light [class*="hover:bg-[#0F172A]"]:hover:not(.keep-dark-surface) {
+  background-color: #f3e8ff !important;
+}
+
+.light [class*="from-[#151E33]"]:not(.keep-dark-surface),
+.light [class*="from-[#1A1D3D]"]:not(.keep-dark-surface),
+.light [class*="from-[#17213B]"]:not(.keep-dark-surface),
+.light [class*="from-[#0E162B]"]:not(.keep-dark-surface) {
+  background-image: linear-gradient(135deg, #faf5ff 0%, #ffffff 60%, #f3e8ff 100%) !important;
+}
+
+/* Accessible AA+ contrast for light-on-dark accent text utilities in Light Mode */
+.light [class*="text-[#C4B5FD]"]:not(.keep-dark-surface),
+.light [class*="text-[#B4A0FF]"]:not(.keep-dark-surface),
+.light [class*="text-[#A78BFA]"]:not(.keep-dark-surface) {
+  color: #6d28d9 !important;
+}
+
+.light [class*="text-[#67E8F9]"]:not(.keep-dark-surface),
+.light [class*="text-[#22D3EE]"]:not(.keep-dark-surface) {
+  color: #0284c7 !important;
+}
+
+.light [class*="text-[#93B8FF]"]:not(.keep-dark-surface) {
+  color: #2563eb !important;
+}
+
+.light [class*="text-[#E2E8F0]"]:not(.keep-dark-surface) {
+  color: #17152b !important;
+}
+
+.light .text-amber-200:not(.keep-dark-surface),
+.light .text-amber-300:not(.keep-dark-surface),
+.light .text-amber-400:not(.keep-dark-surface) {
+  color: #b45309 !important;
+}
+
+.light .text-emerald-200:not(.keep-dark-surface),
+.light .text-emerald-300:not(.keep-dark-surface),
+.light .text-emerald-400:not(.keep-dark-surface) {
+  color: #047857 !important;
+}
+
+.light .text-rose-200:not(.keep-dark-surface),
+.light .text-rose-300:not(.keep-dark-surface),
+.light .text-rose-400:not(.keep-dark-surface) {
+  color: #be123c !important;
+}
+
+.light .text-purple-300:not(.keep-dark-surface),
+.light .text-violet-300:not(.keep-dark-surface) {
+  color: #6d28d9 !important;
+}
+
+.light pre:not(.keep-dark-surface) {
+  background-color: #f8fafc !important;
+  color: #17152b !important;
+}

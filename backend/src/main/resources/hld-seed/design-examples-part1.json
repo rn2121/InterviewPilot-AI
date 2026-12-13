@@ -1,0 +1,1749 @@
+[
+  {
+    "id": "hld-ex-url-shortener",
+    "problemId": "hld-prob-url-shortener",
+    "slug": "url-shortener",
+    "title": "URL Shortener (TinyURL / Bitly)",
+    "subtitle": "High-read global link redirection, collision-free Base62 ID generation, multi-tier caching & async click analytics",
+    "difficulty": "Medium",
+    "estimatedMinutes": 45,
+    "conceptsCovered": [
+      "Base62 Key Generation",
+      "Redis Cache-Aside",
+      "301 vs 302 Redirects",
+      "Sharded Key-Value",
+      "Kafka Click Analytics"
+    ],
+    "sortOrder": 1,
+    "walkthrough": {
+      "step1ProblemUnderstanding": {
+        "problemStatement": "Design a globally distributed URL shortening service that converts arbitrary long URLs into compact 7-character aliases and redirects millions of users per second with sub-20ms latency while tracking click analytics.",
+        "functionalRequirements": [
+          "Given a valid long URL, generate a short, unique 7-character alias (e.g., https://sho.rt/aB9x2Kq).",
+          "Optional custom alias (e.g., /launch-2026) and optional expiration TTL.",
+          "Redirect GET /{shortCode} to the original long URL with ultra-low latency.",
+          "Track click analytics (timestamp, referrer, geo/country, device) asynchronously without slowing redirects."
+        ],
+        "nonFunctionalRequirements": [
+          "Highly read-heavy workload (~100:1 read-to-write ratio).",
+          "p99 redirect latency < 20ms globally; write latency < 150ms.",
+          "99.99% availability on redirect path; zero data loss for active URLs over 5–10 years.",
+          "Short codes must be unpredictable enough to discourage trivial sequential enumeration."
+        ],
+        "scopeAndAssumptions": [
+          "Assume 100M new URLs shortened/month and 10B redirects/month.",
+          "Malicious URL scanning runs synchronously against a fast Bloom/blocklist and asynchronously via threat intelligence feeds.",
+          "User accounts, paid custom domains, and billing are handled by external identity/billing services."
+        ]
+      },
+      "step2CapacityEstimation": {
+        "assumptions": [
+          "100M new URLs/month (~3.3M/day) and 100:1 read/write ratio = 10B redirects/month (~333M/day).",
+          "Average record size: 500 bytes (short_code 7B, long_url 250B, user_id 16B, timestamps/meta ~227B).",
+          "7-character Base62 alphabet (0-9, a-z, A-Z) yields 62^7 ≈ 3.52 trillion unique codes."
+        ],
+        "metrics": [
+          {
+            "metric": "Write RPS (Avg / Peak 3x)",
+            "calculation": "100M / (30 × 86,400) ≈ 38 RPS → Peak 3x",
+            "value": "38 avg / ~120 peak RPS"
+          },
+          {
+            "metric": "Read / Redirect RPS (Avg / Peak 3x)",
+            "calculation": "10B / (30 × 86,400) ≈ 3,858 RPS → Peak 5x burst",
+            "value": "3,900 avg / ~20,000 peak RPS"
+          },
+          {
+            "metric": "5-Year Raw Storage",
+            "calculation": "100M/mo × 60 mo × 500 B = 6B × 500 B",
+            "value": "~3 TB raw (~12 TB with 1.4x idx + 3x rep)"
+          },
+          {
+            "metric": "Cache Memory (80/20 Hot Set)",
+            "calculation": "20% of 333M daily reads ≈ 66M hot keys × 500 B × 1.5 overhead",
+            "value": "~50 GB Redis RAM"
+          },
+          {
+            "metric": "Peak Egress Bandwidth",
+            "calculation": "20,000 RPS × 600 B HTTP 302 header × 8 bits",
+            "value": "~96 Mbps (lightweight text)"
+          }
+        ],
+        "summary": "Write throughput is tiny (~120 peak RPS), so the bottleneck is globally distributed low-latency reads and 5-year storage (~12 TB physical), making multi-tier caching + sharded KV storage ideal."
+      },
+      "step3ApiDesign": {
+        "authentication": "API Key or Bearer JWT for URL creation, custom aliases, and analytics queries; public unauthenticated access for GET /{shortCode} redirects.",
+        "idempotency": "POST /v1/urls supports optional Idempotency-Key header so client retries on timeouts return the same generated short code rather than minting duplicate aliases.",
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/api/v1/urls",
+            "purpose": "Shorten a long URL with optional custom alias and TTL",
+            "requestExample": "{\n  \"longUrl\": \"https://docs.interviewpilot.ai/hld/distributed-caching?ref=nav\",\n  \"customAlias\": null,\n  \"expiresAt\": \"2028-12-31T23:59:59Z\"\n}",
+            "responseExample": "{\n  \"shortCode\": \"aB9x2Kq\",\n  \"shortUrl\": \"https://sho.rt/aB9x2Kq\",\n  \"longUrl\": \"https://docs.interviewpilot.ai/hld/distributed-caching?ref=nav\",\n  \"expiresAt\": \"2028-12-31T23:59:59Z\"\n}"
+          },
+          {
+            "method": "GET",
+            "path": "/{shortCode}",
+            "purpose": "Resolve short code and return HTTP 302 Found (or 301 for static non-tracked links)",
+            "requestExample": "GET /aB9x2Kq HTTP/2\nHost: sho.rt",
+            "responseExample": "HTTP/2 302 Found\nLocation: https://docs.interviewpilot.ai/hld/distributed-caching?ref=nav\nCache-Control: private, max-age=60"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/urls/{shortCode}/analytics?window=7d",
+            "purpose": "Fetch aggregated click metrics by day, country, and referrer",
+            "requestExample": "GET /api/v1/urls/aB9x2Kq/analytics?window=7d\nAuthorization: Bearer <jwt>",
+            "responseExample": "{\n  \"shortCode\": \"aB9x2Kq\",\n  \"totalClicks\": 148920,\n  \"topCountries\": [{\"US\": 62100}, {\"IN\": 41300}]\n}"
+          }
+        ]
+      },
+      "step4DatabaseDesign": {
+        "selectionRationale": "The access pattern is 99.9% simple primary-key lookup (`short_code -> long_url`) with zero multi-table joins. Sharded PostgreSQL (or DynamoDB/ScyllaDB) partitioned by `short_code` delivers O(1) point lookups and effortless horizontal scaling across 5+ years.",
+        "engines": [
+          {
+            "engine": "Sharded PostgreSQL / DynamoDB",
+            "role": "Authoritative URL mapping store",
+            "why": "Direct key lookup by short_code with unique constraint enforcement for custom aliases."
+          },
+          {
+            "engine": "Redis Cluster (allkeys-lfu)",
+            "role": "Hot redirect cache + negative bloom/null cache",
+            "why": "Absorbs 90%+ of redirect traffic at <1ms and protects DB from viral spikes."
+          },
+          {
+            "engine": "ClickHouse / BigQuery",
+            "role": "Click analytics OLAP store",
+            "why": "Columnar compression and fast time-range/country rollups fed from Kafka."
+          }
+        ],
+        "schemaSql": "CREATE TABLE short_urls (\n  short_code   VARCHAR(16) PRIMARY KEY,\n  long_url     TEXT NOT NULL,\n  user_id      UUID,\n  is_custom    BOOLEAN NOT NULL DEFAULT FALSE,\n  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n  expires_at   TIMESTAMPTZ\n);\n\nCREATE INDEX idx_short_urls_user ON short_urls (user_id, created_at DESC) WHERE user_id IS NOT NULL;",
+        "indexes": [
+          "Primary Key B+Tree / Hash Partition on `short_code` for O(1) redirect lookup.",
+          "Partial index on `(user_id, created_at DESC)` for authenticated user link management.",
+          "TTL background cleanup or lazy expiration check on `expires_at` during redirect."
+        ],
+        "partitioningStrategy": "Hash-partition (or consistent hash vshards) on `short_code` so reads and writes spread uniformly across shards with zero sequential hotspots.",
+        "replicationStrategy": "1 primary + 2 synchronous/semi-sync replicas per shard across 3 AZs; cross-region async read replicas near global PoPs."
+      },
+      "step5HighLevelArchitecture": {
+        "overview": "A global Anycast CDN + L7 Load Balancer routes redirects to stateless Redirect Services backed by a Redis Cluster and sharded DB. Link creation pulls collision-free numeric ranges from a Key Generation Service (KGS / ZooKeeper-leased counters) and scrambles IDs with a bijective Feistel cipher before Base62 encoding so URLs are non-sequential yet guaranteed unique with zero DB collision checks.",
+        "components": [
+          {
+            "name": "Edge CDN & Rate Limiter",
+            "responsibility": "Absorbs viral 301/cached redirects at edge PoPs and blocks scraping/abuse.",
+            "communication": "HTTPS / HTTP/3"
+          },
+          {
+            "name": "Write Service + Token Range Allocator",
+            "responsibility": "Leases disjoint 100k ID blocks from etcd/ZooKeeper, applies Feistel permutation + Base62.",
+            "communication": "REST / gRPC"
+          },
+          {
+            "name": "Redirect Service",
+            "responsibility": "Checks Bloom Filter -> Redis Cluster -> Sharded DB, returns 302, emits click event async.",
+            "communication": "HTTP/2 + Redis + Async Kafka"
+          },
+          {
+            "name": "Kafka + Analytics Aggregator",
+            "responsibility": "Ingests click streams asynchronously and batches rollups into ClickHouse.",
+            "communication": "Kafka partitioned by short_code"
+          }
+        ],
+        "architectureDiagramMermaid": "flowchart LR\n  CLIENT[Global Users] --> CDN[Anycast Edge / LB]\n  CDN -->|GET /code| REDIR[Redirect Service Fleet]\n  CDN -->|POST /v1/urls| WRITE[Write Service]\n  WRITE -->|Lease 100k Block| KGS[(etcd Range Allocator)]\n  WRITE --> DB[(Sharded URL DB)]\n  REDIR --> REDIS[(Redis Cluster LFU)]\n  REDIS -.->|Miss| DB\n  REDIR -.->|Async Click Event| KAFKA[Kafka Clicks] --> OLAP[(ClickHouse Analytics)]"
+      },
+      "step6DataFlow": {
+        "description": "Redirect path prioritizes sub-20ms response by decoupling analytics completely via non-blocking Kafka emission.",
+        "steps": [
+          "1. User clicks `https://sho.rt/aB9x2Kq`; Anycast routes to the nearest regional L7 proxy and stateless Redirect pod.",
+          "2. Redirect pod checks a compact Bloom Filter (blocks random invalid-code attacks) and queries Redis Cluster for `url:aB9x2Kq`.",
+          "3. On cache hit (~92%), pod checks `expires_at` and immediately returns `HTTP 302 Found` with `Location: <longUrl>`.",
+          "4. On cache miss, pod queries the owning DB shard (via singleflight coalescing), populates Redis with LFU TTL + jitter, and responds.",
+          "5. In parallel (fire-and-forget buffered batch), pod publishes `{shortCode, ts, ipHash, country, referrer}` to Kafka for ClickHouse aggregation."
+        ],
+        "sequenceDiagramMermaid": "sequenceDiagram\n  participant Browser\n  participant Redir as Redirect Service\n  participant Redis as Redis Cluster\n  participant DB as Sharded URL DB\n  participant Kafka as Kafka Analytics\n  Browser->>Redir: GET /aB9x2Kq\n  Redir->>Redis: GET url:aB9x2Kq\n  Redis-->>Redir: Cache Miss\n  Redir->>DB: SELECT long_url WHERE short_code='aB9x2Kq'\n  DB-->>Redir: https://docs.interviewpilot.ai/...\n  Redir->>Redis: SET url:aB9x2Kq EX 86400\n  Redir-->>Browser: 302 Found (Location: long_url)\n  Redir-->>Kafka: Async ClickEvent (Non-blocking)"
+      },
+      "step7Scalability": {
+        "strategies": [
+          {
+            "dimension": "Zero-Collision Key Generation",
+            "approach": "Leased Numeric Ranges + Feistel Permutation",
+            "detail": "Each write pod leases a 100k block from etcd in memory (0 network RTT per URL), scrambles the integer bijectively so codes look random, and Base62-encodes it—scaling to 100k+ writes/sec with zero hash collisions."
+          },
+          {
+            "dimension": "Viral Hot-Link Protection",
+            "approach": "L1 Local Cache + CDN Edge",
+            "detail": "If a celebrity tweets one short link getting 200k clicks/sec, a 15-second in-process L1 cache per Redirect pod prevents saturating one Redis Cluster shard."
+          },
+          {
+            "dimension": "Storage Growth",
+            "approach": "Consistent Hash Sharding + Lazy Expiry",
+            "detail": "Hash-partition on `short_code` across virtual shards; expired URLs return 410 Gone immediately and are purged asynchronously."
+          }
+        ]
+      },
+      "step8Reliability": {
+        "failureScenarios": [
+          {
+            "failure": "Redis Cluster shard fails",
+            "detection": "Health probe & client timeout > 50ms",
+            "mitigation": "Fail over to replica in <2s; singleflight + DB read replicas absorb temporary miss burst.",
+            "recovery": "Warm replica automatically promoted; L1 cache shields viral keys."
+          },
+          {
+            "failure": "Kafka analytics cluster unavailable",
+            "detection": "Async producer buffer full / broker unreachable",
+            "mitigation": "Drop or spill click events to local disk ring-buffer—NEVER fail or delay the 302 user redirect.",
+            "recovery": "Redirects stay 100% available; buffered analytics flush once Kafka recovers."
+          },
+          {
+            "failure": "Write pod crashes mid-range lease",
+            "detection": "Pod restart",
+            "mitigation": "Unused portion of the 100k ID block is simply skipped (3.52 trillion codes make tiny gaps negligible).",
+            "recovery": "New pod leases the next disjoint range cleanly."
+          }
+        ]
+      },
+      "step9Tradeoffs": [
+        {
+          "decision": "HTTP 301 (Permanent) vs HTTP 302 (Temporary) Redirect",
+          "chosen": "HTTP 302 for tracked links; optional 301 for static/untracked links",
+          "alternative": "HTTP 301 everywhere",
+          "rationale": "301 caches permanently in user browsers, cutting server load dramatically but making click analytics blind and breaking destination URL edits. 302 hits our servers for accurate analytics and link mutability."
+        },
+        {
+          "decision": "Leased Counter + Base62 vs MD5/SHA-256 Truncation",
+          "chosen": "Leased Counter + Feistel + Base62",
+          "alternative": "Take first 7 chars of MD5(longUrl)",
+          "rationale": "Truncated hashes suffer birthday collisions as billions of rows accumulate, requiring DB uniqueness check-and-retry loops on every write."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        {
+          "question": "Why not return the exact same short code if two different users shorten the same long URL?",
+          "strongAnswer": "Sharing one short code across users breaks per-user click analytics, custom expiration policies, and access revocation. Only deduplicate within the same user's scope (optional) unless strict storage minimization is prioritized over analytics."
+        },
+        {
+          "question": "How do you prevent attackers from brute-forcing short codes to scrape private links or DOS your database?",
+          "strongAnswer": "Combine three layers: (1) non-sequential Feistel-permuted Base62 codes across a 3.52T space, (2) a Bloom Filter + short-TTL negative cache in front of the DB to stop cache penetration, and (3) per-IP edge rate limiting on high 404 ratios."
+        }
+      ]
+    }
+  },
+  {
+    "id": "hld-ex-whatsapp",
+    "problemId": "hld-chat-system",
+    "slug": "whatsapp-messaging-system",
+    "title": "WhatsApp / Real-Time Messaging System",
+    "subtitle": "50M+ DAU end-to-end encrypted 1:1 & group chat, stateful WebSocket gateways, delivery receipts, presence & offline push",
+    "difficulty": "Hard",
+    "estimatedMinutes": 55,
+    "conceptsCovered": [
+      "WebSocket Gateways",
+      "Session Registry",
+      "Cassandra / ScyllaDB",
+      "Snowflake Ordering",
+      "Presence Heartbeats",
+      "Offline Push"
+    ],
+    "sortOrder": 2,
+    "walkthrough": {
+      "step1ProblemUnderstanding": {
+        "problemStatement": "Design a global real-time messaging platform like WhatsApp supporting instant 1:1 messaging, small-to-medium group chats (up to 512 members), sent/delivered/read receipts, online presence, media sharing, and reliable offline delivery.",
+        "functionalRequirements": [
+          "1:1 real-time bidirectional text and media messaging with strict per-conversation message ordering.",
+          "Group chats up to 512 members with fan-out delivery and per-member delivery tracking.",
+          "Three-stage receipts: Single Check (Server ACK), Double Check (Delivered to device), Blue Check (Read).",
+          "Online / Last Seen presence indicator and offline mobile push notifications (APNs / FCM)."
+        ],
+        "nonFunctionalRequirements": [
+          "Ultra-low delivery latency (< 150ms p99 for online users in the same region).",
+          "Zero lost messages: once Server ACK is sent, message is durably stored until delivered to all recipient devices.",
+          "High availability (99.99%) and end-to-end encryption (Signal Protocol: server relays opaque ciphertext blobs).",
+          "Graceful handling of flaky mobile networks (reconnection, deduplication, out-of-order packets)."
+        ],
+        "scopeAndAssumptions": [
+          "50M DAU, 40 messages/user/day = 2B messages/day; multi-device sync supported (up to 4 linked devices).",
+          "Voice/video calling is handled by a separate WebRTC signaling/TURN subsystem.",
+          "Media files (photos/videos) are encrypted client-side and uploaded directly to Object Storage/CDN—never routed through chat text sockets."
+        ]
+      },
+      "step2CapacityEstimation": {
+        "assumptions": [
+          "50M DAU; peak 20% online concurrently = 10M simultaneous persistent WebSocket connections.",
+          "2B messages/day; average message metadata + ciphertext = 200 bytes; 10% carry media (~200 KB avg)."
+        ],
+        "metrics": [
+          {
+            "metric": "Concurrent WebSocket Connections",
+            "calculation": "10M online / ~100k sockets per tuned Linux gateway",
+            "value": "~100–150 WS Gateway Nodes"
+          },
+          {
+            "metric": "Message Write RPS (Avg / Peak 4x)",
+            "calculation": "2B / 86,400 ≈ 23k/s → Peak 4x",
+            "value": "23k avg / ~92k peak msg/s"
+          },
+          {
+            "metric": "Chat Text Storage (5 Years)",
+            "calculation": "2B/day × 200 B = 400 GB/day × 1,825 days × 3x rep",
+            "value": "~730 TB raw (~2.2 PB replicated)"
+          },
+          {
+            "metric": "Media Object Storage (Daily)",
+            "calculation": "200M media/day × 200 KB = 40 TB/day (30-day server TTL)",
+            "value": "~1.2 PB rolling S3 hot window"
+          }
+        ],
+        "summary": "Massive concurrent persistent TCP/WebSocket connections (10M) and write-heavy append-only message throughput (~92k writes/sec) dictate dedicated stateful WS Gateways + LSM-tree Wide-Column storage (Cassandra/ScyllaDB)."
+      },
+      "step3ApiDesign": {
+        "authentication": "Device-bound JWT/key-pair handshake over TLS 1.3 during WebSocket upgrade (`wss://chat.app/ws`) and REST media presign requests.",
+        "idempotency": "Every client-generated message carries a `client_msg_id` (UUID); retries on flaky mobile networks deduplicate cleanly on `(sender_id, client_msg_id)`.",
+        "endpoints": [
+          {
+            "method": "WS",
+            "path": "wss://chat.app/v1/ws (Frame: SEND_MESSAGE)",
+            "purpose": "Send an encrypted 1:1 or group message over persistent WebSocket",
+            "requestExample": "{\n  \"type\": \"SEND_MESSAGE\",\n  \"clientMsgId\": \"c9f1-8a2b\",\n  \"conversationId\": \"conv_88412\",\n  \"ciphertextB64\": \"AQIDBAUG...\",\n  \"mediaUrl\": null\n}",
+            "responseExample": "{\n  \"type\": \"SERVER_ACK\",\n  \"clientMsgId\": \"c9f1-8a2b\",\n  \"messageId\": \"719283746152910336\",\n  \"serverTs\": 1765198200123\n}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/media/presign",
+            "purpose": "Obtain a short-lived S3 presigned URL to upload encrypted photo/video directly",
+            "requestExample": "{\n  \"contentType\": \"application/octet-stream\",\n  \"sizeBytes\": 245760,\n  \"sha256\": \"e3b0c442...\"\n}",
+            "responseExample": "{\n  \"mediaId\": \"med_91823\",\n  \"uploadUrl\": \"https://s3.amazonaws.com/chat-media/...\",\n  \"cdnUrl\": \"https://cdn.chat.app/m/med_91823\"\n}"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/sync?lastAckedMsgId=719283746152910000&limit=100",
+            "purpose": "Catch-up inbox delta sync when a mobile device reconnects from offline",
+            "requestExample": "GET /api/v1/sync?lastAckedMsgId=719283746152910000",
+            "responseExample": "{\n  \"messages\": [{\"messageId\": \"719283746152910336\", \"conversationId\": \"conv_88412\", \"ciphertextB64\": \"...\"}],\n  \"hasMore\": false\n}"
+          }
+        ]
+      },
+      "step4DatabaseDesign": {
+        "selectionRationale": "Messaging is overwhelmingly append-heavy writes (~92k/s) queried strictly as sequential range scans per conversation (`conversation_id` + recent messages). Wide-column LSM-tree storage (Cassandra/ScyllaDB) excels at sequential disk writes and partition+clustering key scans, while PostgreSQL/MySQL stores strongly consistent user profiles and group membership.",
+        "engines": [
+          {
+            "engine": "ScyllaDB / Cassandra",
+            "role": "Message history & offline device inbox queues",
+            "why": "Linear horizontal write scaling via LSM-trees and O(1) partition range scans by time-ordered Snowflake message_id."
+          },
+          {
+            "engine": "Redis Cluster",
+            "role": "Active WebSocket Session Registry & Presence TTLs",
+            "why": "Maps `user_id:device_id -> ws_gateway_node` and `presence:user_id -> online_ts` with 30s heartbeat expiry."
+          },
+          {
+            "engine": "PostgreSQL + S3/CDN",
+            "role": "User profiles, group membership, encrypted media blobs",
+            "why": "ACID group membership edits + cheap scalable CDN offload for binary attachments."
+          }
+        ],
+        "schemaSql": "-- Cassandra / ScyllaDB CQL\nCREATE TABLE messages_by_conversation (\n  conversation_id  UUID,\n  bucket_month     INT,       -- Prevents unbounded wide partitions\n  message_id       BIGINT,    -- 64-bit Snowflake ID (time-ordered)\n  sender_id        UUID,\n  client_msg_id    UUID,\n  ciphertext       BLOB,\n  media_url        TEXT,\n  PRIMARY KEY ((conversation_id, bucket_month), message_id)\n) WITH CLUSTERING ORDER BY (message_id DESC);\n\nCREATE TABLE device_undelivered_inbox (\n  user_id     UUID,\n  device_id   TEXT,\n  message_id  BIGINT,\n  payload     BLOB,\n  PRIMARY KEY ((user_id, device_id), message_id)\n) WITH CLUSTERING ORDER BY (message_id ASC);",
+        "indexes": [
+          "Composite partition key `(conversation_id, bucket_month)` prevents mega-active chats from creating >100MB wide partitions.",
+          "Clustering column `message_id DESC` (Snowflake ID) guarantees chronological pagination without secondary indexes."
+        ],
+        "partitioningStrategy": "Consistent hashing on `(conversation_id, bucket_month)` for history and `(user_id, device_id)` for per-device undelivered inbox.",
+        "replicationStrategy": "RF=3 across 3 AZs with `LOCAL_QUORUM` (W=2, R=2) ensuring zero lost messages after Server ACK."
+      },
+      "step5HighLevelArchitecture": {
+        "overview": "Clients maintain persistent TLS WebSockets to stateful WS Gateways. Incoming messages flow through stateless Chat Services that persist durably, look up recipient gateway routing in Redis, push immediately over internal gRPC/Kafka to the recipient's WS Gateway, or enqueue into the Offline Push Service (APNs/FCM) if the recipient is disconnected.",
+        "components": [
+          {
+            "name": "WebSocket Gateway Fleet",
+            "responsibility": "Holds ~100k persistent mobile sockets/node, handles TLS, ping/pong heartbeats, and frame multiplexing.",
+            "communication": "WSS externally; gRPC / Kafka internally"
+          },
+          {
+            "name": "Chat Routing & Group Fan-Out Service",
+            "responsibility": "Deduplicates clientMsgId, generates Snowflake ID, persists to ScyllaDB, fans out to 1:1 or <=512 group members.",
+            "communication": "gRPC + Kafka"
+          },
+          {
+            "name": "Session Registry & Presence Service",
+            "responsibility": "Tracks `user_id -> ws_gateway_id` and debounced online/last-seen heartbeats in Redis.",
+            "communication": "Redis Cluster"
+          },
+          {
+            "name": "Push Notification Worker",
+            "responsibility": "Triggers APNs/FCM wakeups for offline devices while message sits safely in `device_undelivered_inbox`.",
+            "communication": "Kafka -> APNs / FCM"
+          }
+        ],
+        "architectureDiagramMermaid": "flowchart LR\n  UA[User A Mobile] <-->|WSS| GW1[WS Gateway 1]\n  GW1 --> CHAT[Chat Service]\n  CHAT --> DB[(ScyllaDB Messages & Inbox)]\n  CHAT --> REG[(Redis Session Registry)]\n  CHAT -->|Online Route| BUS[Kafka / gRPC Router] --> GW2[WS Gateway 2]\n  GW2 <-->|WSS| UB[User B Mobile]\n  CHAT -->|Offline| PUSH[APNs / FCM Push Worker]"
+      },
+      "step6DataFlow": {
+        "description": "End-to-end lifecycle of a 1:1 message from User A through durable persistence, live WebSocket delivery, and double-check receipt.",
+        "steps": [
+          "1. User A encrypts text via Signal Protocol and sends `SEND_MESSAGE(clientMsgId)` over WebSocket to WS Gateway 1.",
+          "2. Chat Service assigns a 64-bit Snowflake `messageId`, writes to ScyllaDB (`LOCAL_QUORUM`) and User B's `device_undelivered_inbox`, and immediately sends `SERVER_ACK` (Single Check) back to User A.",
+          "3. Chat Service queries Redis Session Registry for User B's active WS Gateway.",
+          "4. If User B is connected to WS Gateway 2, Chat Service routes the frame to GW2, which pushes it over WSS to User B's phone.",
+          "5. User B's phone stores the message locally and replies with `DELIVERY_ACK`; server deletes the row from `device_undelivered_inbox` and forwards Double Check to User A.",
+          "6. If User B is offline, Push Worker sends an encrypted APNs/FCM push notification; upon waking, User B runs `/api/v1/sync` to drain its undelivered inbox."
+        ],
+        "sequenceDiagramMermaid": "sequenceDiagram\n  participant A as User A\n  participant GW1 as WS Gateway 1\n  participant Chat as Chat Service + ScyllaDB\n  participant GW2 as WS Gateway 2\n  participant B as User B\n  A->>GW1: SEND_MESSAGE (clientMsgId)\n  GW1->>Chat: Persist (QUORUM) + Inbox\n  Chat-->>A: SERVER_ACK (Single Tick)\n  Chat->>GW2: Route Frame (User B online)\n  GW2->>B: DELIVER_MESSAGE\n  B-->>GW2: DELIVERY_ACK\n  GW2-->>A: DELIVERED (Double Tick)"
+      },
+      "step7Scalability": {
+        "strategies": [
+          {
+            "dimension": "10M+ Concurrent Sockets",
+            "approach": "Kernel Tuning + Stateless Logic Split",
+            "detail": "Separate dumb I/O WS Gateways (epoll/kqueue, high `fs.file-max`, minimal per-socket RAM) from stateless Chat Services so business logic deploys independently without dropping 10M sockets."
+          },
+          {
+            "dimension": "Group Fan-Out",
+            "approach": "Bounded Fan-Out + Member Cache",
+            "detail": "Cache group member lists (<=512) in Redis; fan-out asynchronously via Kafka so a 500-person group send never blocks the sender's ACK."
+          },
+          {
+            "dimension": "Presence Storms",
+            "approach": "Lazy Pull + Debounced Heartbeats",
+            "detail": "Do NOT broadcast online/offline changes to all 1,000 contacts when someone opens the app; only subscribe to presence for actively opened chat windows and debounce disconnects by 15 seconds."
+          }
+        ]
+      },
+      "step8Reliability": {
+        "failureScenarios": [
+          {
+            "failure": "WS Gateway node crashes dropping 100k sockets",
+            "detection": "Client misses heartbeat Pong / TCP FIN",
+            "mitigation": "Clients reconnect with exponential backoff + jitter (avoiding reconnect thundering herd) to healthy gateways and run `/sync`.",
+            "recovery": "Undelivered messages remained safely in `device_undelivered_inbox`; zero messages lost."
+          },
+          {
+            "failure": "Duplicate message retry on flaky cellular network",
+            "detection": "Sender retries same `clientMsgId`",
+            "mitigation": "Idempotency cache (Redis + ScyllaDB) recognizes `clientMsgId` and returns original `messageId`.",
+            "recovery": "Recipient never sees duplicate bubbles."
+          },
+          {
+            "failure": "Device offline for 14 days",
+            "detection": "Inbox queue grows",
+            "mitigation": "Cap server undelivered retention at 30 days (WhatsApp policy) and paginate `/sync` in 100-message batches.",
+            "recovery": "Smooth catch-up without OOMing mobile client."
+          }
+        ]
+      },
+      "step9Tradeoffs": [
+        {
+          "decision": "Server-Side History Retention vs Ephemeral Relay (WhatsApp Style)",
+          "chosen": "WhatsApp ephemeral inbox deletion after delivery + encrypted client backups",
+          "alternative": "Permanent server-side cloud history (Telegram/Slack)",
+          "rationale": "Deleting messages after all linked devices ACK dramatically slashes storage cost and privacy exposure, though multi-device login requires encrypted device-to-device history transfer."
+        },
+        {
+          "decision": "Per-Conversation Snowflake ID vs Global Sequential Counter",
+          "chosen": "Snowflake ID (or per-chat logical sequence)",
+          "alternative": "Global SQL AUTO_INCREMENT",
+          "rationale": "Global counters bottleneck at a single DB node; Snowflake IDs scale lock-free across datacenters while keeping chat timelines sorted."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        {
+          "question": "Why does WhatsApp cap group sizes (e.g., 512–1024) compared to Slack or Telegram broadcast channels?",
+          "strongAnswer": "With client-side E2EE (Sender Keys) and fan-out-on-write per member device, a 100,000-person group would trigger massive key-rotation storms on every member leave and huge write amplification. Broadcast channels abandon E2EE and switch to fan-out-on-read."
+        },
+        {
+          "question": "How do you prevent 'Last Seen / Online' presence heartbeats from consuming more bandwidth than actual chat messages?",
+          "strongAnswer": "Never broadcast presence globally. Use a 25-second heartbeat that refreshes a 35-second Redis TTL (`SET presence:uid 1 EX 35`), debounce flapping mobile connections, and only push presence deltas to users actively viewing that chat screen."
+        }
+      ]
+    }
+  },
+  {
+    "id": "hld-ex-youtube",
+    "problemId": "hld-youtube-streaming",
+    "slug": "youtube-video-streaming",
+    "title": "YouTube / Video Streaming Platform",
+    "subtitle": "Resumable multi-GB uploads, parallel DAG transcoding to adaptive HLS/DASH, and global Edge CDN video delivery",
+    "difficulty": "Hard",
+    "estimatedMinutes": 55,
+    "conceptsCovered": [
+      "Presigned Chunked Upload",
+      "DAG Transcoding Pipeline",
+      "Adaptive Bitrate (HLS/DASH)",
+      "Global Edge CDN",
+      "CQRS Metadata"
+    ],
+    "sortOrder": 3,
+    "walkthrough": {
+      "step1ProblemUnderstanding": {
+        "problemStatement": "Design a global video hosting and streaming platform supporting multi-GB creator uploads, background transcoding into multiple resolutions/codecs, smooth adaptive streaming across varying network speeds, and billions of daily views.",
+        "functionalRequirements": [
+          "Resumable chunked video upload (up to 10+ GB) with title, description, tags, and thumbnail generation.",
+          "Asynchronous transcoding into multiple resolutions (360p, 720p, 1080p, 4K) and codecs (H.264, VP9, AV1).",
+          "Adaptive Bitrate Streaming (HLS / MPEG-DASH) switching quality mid-playback as user bandwidth fluctuates.",
+          "Video playback page with view counts, likes, comments, and search discovery."
+        ],
+        "nonFunctionalRequirements": [
+          "Extreme read-to-write ratio (~200:1+ views to uploads); egress bandwidth is the #1 scaling bottleneck.",
+          "Fast video start time (Time-to-First-Frame < 1.5s) and minimal rebuffering globally.",
+          "High durability (11 nines) for uploaded creator originals; eventual consistency acceptable for view counts and newly uploaded search indexing."
+        ],
+        "scopeAndAssumptions": [
+          "100M DAU watching 5 videos/day (500M daily views); 500k new video uploads/day (avg 500 MB raw).",
+          "Live streaming (RTMP/WebRTC ingest) and ad-auction engines are out of scope for this core VOD walkthrough."
+        ]
+      },
+      "step2CapacityEstimation": {
+        "assumptions": [
+          "500k uploads/day × 500 MB raw = 250 TB/day raw; transcoded renditions add ~3x = ~1 PB/day total storage.",
+          "500M daily views × avg 5 min watched @ 4 Mbps avg bitrate (~150 MB/view)."
+        ],
+        "metrics": [
+          {
+            "metric": "Upload Write RPS",
+            "calculation": "500,000 / 86,400",
+            "value": "~6 uploads/sec (burst ~30/s)"
+          },
+          {
+            "metric": "Playback Start RPS (Avg / Peak)",
+            "calculation": "500M / 86,400 ≈ 5,800/s → Peak 3x",
+            "value": "5,800 avg / ~18,000 peak/s"
+          },
+          {
+            "metric": "Storage Growth (1 Year)",
+            "calculation": "1 PB/day × 365 days",
+            "value": "~365 PB/year in Object Storage"
+          },
+          {
+            "metric": "Peak Egress Bandwidth",
+            "calculation": "500M views × 150 MB / 86,400 × 8 bits × 3x peak",
+            "value": "~21 Tbps (MUST be 95%+ CDN edge!)"
+          }
+        ],
+        "summary": "21 Tbps of global video egress makes direct origin streaming impossible—global ISP-embedded CDN caches + chunked adaptive bitrate segments + massively parallel GPU/CPU transcoding workers are the core pillars."
+      },
+      "step3ApiDesign": {
+        "authentication": "OAuth2 / JWT for creator uploads and account interactions; signed time-limited CDN URLs/cookies for protected/premium video segments.",
+        "idempotency": "Resumable upload session (`upload_id`) + chunk index `Content-Range` allows retrying any interrupted 10 MB chunk without restarting a 5 GB upload.",
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/api/v1/uploads/init",
+            "purpose": "Initialize a resumable multipart upload session directly to Object Storage",
+            "requestExample": "{\n  \"title\": \"Distributed Consensus Explained\",\n  \"fileSizeBytes\": 1073741824,\n  \"contentType\": \"video/mp4\"\n}",
+            "responseExample": "{\n  \"videoId\": \"vid_9kP2x\",\n  \"uploadSessionUrl\": \"https://upload.storage.app/resumable/sess_8812\",\n  \"chunkSizeBytes\": 10485760\n}"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/videos/{videoId}/playback",
+            "purpose": "Fetch video metadata and HLS/DASH master manifest URL pointing to nearest CDN edge",
+            "requestExample": "GET /api/v1/videos/vid_9kP2x/playback",
+            "responseExample": "{\n  \"videoId\": \"vid_9kP2x\",\n  \"title\": \"Distributed Consensus Explained\",\n  \"manifestUrl\": \"https://edge-in.cdn.app/vid_9kP2x/master.m3u8\",\n  \"thumbnails\": [\"https://edge-in.cdn.app/vid_9kP2x/thumb_1.jpg\"]\n}"
+          }
+        ]
+      },
+      "step4DatabaseDesign": {
+        "selectionRationale": "Video binary files (petabytes) live exclusively in Object Storage (S3/GCS) + CDN. Structured video metadata (tiny compared to media) lives in sharded PostgreSQL/Vitess MySQL with Redis caching, while high-frequency view counters buffer in Redis/Kafka before batch-flushing.",
+        "engines": [
+          {
+            "engine": "Object Storage (S3 / GCS) + CDN",
+            "role": "Raw uploads, transcoded 4-second HLS/DASH chunks, thumbnails",
+            "why": "11-nines durability, lifecycle tiering (popular in edge SSD, long-tail in S3 Standard/IA)."
+          },
+          {
+            "engine": "Sharded MySQL (Vitess) / PostgreSQL",
+            "role": "Video metadata, creator channels, transcoding job DAG state",
+            "why": "Relational integrity for creator ownership, visibility flags, and structured metadata."
+          },
+          {
+            "engine": "Redis + Kafka + ClickHouse",
+            "role": "Metadata cache + buffered view-count ingestion & fraud filtering",
+            "why": "Prevents DB row-lock contention on viral videos receiving 50k views/sec."
+          }
+        ],
+        "schemaSql": "CREATE TABLE videos (\n  video_id        VARCHAR(16) PRIMARY KEY,\n  channel_id      UUID NOT NULL,\n  title           VARCHAR(200) NOT NULL,\n  status          VARCHAR(24) NOT NULL, -- UPLOADING, PROCESSING, PUBLISHED, BLOCKED\n  duration_sec    INT,\n  manifest_url    TEXT,\n  view_count      BIGINT NOT NULL DEFAULT 0,\n  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()\n);\n\nCREATE TABLE transcoding_tasks (\n  task_id         UUID PRIMARY KEY,\n  video_id        VARCHAR(16) NOT NULL REFERENCES videos(video_id),\n  gop_chunk_idx   INT NOT NULL,\n  profile         VARCHAR(24) NOT NULL, -- 360p_h264, 1080p_vp9, 4k_av1\n  status          VARCHAR(20) NOT NULL,\n  output_uri      TEXT\n);",
+        "indexes": [
+          "Primary Key on `video_id`; composite index `(channel_id, created_at DESC)` for creator studio listings.",
+          "Elasticsearch read projection synced via CDC for full-text video search."
+        ],
+        "partitioningStrategy": "Shard video metadata by `video_id`; object storage prefixes use hash prefix (`ab/vid_9kP2x/1080p/seg_0001.m4s`) to avoid S3 partition throttling.",
+        "replicationStrategy": "Object storage erasure-coded across >=3 AZs; metadata DB multi-AZ synchronous standby + global read replicas."
+      },
+      "step5HighLevelArchitecture": {
+        "overview": "Uploads go straight from client to Object Storage via resumable presigned URLs (keeping multi-GB streams off API servers). Completion triggers a DAG Transcoding Pipeline that splits the video into GOP (Group of Pictures) chunks and encodes every chunk × resolution in parallel across stateless worker fleets. Viewers fetch the `.m3u8` master playlist and stream 4-second immutable segments from the nearest Edge CDN.",
+        "components": [
+          {
+            "name": "Upload Service & Raw S3 Bucket",
+            "responsibility": "Issues resumable chunked presigned URLs; emits `UploadCompleted` event.",
+            "communication": "HTTPS direct-to-S3"
+          },
+          {
+            "name": "DAG Scheduler & GOP Splitter",
+            "responsibility": "Validates video, splits at keyframe boundaries into 4s GOPs, fans out parallel encoding tasks.",
+            "communication": "Kafka + Temporal / DAG Queue"
+          },
+          {
+            "name": "Parallel Transcoder Fleet (FFmpeg/ASIC)",
+            "responsibility": "Encodes chunks into 360p/720p/1080p/4K + thumbnails + audio tracks + content-ID copyright check.",
+            "communication": "Pull from Queue -> Processed S3"
+          },
+          {
+            "name": "Global Edge CDN (ISP PoPs)",
+            "responsibility": "Serves 95%+ of video chunks from local ISP caches using Adaptive Bitrate (HLS/DASH).",
+            "communication": "HTTP/3 QUIC"
+          }
+        ],
+        "architectureDiagramMermaid": "flowchart LR\n  CREATOR[Creator] -->|Resumable Chunks| RAW[(Raw S3 Bucket)]\n  RAW -->|Event| SPLIT[GOP Splitter & DAG]\n  SPLIT --> ENC[Parallel Transcoder Workers<br/>360p · 720p · 1080p · 4K]\n  ENC --> PROC[(Processed HLS/DASH S3)]\n  PROC --> CDN[Global Edge CDN PoPs]\n  VIEWER[Global Viewers] -->|ABR Segments| CDN\n  VIEWER --> META[Metadata API + Redis]"
+      },
+      "step6DataFlow": {
+        "description": "Two decoupled paths: asynchronous parallel transcoding on upload, and low-latency adaptive edge streaming on playback.",
+        "steps": [
+          "1. Creator uploads a 2 GB file in 10 MB resumable chunks directly to Raw S3; S3 fires an object-finalized event.",
+          "2. DAG Scheduler inspects codecs, splits the video into 4-second GOP segments, and enqueues parallel encoding jobs across spot/GPU workers.",
+          "3. Lower resolutions (360p/720p) finish first so the video becomes playable in seconds while 4K/AV1 finishes asynchronously; Manifest Builder writes `master.m3u8`.",
+          "4. When a viewer clicks Play, Metadata API returns the signed `master.m3u8` URL; player downloads the manifest from Edge CDN.",
+          "5. Player's ABR algorithm measures throughput and fetches 4-second `.m4s` chunks—seamlessly stepping down from 1080p to 480p if bandwidth drops.",
+          "6. Playback heartbeat events stream asynchronously to Kafka for deduplicated view-count aggregation."
+        ],
+        "sequenceDiagramMermaid": "sequenceDiagram\n  participant Viewer\n  participant API as Playback API\n  participant CDN as Edge CDN PoP\n  participant S3 as Origin Processed S3\n  Viewer->>API: GET /videos/vid_9kP2x/playback\n  API-->>Viewer: Signed master.m3u8 URL + Metadata\n  Viewer->>CDN: GET master.m3u8 & 1080p/seg_001.m4s\n  CDN->>S3: Cache Miss (Origin Shield Fetch)\n  S3-->>CDN: 4s Segment Cached at Edge\n  CDN-->>Viewer: Stream seg_001.m4s (HTTP/3)\n  Viewer->>CDN: Network drops -> GET 480p/seg_002.m4s\n  CDN-->>Viewer: Smooth ABR Switch (Zero Rebuffer)"
+      },
+      "step7Scalability": {
+        "strategies": [
+          {
+            "dimension": "Upload Latency & Processing Speed",
+            "approach": "GOP-Level Parallel Transcoding",
+            "detail": "Splitting a 1-hour video into 900 4-second GOPs and transcoding across 100 workers cuts encoding time from 45 minutes to <30 seconds."
+          },
+          {
+            "dimension": "Egress Cost Optimization",
+            "approach": "Popularity-Based Lazy Encoding & ISP CDN",
+            "detail": "90% of uploaded videos get <100 views—encode only 360p/720p H.264 initially, and trigger expensive 4K AV1 encoding only once a video crosses a view-velocity threshold."
+          },
+          {
+            "dimension": "Viral View-Count Contention",
+            "approach": "Write-Behind Kafka Aggregation",
+            "detail": "Never execute `UPDATE videos SET view_count = view_count + 1` per view; aggregate valid views in Flink/Kafka windows and flush batched increments every 10–30s."
+          }
+        ]
+      },
+      "step8Reliability": {
+        "failureScenarios": [
+          {
+            "failure": "Creator's Wi-Fi drops at 85% of a 4 GB upload",
+            "detection": "Chunk PUT fails",
+            "mitigation": "Client queries upload session offset and resumes cleanly from chunk #340.",
+            "recovery": "Zero re-upload of prior 3.4 GB."
+          },
+          {
+            "failure": "Transcoder spot instance terminated mid-chunk",
+            "detection": "Worker heartbeat timeout / lease expiry",
+            "mitigation": "DAG retries only the failed 4-second GOP task idempotently on another worker.",
+            "recovery": "Other 899 chunks unaffected."
+          },
+          {
+            "failure": "Regional CDN PoP outage",
+            "detection": "Anycast BGP withdrawal / player segment error",
+            "mitigation": "Player fails over automatically to secondary CDN provider/PoP via multi-CDN steering.",
+            "recovery": "Mid-video playback continues with at most 1 segment retry."
+          }
+        ]
+      },
+      "step9Tradeoffs": [
+        {
+          "decision": "Pre-Transcode All Bitrates vs On-Demand/Tiered Transcoding",
+          "chosen": "Eager 360p/720p + Popularity-Triggered 4K/AV1",
+          "alternative": "Pre-transcode all 15 codec/resolution pairs for every upload",
+          "rationale": "Saves 60%+ compute and storage on long-tail videos with few views while giving viral videos maximum compression efficiency (AV1 saves 30% egress bandwidth)."
+        },
+        {
+          "decision": "4-Second Chunks vs 10-Second Chunks",
+          "chosen": "2–4 second HLS/DASH segments",
+          "alternative": "10-second segments",
+          "rationale": "Shorter chunks enable faster Time-to-First-Frame and quicker ABR quality adaptation, at slightly higher HTTP request rate and CDN index overhead."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        {
+          "question": "Why should uploads NEVER pass through your main web application servers?",
+          "strongAnswer": "Proxying multi-GB uploads ties up web server threads, doubles internal VPC network bandwidth, and risks OOMs. Presigned resumable upload URLs let clients stream directly to object storage edge endpoints."
+        },
+        {
+          "question": "How do you detect and prevent fake bot view-count inflation?",
+          "strongAnswer": "Raw playback heartbeats go to Kafka -> Flink stream processor that validates watch duration (>30s), deduplicates by `(user_id/device_fingerprint, video_id, time_window)`, and applies ML anomaly filtering before committing increments."
+        }
+      ]
+    }
+  },
+  {
+    "id": "hld-ex-instagram",
+    "problemId": "hld-instagram-feed",
+    "slug": "instagram-social-feed",
+    "title": "Instagram / Social Media Feed",
+    "subtitle": "Photo/reel publishing pipeline, Hybrid Fan-Out-on-Write + Celebrity Pull-Merge, Redis timeline caches & social graph",
+    "difficulty": "Hard",
+    "estimatedMinutes": 50,
+    "conceptsCovered": [
+      "Hybrid Fan-Out",
+      "Celebrity Hotkey Mitigation",
+      "Redis Sorted Sets",
+      "Sharded Social Graph",
+      "CDN Media Pipeline"
+    ],
+    "sortOrder": 4,
+    "walkthrough": {
+      "step1ProblemUnderstanding": {
+        "problemStatement": "Design a large-scale visual social network where hundreds of millions of users upload photos/reels, follow creators, and browse a fast, personalized home timeline.",
+        "functionalRequirements": [
+          "Upload photos/short videos with captions, hashtags, and location metadata.",
+          "Follow / Unfollow users (asymmetric directed social graph).",
+          "Generate and paginate a fast Home Feed showing recent/ranked posts from followed accounts.",
+          "Support likes, comments, and user profile grids."
+        ],
+        "nonFunctionalRequirements": [
+          "Read-heavy (50:1 to 100:1 feed reads to post uploads); Home Feed p99 < 200ms.",
+          "High availability (AP favored over strict linearizability—a 2-second delay before a new post reaches followers is totally acceptable).",
+          "Handle extreme skew: normal users have 200 followers, while celebrities have 100M+ followers."
+        ],
+        "scopeAndAssumptions": [
+          "200M DAU, 50M new posts/day, 10 feed refreshes/user/day = 2B feed reads/day.",
+          "ML feed ranking re-scores the top ~200 candidate posts retrieved from the timeline cache."
+        ]
+      },
+      "step2CapacityEstimation": {
+        "assumptions": [
+          "50M posts/day (~580 writes/s avg, ~2k peak); 2B feed reads/day (~23k/s avg, ~80k peak).",
+          "Each post generates ~1 MB across compressed WebP/AVIF resolutions in S3 + 500 B metadata."
+        ],
+        "metrics": [
+          {
+            "metric": "Post Upload RPS",
+            "calculation": "50M / 86,400 ≈ 580 avg → 3x peak",
+            "value": "580 avg / ~1,800 peak/s"
+          },
+          {
+            "metric": "Home Feed Read RPS",
+            "calculation": "2B / 86,400 ≈ 23,150 avg → 3.5x peak",
+            "value": "23k avg / ~80k peak/s"
+          },
+          {
+            "metric": "Media Storage (1 Year)",
+            "calculation": "50M/day × 1 MB = 50 TB/day × 365",
+            "value": "~18 PB/year in S3 + CDN"
+          },
+          {
+            "metric": "Redis Timeline Cache RAM",
+            "calculation": "200M DAU × 500 post IDs × 16 B (ID+ts) × 1.5x",
+            "value": "~2.4 TB Redis Cluster RAM"
+          }
+        ],
+        "summary": "The defining architectural challenge is NOT raw upload RPS—it is Fan-Out Amplification when a celebrity with 100M followers publishes a photo, plus keeping 80k/s feed reads under 200ms."
+      },
+      "step3ApiDesign": {
+        "authentication": "OAuth2 Bearer JWT at API Gateway; signed S3 upload URLs for direct client media uploads.",
+        "idempotency": "Client generates `client_post_uuid` so retrying a slow upload confirmation never creates duplicate posts in followers' feeds.",
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/api/v1/posts",
+            "purpose": "Finalize a published post after direct-to-S3 media upload",
+            "requestExample": "{\n  \"clientPostId\": \"p-uuid-9012\",\n  \"mediaKeys\": [\"raw/u42/img_9012.jpg\"],\n  \"caption\": \"Sunset over Ladakh #travel\"\n}",
+            "responseExample": "{\n  \"postId\": \"719288123450012\",\n  \"status\": \"PUBLISHED\",\n  \"createdAt\": \"2026-12-08T13:10:00Z\"\n}"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/feed/home?cursor=eyJ0cyI6MTc2NTE5fQ&limit=20",
+            "purpose": "Fetch cursor-paginated ranked home timeline",
+            "requestExample": "GET /api/v1/feed/home?limit=20\nAuthorization: Bearer <jwt>",
+            "responseExample": "{\n  \"items\": [{\"postId\": \"719288123450012\", \"author\": {\"id\": \"u42\", \"handle\": \"rohan\"}, \"cdnImageUrl\": \"https://cdn.app/w1080/img_9012.webp\", \"likeCount\": 1420}],\n  \"nextCursor\": \"eyJ0cyI6MTc2NTE4fQ\"\n}"
+          }
+        ]
+      },
+      "step4DatabaseDesign": {
+        "selectionRationale": "Posts and Follow Graph have high read QPS and predictable key-based queries (`user_id -> posts`, `user_id -> followers/following`). Sharded PostgreSQL (or Cassandra) stores durable posts and social graph edges, while Redis Sorted Sets (`ZSET`) materialize active users' Home Timelines as compact `(post_id, timestamp)` pairs.",
+        "engines": [
+          {
+            "engine": "Sharded PostgreSQL / Cassandra",
+            "role": "Posts table & Follow Graph (dual-indexed by follower & followee)",
+            "why": "Sharded by `user_id` so profile grid reads hit a single shard cleanly."
+          },
+          {
+            "engine": "Redis Cluster (ZSET)",
+            "role": "Pre-computed Home Timelines (latest 500 post IDs per active user)",
+            "why": "Sub-2ms `ZREVRANGE` timeline retrieval; stores IDs only (not full JSON) to keep RAM compact."
+          },
+          {
+            "engine": "S3 + Global CDN",
+            "role": "Original + resized WebP/AVIF thumbnails",
+            "why": "Offloads 99% of image/reel byte traffic to edge PoPs."
+          }
+        ],
+        "schemaSql": "CREATE TABLE posts (\n  post_id     BIGINT PRIMARY KEY,   -- Snowflake ID\n  author_id   BIGINT NOT NULL,\n  caption     TEXT,\n  media_urls  JSONB NOT NULL,\n  like_count  INT NOT NULL DEFAULT 0,\n  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()\n);\nCREATE INDEX idx_posts_author_time ON posts (author_id, post_id DESC);\n\n-- Dual-partitioned follow graph\nCREATE TABLE user_follows (\n  follower_id BIGINT NOT NULL,\n  followee_id BIGINT NOT NULL,\n  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n  PRIMARY KEY (follower_id, followee_id)\n);",
+        "indexes": [
+          "Composite index `(author_id, post_id DESC)` powers user profile grids and celebrity pull-merge queries in <2ms.",
+          "Reverse edge table `(followee_id, follower_id)` sharded by `followee_id` enables fast fan-out lookup of all followers."
+        ],
+        "partitioningStrategy": "Shard `posts` by `author_id` (so a user's profile and celebrity recent-posts pull hit 1 shard); shard Redis timelines by `viewer_id`.",
+        "replicationStrategy": "Async read replicas for profile/post hydration; Redis Cluster primary + replica per hash slot."
+      },
+      "step5HighLevelArchitecture": {
+        "overview": "Uses **Hybrid Fan-Out**: when a regular user (<10k followers) posts, Kafka Fan-Out Workers push `post_id` into active followers' Redis ZSET timelines (Fan-Out-on-Write). When a Celebrity (>=10k followers) posts, NO fan-out occurs—the post sits in the celebrity's cached outbox, and Feed Service dynamically merges the viewer's pre-computed Redis ZSET with recent posts from the handful of celebrities they follow at read time (Fan-Out-on-Read).",
+        "components": [
+          {
+            "name": "Media Pipeline",
+            "responsibility": "Resizes uploaded images into WebP/AVIF sizes + strips EXIF GPS privacy metadata.",
+            "communication": "S3 Event -> Workers -> CDN"
+          },
+          {
+            "name": "Hybrid Fan-Out Workers",
+            "responsibility": "Checks author follower count: pushes `post_id` to active followers' Redis ZSETs ONLY for non-celebrities.",
+            "communication": "Kafka -> Redis Cluster"
+          },
+          {
+            "name": "Feed Aggregation & Ranking Service",
+            "responsibility": "Reads viewer's Redis ZSET + pull-merges followed celebrities' recent posts -> hydrates post metadata -> ML re-ranks top 20.",
+            "communication": "gRPC + Redis + Post Cache"
+          },
+          {
+            "name": "Social Graph Service",
+            "responsibility": "Manages follow/unfollow edges and tags celebrity accounts.",
+            "communication": "Sharded DB + Redis Cache"
+          }
+        ],
+        "architectureDiagramMermaid": "flowchart TD\n  POST[Post Service] --> PDB[(Sharded Post DB)]\n  POST --> KAFKA[Kafka: PostCreated]\n  KAFKA --> FO{Author Followers > 10k?}\n  FO -->|No: Push Fan-Out| ZSET[(Redis Viewer Timelines ZSET)]\n  FO -->|Yes: Celebrity| CELEB[(Redis Celebrity Outbox Cache)]\n  READ[Feed Read Service] --> ZSET\n  READ --> CELEB\n  READ --> RANK[Hydrate Posts + ML Ranker] --> USER[Mobile Feed]"
+      },
+      "step6DataFlow": {
+        "description": "How Hybrid Fan-Out keeps both celebrity publishing and viewer feed scrolling fast without write storms.",
+        "steps": [
+          "1. Author uploads photo directly to S3, media worker generates responsive WebP variants, and Post Service writes metadata + Snowflake `post_id` to DB and emits `PostCreated` to Kafka.",
+          "2. Fan-Out Worker inspects author's follower count. If <= 10,000, it fetches active followers (skipping users inactive >30 days) and runs pipelined `ZADD timeline:{followerId} ts postId` + `ZREMRANGEBYRANK` (trim to 500).",
+          "3. If author is a Celebrity (>10,000 followers), worker skips fan-out and simply appends `post_id` to `celeb_posts:{authorId}` in Redis.",
+          "4. When Viewer opens Instagram, Feed Service reads `ZREVRANGE timeline:{viewerId}` in 1ms AND fetches recent posts from the ~5–20 celebrities Viewer follows from `celeb_posts:*`.",
+          "5. Feed Service merges both ID sets, filters already-seen posts, batch-hydrates post JSON & author profiles from Redis/DB, applies ML ranking, and returns cursor-paginated feed with CDN image URLs."
+        ],
+        "sequenceDiagramMermaid": "sequenceDiagram\n  participant Viewer\n  participant Feed as Feed Service\n  participant Redis as Redis Timelines\n  participant Celeb as Celebrity Outbox Cache\n  participant Hydrate as Post Cache / DB\n  Viewer->>Feed: GET /feed/home?limit=20\n  par Parallel Fetch\n    Feed->>Redis: ZREVRANGE timeline:viewer 0 150\n    Feed->>Celeb: MGET followed celebrity recent post IDs\n  end\n  Feed->>Hydrate: Batch MGET Post & Author Metadata\n  Hydrate-->>Feed: Hydrated Candidates\n  Feed-->>Viewer: Top 20 Ranked Posts + CDN URLs"
+      },
+      "step7Scalability": {
+        "strategies": [
+          {
+            "dimension": "Celebrity Hot-Key Protection",
+            "approach": "Hybrid Pull-Merge + L1 Cache",
+            "detail": "Eliminates 100M Redis writes when a celebrity posts; caching celebrity outboxes in local pod L1 RAM (5s TTL) prevents 80k feed readers from hammering one Redis shard."
+          },
+          {
+            "dimension": "Memory Savings on Inactive Users",
+            "approach": "Active-Only Timeline Materialization",
+            "detail": "Only maintain Redis ZSETs for users active in the last 14–30 days; returning inactive users fall back seamlessly to fan-out-on-read."
+          },
+          {
+            "dimension": "Like Counter Spikes",
+            "approach": "Sharded Redis Counters + Async DB Flush",
+            "detail": "Buffer viral post likes in Redis/Kafka and persist batched deltas to DB every few seconds."
+          }
+        ]
+      },
+      "step8Reliability": {
+        "failureScenarios": [
+          {
+            "failure": "Redis timeline shard crashes",
+            "detection": "Redis Sentinel/Cluster failover",
+            "mitigation": "Promote replica; if cold cache miss, transparently rebuild viewer's timeline via fan-out-on-read from DB.",
+            "recovery": "Self-healing cache rebuild with degraded p99 (~400ms) instead of 500 errors."
+          },
+          {
+            "failure": "ML Ranking service times out",
+            "detection": "Circuit breaker / 80ms timeout",
+            "mitigation": "Fall back immediately to reverse-chronological ordering of merged candidates.",
+            "recovery": "Users still see a fresh feed with zero outage."
+          },
+          {
+            "failure": "Fan-out worker lags behind during major global event",
+            "detection": "Kafka consumer lag alert",
+            "mitigation": "Auto-scale stateless workers; prioritize active online viewers over offline users.",
+            "recovery": "Eventual consistency catches up within seconds."
+          }
+        ]
+      },
+      "step9Tradeoffs": [
+        {
+          "decision": "Pure Fan-Out-on-Write vs Pure Fan-Out-on-Read vs Hybrid",
+          "chosen": "Hybrid Fan-Out (Push for normal, Pull-Merge for celebrities)",
+          "alternative": "Pure Push or Pure Pull",
+          "rationale": "Pure Push explodes on 100M-follower celebrities; Pure Pull runs expensive multi-shard queries across 500 followees on every scroll. Hybrid gets O(1) reads AND bounded writes."
+        },
+        {
+          "decision": "Storing Full Post JSON vs Post IDs in Redis Timeline",
+          "chosen": "Post IDs + timestamps only (16 bytes/entry)",
+          "alternative": "Embed full post JSON in every follower's Redis list",
+          "rationale": "Storing IDs cuts RAM by 30x and ensures edited captions, updated like counts, or deleted posts reflect immediately on hydration."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        {
+          "question": "What happens when a user unfollows someone or an author deletes a post?",
+          "strongAnswer": "Because timelines store only `post_id`s, deleting a post removes it from the Post Store/Cache so hydration automatically skips it (lazy filtering)—no need to scan 10,000 follower timelines! On unfollow, check against the cached follow set or asynchronously `ZREM` recent posts."
+        },
+        {
+          "question": "How do you prevent a user from seeing the same post twice when scrolling or refreshing?",
+          "strongAnswer": "Maintain a compact per-user `seen_posts` Bloom Filter or 7-day Redis Bitset/Set, and use deterministic cursor tokens encoding the ranked score + `post_id`."
+        }
+      ]
+    }
+  },
+  {
+    "id": "hld-ex-uber",
+    "problemId": "hld-uber-dispatch",
+    "slug": "uber-ride-sharing",
+    "title": "Uber / Real-Time Ride Sharing Platform",
+    "subtitle": "High-frequency GPS location ingestion, H3 hexagonal geospatial indexing, atomic driver dispatch locking & trip state ledger",
+    "difficulty": "Hard",
+    "estimatedMinutes": 55,
+    "conceptsCovered": [
+      "Uber H3 Geospatial Index",
+      "High-Throughput GPS Telemetry",
+      "Atomic Dispatch Locking",
+      "ETA Road-Graph Routing",
+      "Trip State Machine"
+    ],
+    "sortOrder": 5,
+    "walkthrough": {
+      "step1ProblemUnderstanding": {
+        "problemStatement": "Design a real-time ride-hailing platform connecting riders and nearby drivers with sub-second location tracking, accurate ETA-based dispatch matching, surge pricing, and strongly consistent trip billing.",
+        "functionalRequirements": [
+          "Drivers stream GPS coordinates every 3–5 seconds while online.",
+          "Riders view nearby available drivers on map and get upfront fare & ETA estimates.",
+          "Rider requests a ride -> Dispatch Matcher atomically offers ride to optimal nearby drivers sequentially/batched.",
+          "Live trip tracking (`REQUESTED -> MATCHED -> ARRIVING -> IN_PROGRESS -> COMPLETED`) and payment settlement."
+        ],
+        "nonFunctionalRequirements": [
+          "Ultra-high write throughput for volatile GPS pings (hundreds of thousands of updates/sec).",
+          "Strong consistency on driver dispatch assignment (a single driver MUST NEVER be double-assigned two simultaneous rides).",
+          "Sub-second proximity search and low-latency live map updates; regional city-level fault isolation."
+        ],
+        "scopeAndAssumptions": [
+          "20M daily rides, 2M active online drivers streaming GPS every 4 seconds globally.",
+          "Map tiles and turn-by-turn navigation maps are served from an external/precomputed road-graph routing engine (OSRM/Valhalla style)."
+        ]
+      },
+      "step2CapacityEstimation": {
+        "assumptions": [
+          "2M active drivers sending GPS ping every 4 seconds = 500,000 location writes/sec globally.",
+          "20M rides/day (~230 rides/s avg, ~1,500 rides/s peak rush hour)."
+        ],
+        "metrics": [
+          {
+            "metric": "GPS Location Write RPS",
+            "calculation": "2,000,000 drivers / 4 sec",
+            "value": "500,000 GPS writes/sec"
+          },
+          {
+            "metric": "Ride Request RPS (Avg / Peak 5x)",
+            "calculation": "20M / 86,400 ≈ 230 avg → 5x rush hour",
+            "value": "230 avg / ~1,200 peak/s"
+          },
+          {
+            "metric": "In-Memory Live Location Index RAM",
+            "calculation": "2M drivers × 128 B (id, lat, lng, h3, status, ts)",
+            "value": "~256 MB total RAM globally (tiny!)"
+          },
+          {
+            "metric": "5-Year Trip Ledger Storage",
+            "calculation": "20M/day × 1,825 days × 1 KB = 36.5 TB raw",
+            "value": "~36 TB raw (~110 TB replicated)"
+          }
+        ],
+        "summary": "Live driver state fits easily in RAM (~256 MB!), while the 500k/s GPS write rate forbids synchronous disk DB writes—mandating an in-memory H3/Redis Geo index sharded by city + ACID PostgreSQL/Spanner strictly for Trips & Billing."
+      },
+      "step3ApiDesign": {
+        "authentication": "Bearer JWT with role claims (`RIDER`, `DRIVER`) and device attestation to prevent GPS spoofing.",
+        "idempotency": "Ride creation (`POST /v1/rides`) requires `Idempotency-Key` so retrying in an elevator never dispatches two cars.",
+        "endpoints": [
+          {
+            "method": "PUT",
+            "path": "/api/v1/drivers/me/location (or WebSocket frame)",
+            "purpose": "Stream driver GPS coordinates & availability status every 4 seconds",
+            "requestExample": "{\n  \"lat\": 12.971598,\n  \"lng\": 77.594566,\n  \"heading\": 182,\n  \"speedKmh\": 28.4,\n  \"status\": \"AVAILABLE\"\n}",
+            "responseExample": "{\n  \"ack\": true,\n  \"h3Cell\": \"89618925837ffff\"\n}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/rides",
+            "purpose": "Request a ride with upfront fare lock and initiate driver dispatch",
+            "requestExample": "{\n  \"pickup\": {\"lat\": 12.9721, \"lng\": 77.5951},\n  \"dropoff\": {\"lat\": 12.9352, \"lng\": 77.6245},\n  \"vehicleTier\": \"SEDAN\",\n  \"fareQuoteId\": \"fq_9921a\"\n}",
+            "responseExample": "{\n  \"rideId\": \"ride_782190\",\n  \"status\": \"SEARCHING_DRIVER\",\n  \"estimatedFare\": 285.00\n}"
+          }
+        ]
+      },
+      "step4DatabaseDesign": {
+        "selectionRationale": "Polyglot split between volatile high-frequency telemetry and durable transactional trips: In-Memory H3/Redis Geo stores live driver locations (500k writes/s, 15s TTL expiry); PostgreSQL sharded by `city_id` stores ACID Trip Ledgers & Payments; Kafka -> ClickHouse/S3 archives historical GPS trails for dispute resolution and ML ETA training.",
+        "engines": [
+          {
+            "engine": "In-Memory H3 Geospatial Index (Redis Geo / Sharded Memory)",
+            "role": "Live driver location & availability lookup",
+            "why": "500k ops/s in RAM; H3 hexagonal cells provide 6 equidistant neighbors for smooth k-ring radius searches."
+          },
+          {
+            "engine": "PostgreSQL (Sharded by City / Region)",
+            "role": "Trips, Dispatch Offers, Billing Ledger",
+            "why": "Strict ACID transitions & optimistic/pessimistic locks preventing double-assignment or billing errors."
+          },
+          {
+            "engine": "Kafka + ScyllaDB / Parquet S3",
+            "role": "Historical GPS breadcrumbs & surge-pricing stream aggregation",
+            "why": "Cheap append-only stream processing for dynamic surge calculation per H3 hex."
+          }
+        ],
+        "schemaSql": "CREATE TABLE trips (\n  trip_id          UUID PRIMARY KEY,\n  city_id          INT NOT NULL,\n  rider_id         UUID NOT NULL,\n  driver_id        UUID,\n  status           VARCHAR(24) NOT NULL, -- SEARCHING, MATCHED, IN_PROGRESS, COMPLETED, CANCELLED\n  pickup_lat       DOUBLE PRECISION NOT NULL,\n  pickup_lng       DOUBLE PRECISION NOT NULL,\n  dropoff_lat      DOUBLE PRECISION NOT NULL,\n  dropoff_lng      DOUBLE PRECISION NOT NULL,\n  quoted_fare      NUMERIC(10,2) NOT NULL,\n  version          INT NOT NULL DEFAULT 1,\n  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n  updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()\n);\nCREATE INDEX idx_trips_city_status ON trips (city_id, status, created_at DESC);",
+        "indexes": [
+          "In-memory H3 inverted map: `h3_cell_res8 -> Set<driver_id>` + `driver_id -> {lat, lng, h3, status, updatedAt}`.",
+          "Unique partial index `CREATE UNIQUE INDEX uq_active_driver_trip ON trips (driver_id) WHERE status IN ('MATCHED','ARRIVING','IN_PROGRESS')` enforces zero double-assignment at DB level."
+        ],
+        "partitioningStrategy": "Geo-partition compute and databases by `city_id` / metropolitan region (e.g., Bangalore, London, NYC) so a surge in NYC has zero blast radius on London.",
+        "replicationStrategy": "Trip DB synchronous multi-AZ replication; volatile H3 location nodes are self-healing within 4 seconds via continuous driver GPS pings."
+      },
+      "step5HighLevelArchitecture": {
+        "overview": "City-scoped cells isolate traffic geographically. Drivers stream GPS over persistent WebSockets to Location Ingestion -> In-Memory H3 Index + Kafka. When a rider requests a car, Dispatch Service queries H3 `kRing` cells, ranks top 10 candidates using real road-network ETA (not straight-line distance), acquires an atomic 15-second Redis lock on the top driver, and pushes a ride offer.",
+        "components": [
+          {
+            "name": "Location Ingestion & H3 Index",
+            "responsibility": "Computes driver's H3 hex cell, updates in-memory cell index (15s TTL), streams to Kafka.",
+            "communication": "WebSocket -> gRPC -> In-Memory H3"
+          },
+          {
+            "name": "Dispatch Matcher",
+            "responsibility": "Expands H3 k-rings around pickup, filters by tier/status, calls ETA service, acquires atomic driver offer lock.",
+            "communication": "gRPC + Redis Lua Lock"
+          },
+          {
+            "name": "ETA & Surge Pricing Engine",
+            "responsibility": "Computes road-graph travel times (Contraction Hierarchies) + real-time supply/demand ratio per H3 hex via Flink.",
+            "communication": "gRPC + Kafka/Flink"
+          },
+          {
+            "name": "Trip & Payment Service",
+            "responsibility": "Owns ACID trip state machine, rider/driver WebSocket push updates, and post-trip payment capture.",
+            "communication": "PostgreSQL + Kafka"
+          }
+        ],
+        "architectureDiagramMermaid": "flowchart LR\n  DRV[Driver App<br/>GPS every 4s] -->|WSS| LOC[Location Ingestion]\n  LOC --> H3[(In-Memory H3 Geo Index)]\n  LOC -.->|Async Stream| KAFKA[Kafka Telemetry] --> SURGE[Flink Surge Engine]\n  RIDER[Rider App] -->|POST /rides| TRIP[Trip Service]\n  TRIP --> DISP[Dispatch Matcher]\n  DISP --> H3\n  DISP --> ETA[Road-Graph ETA Service]\n  DISP -->|Atomic 15s Offer Lock| REDIS[(Redis Lock)]\n  TRIP --> PG[(City PostgreSQL Ledger)]"
+      },
+      "step6DataFlow": {
+        "description": "End-to-end ride matching with atomic lock protection so two concurrent riders never claim the same driver.",
+        "steps": [
+          "1. Driver streams `(lat, lng)` every 4s; Location Service computes H3 resolution-8 index, updates the driver's cell in RAM (removing from old cell if changed), and refreshes a 15s heartbeat TTL.",
+          "2. Rider submits `POST /v1/rides`; Trip Service persists `status = SEARCHING` in PostgreSQL and invokes Dispatch Matcher.",
+          "3. Dispatch queries the pickup H3 hex + surrounding ring (`kRing(hex, 1)` = 7 hexagons; expanding to ring 2 if sparse) to fetch ~20 available candidate drivers.",
+          "4. ETA Service computes real road-network driving time (accounting for one-way streets, rivers, and live traffic) and ranks candidates.",
+          "5. Dispatch acquires an atomic Redis lock `SET lock:driver:{id} {rideId} NX EX 15` on candidate #1 and pushes a 15-second ride offer over WebSocket.",
+          "6. If Driver accepts within 15s, Trip Service atomically transitions trip to `MATCHED` (protected by DB unique active-driver constraint) and notifies Rider with live driver telemetry; if declined/timed out, Dispatch releases lock and offers candidate #2."
+        ],
+        "sequenceDiagramMermaid": "sequenceDiagram\n  participant Rider\n  participant Trip as Trip Service\n  participant Disp as Dispatch + H3 + ETA\n  participant Lock as Redis Offer Lock\n  participant Driver\n  Rider->>Trip: POST /rides (Pickup, Dropoff)\n  Trip->>Disp: Find Best Available Driver\n  Disp->>Lock: SET lock:driver:D7 ride_1 NX EX 15\n  Lock-->>Disp: OK (Locked)\n  Disp->>Driver: Push Ride Offer (15s Timer)\n  Driver-->>Trip: ACCEPT ride_1\n  Trip-->>Rider: MATCHED (Driver D7 · ETA 3 min)"
+      },
+      "step7Scalability": {
+        "strategies": [
+          {
+            "dimension": "City-Based Geo-Sharding",
+            "approach": "Independent Regional Cells",
+            "detail": "Every metro area runs isolated location indexes and trip shards; a New Year's Eve spike in New York never impacts Tokyo."
+          },
+          {
+            "dimension": "Massive GPS Write Throughput",
+            "approach": "Volatile In-Memory Index + Async Batching",
+            "detail": "Never hit disk on 500k/s GPS pings; keep live positions in RAM with 15s TTL and batch-write compressed GPS breadcrumbs to S3/ScyllaDB via Kafka."
+          },
+          {
+            "dimension": "Matching Optimization",
+            "approach": "Batched Bipartite Matching (2–5s Window)",
+            "detail": "Instead of greedy first-come-first-served matching, collect requests in a city over 2-second windows and solve min-ETA bipartite matching globally to reduce average pickup times."
+          }
+        ]
+      },
+      "step8Reliability": {
+        "failureScenarios": [
+          {
+            "failure": "In-memory H3 Location Server crashes",
+            "detection": "Health check fails",
+            "mitigation": "Consistent-hashed backup shard takes over; within 4 seconds, drivers' next GPS pings fully repopulate the live index automatically.",
+            "recovery": "Self-healing in <5 seconds without heavy DB restore!"
+          },
+          {
+            "failure": "Driver's phone loses signal mid-offer",
+            "detection": "15s offer lock expires",
+            "mitigation": "Dispatch automatically moves to candidate #2; driver's stale 15s location TTL evicts them from H3 availability.",
+            "recovery": "Rider never hangs indefinitely waiting on an offline driver."
+          },
+          {
+            "failure": "Payment gateway down at trip completion",
+            "detection": "Payment RPC 503",
+            "mitigation": "Mark trip `COMPLETED_PAYMENT_PENDING` and enqueue async retry/invoice recovery—never prevent driver from starting next ride.",
+            "recovery": "Idempotent retry captures fare later."
+          }
+        ]
+      },
+      "step9Tradeoffs": [
+        {
+          "decision": "Straight-Line Haversine Distance vs Road-Network ETA",
+          "chosen": "H3 coarse filter -> Road-Graph ETA ranking on top 20 candidates",
+          "alternative": "Haversine straight-line only",
+          "rationale": "A driver 200m across a river or highway divider might be 15 minutes away by road; coarse H3 filtering keeps ETA computation fast while preventing terrible matches."
+        },
+        {
+          "decision": "Sequential Offer vs Broadcast Offer",
+          "chosen": "Sequential atomic lock (15s) or Batched Bipartite Assignment",
+          "alternative": "Broadcast ride to 10 drivers simultaneously",
+          "rationale": "Broadcasting causes race-condition frustration when 9 drivers tap Accept and get 'Already Taken' errors."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        {
+          "question": "Why does Uber prefer H3 hexagons over square Geohash grids for surge pricing and dispatch?",
+          "strongAnswer": "Every hexagon has 6 neighbors at the exact same center-to-center distance (squares have 4 edge neighbors at distance 1 and 4 corner neighbors at √2), eliminating sharp jagged surge-pricing cliffs and uneven radius expansion."
+        },
+        {
+          "question": "How do you prevent GPS spoofing or driver location jumping across cities?",
+          "strongAnswer": "Validate velocity sanity checks (`distance / delta_t > 200 km/h` flagged), cross-check cell-tower/Wi-Fi telemetry, and require device attestation tokens on mobile APIs."
+        }
+      ]
+    }
+  },
+  {
+    "id": "hld-ex-food-delivery",
+    "problemId": "hld-food-delivery",
+    "slug": "food-delivery-platform",
+    "title": "Food Delivery Platform (Swiggy / DoorDash)",
+    "subtitle": "Geo-indexed restaurant discovery, multi-actor order orchestration (Customer · Kitchen · Courier), dynamic ETA & dinner-rush spikes",
+    "difficulty": "Hard",
+    "estimatedMinutes": 50,
+    "conceptsCovered": [
+      "Elasticsearch Geo Search",
+      "3-Sided Order State Machine",
+      "Dinner-Rush Peak Scaling",
+      "Kitchen Prep + Courier ETA",
+      "Transactional Outbox"
+    ],
+    "sortOrder": 6,
+    "walkthrough": {
+      "step1ProblemUnderstanding": {
+        "problemStatement": "Design a three-sided hyperlocal food delivery marketplace (Customers, Restaurants, Delivery Partners) supporting geo-filtered menu browsing, strongly consistent checkout, kitchen confirmation, smart courier batching, and live order tracking.",
+        "functionalRequirements": [
+          "Discover open nearby restaurants filtered by delivery radius, cuisine, rating, and estimated delivery time.",
+          "Browse real-time restaurant menus (item availability, customizations, pricing) and manage shopping cart.",
+          "Place order with payment capture, restaurant acceptance/rejection, and automated courier dispatch timed to kitchen prep completion.",
+          "Real-time order tracking (`PLACED -> CONFIRMED -> PREPARING -> PICKED_UP -> DELIVERED`) for customer, kitchen tablet, and courier."
+        ],
+        "nonFunctionalRequirements": [
+          "Extreme diurnal traffic spikes (5x–8x surge during lunch 12–2 PM and dinner 7:30–9:30 PM local time).",
+          "Strong consistency on order creation, menu price snapshot, and payment/refund ledger.",
+          "Sub-150ms restaurant search p99; real-time order state push < 1 second across all 3 actors."
+        ],
+        "scopeAndAssumptions": [
+          "10M daily orders across 500k restaurants and 1M couriers.",
+          "Unlike Uber (2-sided: rider + driver), Food Delivery is a 3-sided synchronization problem: courier arrival must align with food prep completion so meals stay hot and couriers don't wait 20 minutes idle."
+        ]
+      },
+      "step2CapacityEstimation": {
+        "assumptions": [
+          "10M orders/day; 40:1 browse-to-order ratio = 400M browse/search sessions/day.",
+          "Dinner rush (2 hours) accounts for ~45% of all daily orders!"
+        ],
+        "metrics": [
+          {
+            "metric": "Order Checkout RPS (Avg / Dinner Peak)",
+            "calculation": "10M/86,400 ≈ 115 avg; 4.5M in 7,200s dinner peak",
+            "value": "115 avg / ~650–1,200 peak orders/s"
+          },
+          {
+            "metric": "Search & Menu Read RPS (Peak)",
+            "calculation": "400M/86,400 ≈ 4,600 avg × 6x dinner peak",
+            "value": "~28,000 peak search/menu RPS"
+          },
+          {
+            "metric": "Courier GPS Telemetry RPS",
+            "calculation": "1M active couriers / 5s ping",
+            "value": "~200,000 GPS writes/sec"
+          },
+          {
+            "metric": "Menu Cache Footprint",
+            "calculation": "500k restaurants × 20 KB JSON menu",
+            "value": "~10 GB total (fits 100% in Redis!)"
+          }
+        ],
+        "summary": "All 500k restaurant menus fit in just 10 GB of Redis RAM! The true complexity is surviving 6x–8x dinner-rush surges cleanly while synchronizing 3 asynchronous actors (Customer, Kitchen, Courier) without stranded orders."
+      },
+      "step3ApiDesign": {
+        "authentication": "Role-scoped JWTs (`CUSTOMER`, `MERCHANT_POS`, `COURIER`).",
+        "idempotency": "Checkout (`POST /v1/orders`) requires `Idempotency-Key` tied to cart hash so double-taps during dinner-rush latency never charge or cook two identical meals.",
+        "endpoints": [
+          {
+            "method": "GET",
+            "path": "/api/v1/restaurants/search?lat=12.97&lng=77.59&radiusKm=5&cuisine=indian&sort=eta",
+            "purpose": "Geo-filtered restaurant search with live delivery ETA estimates",
+            "requestExample": "GET /api/v1/restaurants/search?lat=12.97&lng=77.59&radiusKm=5",
+            "responseExample": "{\n  \"restaurants\": [{\"id\": \"rest_551\", \"name\": \"Spice Route\", \"etaMin\": 28, \"rating\": 4.6, \"isOpen\": true}]\n}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/orders",
+            "purpose": "Validate cart prices, reserve/capture payment, and emit order to kitchen",
+            "requestExample": "{\n  \"restaurantId\": \"rest_551\",\n  \"items\": [{\"menuItemId\": \"mi_12\", \"qty\": 2, \"addons\": [\"extra_cheese\"]}],\n  \"deliveryAddressId\": \"addr_89\",\n  \"paymentToken\": \"tok_upi_992\"\n}",
+            "responseExample": "{\n  \"orderId\": \"ord_991823\",\n  \"status\": \"AWAITING_RESTAURANT\",\n  \"totalAmount\": 640.00,\n  \"estimatedDeliveryTime\": \"2026-12-08T20:18:00Z\"\n}"
+          }
+        ]
+      },
+      "step4DatabaseDesign": {
+        "selectionRationale": "CQRS separates read-heavy geo-search & menu browsing (Elasticsearch + Redis) from strongly consistent Order & Payment state (PostgreSQL), while Courier GPS lives in an in-memory H3 geospatial index.",
+        "engines": [
+          {
+            "engine": "Elasticsearch (Geo-Point Index)",
+            "role": "Restaurant & dish full-text + radius/polygon discovery",
+            "why": "Combines geo-distance filtering, open-now status, cuisine facets, and relevance ranking in one sub-30ms query."
+          },
+          {
+            "engine": "Redis Cluster",
+            "role": "Full menu cache (10 GB), shopping carts, live restaurant kitchen-load metrics",
+            "why": "Serves 28k menu reads/sec at <2ms and reflects instant out-of-stock item toggles."
+          },
+          {
+            "engine": "PostgreSQL (Sharded by City/Order)",
+            "role": "Authoritative Orders, immutable line-item price snapshots, Payment/Refund Ledger",
+            "why": "ACID guarantees for money movement and order state transitions."
+          }
+        ],
+        "schemaSql": "CREATE TABLE food_orders (\n  order_id           UUID PRIMARY KEY,\n  city_id            INT NOT NULL,\n  customer_id        UUID NOT NULL,\n  restaurant_id      UUID NOT NULL,\n  courier_id         UUID,\n  status             VARCHAR(30) NOT NULL,\n  items_snapshot     JSONB NOT NULL,   -- Immutable prices at purchase time\n  total_paise        BIGINT NOT NULL,\n  prep_ready_eta     TIMESTAMPTZ,\n  created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()\n);\nCREATE INDEX idx_orders_rest_active ON food_orders (restaurant_id, status) WHERE status IN ('AWAITING_RESTAURANT','PREPARING');",
+        "indexes": [
+          "Elasticsearch `geo_point` index on restaurant coordinates + `is_open` boolean filter.",
+          "Partial PostgreSQL index on active kitchen orders keeps merchant tablet queries instant."
+        ],
+        "partitioningStrategy": "Partition Order DB and Dispatch services by `city_id` / delivery zone.",
+        "replicationStrategy": "Multi-AZ PostgreSQL synchronous standby + Debezium CDC streaming restaurant/menu updates into Redis & Elasticsearch."
+      },
+      "step5HighLevelArchitecture": {
+        "overview": "Customer browsing hits Elasticsearch + Redis. Checkout runs a Saga coordinated by the Order Service (with Transactional Outbox -> Kafka) that notifies the Merchant Tablet, computes predicted Kitchen Prep Time (KPT), delays Courier Dispatch until `KPT - courier_travel_time` so the rider arrives right when food is boxed, and pushes live GPS/status updates over SSE/WebSockets.",
+        "components": [
+          {
+            "name": "Discovery & Menu Service",
+            "responsibility": "Geo-radius search (Elasticsearch) + cached menus (Redis) + live ETA enrichment.",
+            "communication": "REST + ES + Redis"
+          },
+          {
+            "name": "Order Orchestrator (Outbox -> Kafka)",
+            "responsibility": "Validates cart, captures payment, owns 3-actor state machine & auto-refund timeouts.",
+            "communication": "PostgreSQL + Kafka"
+          },
+          {
+            "name": "Merchant Tablet Gateway",
+            "responsibility": "Persistent WebSocket/FCM push to kitchen tablets for accept/reject & out-of-stock toggles.",
+            "communication": "WSS + Fallback Automated Voice Call"
+          },
+          {
+            "name": "Just-in-Time Courier Dispatcher",
+            "responsibility": "Matches & batches orders (2 nearby deliveries on 1 rider) timed to Kitchen Prep Time using H3 index.",
+            "communication": "Kafka + H3 Geo + gRPC"
+          }
+        ],
+        "architectureDiagramMermaid": "flowchart LR\n  CUST[Customer App] -->|Search/Menu| ES[(Elasticsearch + Redis Menus)]\n  CUST -->|Checkout| ORD[Order Service + Postgres]\n  ORD -->|Outbox Events| KAFKA[Kafka Order Bus]\n  KAFKA --> POS[Merchant POS Gateway]\n  KAFKA --> DISP[JIT Courier Dispatcher + H3]\n  KAFKA --> TRACK[Live Tracking SSE/WS] --> CUST\n  DISP --> COUR[Courier App]"
+      },
+      "step6DataFlow": {
+        "description": "Three-sided Just-in-Time synchronization preventing cold food and idle couriers.",
+        "steps": [
+          "1. Customer searches restaurants within 5 km; Elasticsearch filters open restaurants and enriches each card with live ML ETA (`Kitchen Prep Time + Travel Time`).",
+          "2. Customer checks out; Order Service validates fresh prices from Redis, authorizes/captures payment, writes Order + Outbox row in one ACID transaction.",
+          "3. Merchant Gateway pushes a loud alert to the restaurant's POS tablet; if unanswered in 3 minutes, an automated IVR phone call triggers, or the order auto-cancels and refunds.",
+          "4. Restaurant accepts and estimates 18-minute prep time; JIT Dispatcher schedules courier matching at T+10 minutes (when nearby couriers are ~8 minutes away), optionally batching a second nearby order.",
+          "5. Courier picks up sealed bag, streams GPS every 5s to H3 + Kafka, and Customer sees live scooter movement and status transitions until OTP/photo delivery confirmation."
+        ],
+        "sequenceDiagramMermaid": "sequenceDiagram\n  participant Cust as Customer\n  participant Ord as Order Service\n  participant Kit as Restaurant POS\n  participant Disp as JIT Courier Dispatch\n  participant Cour as Courier\n  Cust->>Ord: POST /orders (Idempotency-Key)\n  Ord->>Kit: Push New Order Alert\n  Kit-->>Ord: ACCEPT (Prep ETA = 18 min)\n  Ord-->>Cust: Status: PREPARING\n  Note over Disp: Wait until KPT - TravelTime\n  Disp->>Cour: Assign Pickup Offer\n  Cour-->>Ord: PICKED_UP -> DELIVERED\n  Ord-->>Cust: Live Tracking & Delivered"
+      },
+      "step7Scalability": {
+        "strategies": [
+          {
+            "dimension": "6x–8x Dinner Rush Spikes",
+            "approach": "Predictive Scheduled Pre-Scaling",
+            "detail": "Reactive CPU auto-scaling lags behind a 7:30 PM rush—pre-scale API/Search/Dispatch fleets 20 minutes before local lunch and dinner peaks per timezone."
+          },
+          {
+            "dimension": "Menu Cache Freshness",
+            "approach": "CDC Invalidation + Short TTL",
+            "detail": "When a kitchen marks 'Paneer Tikka Sold Out', CDC invalidates that single restaurant's Redis key in <200ms so checkout rejections stay rare."
+          },
+          {
+            "dimension": "Courier Utilization",
+            "approach": "Multi-Order Batching",
+            "detail": "Solve small-window (30s) vehicle-routing optimization within each H3 zone to batch compatible orders along the same route."
+          }
+        ]
+      },
+      "step8Reliability": {
+        "failureScenarios": [
+          {
+            "failure": "Restaurant tablet loses Wi-Fi during dinner rush",
+            "detection": "No ACK within 90s",
+            "mitigation": "Fallback to SMS + automated phone IVR call; auto-pause restaurant in Elasticsearch after 2 missed orders.",
+            "recovery": "Prevents customers waiting 40 minutes for an unacknowledged order."
+          },
+          {
+            "failure": "Assigned courier's bike breaks down after pickup",
+            "detection": "Courier SOS / stationary GPS anomaly",
+            "mitigation": "Support/automation triggers instant re-cook priority order + replacement courier + customer credit.",
+            "recovery": "Order state machine handles re-assignment cleanly."
+          },
+          {
+            "failure": "Rainstorm causes courier shortage in one neighborhood",
+            "detection": "H3 demand/supply ratio spikes",
+            "mitigation": "Gracefully shrink restaurant delivery radius (5km -> 2km) and raise ETA/surge rather than accepting unfulfillable orders.",
+            "recovery": "Protects SLA and prevents mass cancellations."
+          }
+        ]
+      },
+      "step9Tradeoffs": [
+        {
+          "decision": "Immediate Courier Dispatch vs Just-in-Time (KPT-Delayed) Dispatch",
+          "chosen": "Just-in-Time Dispatch aligned to Kitchen Prep Time",
+          "alternative": "Dispatch courier immediately on order placement",
+          "rationale": "Dispatching immediately wastes 15 minutes of courier idle time at the restaurant; JIT maximizes deliveries/hour while keeping food hot, trading reliance on accurate ML prep-time prediction."
+        },
+        {
+          "decision": "Auth-and-Capture vs Immediate Charge + Refund",
+          "chosen": "Pre-authorize (hold) card -> Capture on Restaurant Accept",
+          "alternative": "Capture immediately on click",
+          "rationale": "Avoids 5-day bank refund delays when a kitchen rejects an out-of-stock item, though UPI/wallet methods that lack holds require instant automated refund sagas."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        {
+          "question": "Why is calculating accurate Delivery ETA much harder in Food Delivery than in Uber?",
+          "strongAnswer": "Uber ETA is pure road travel time. Food Delivery ETA must predict Kitchen Prep Time (which varies wildly by restaurant queue depth, item complexity, and dine-in rush) PLUS courier assignment delay PLUS pickup parking PLUS delivery drop-off time."
+        },
+        {
+          "question": "How do you prevent a restaurant from getting flooded with 50 orders in 2 minutes during a flash promo?",
+          "strongAnswer": "Track per-restaurant active prep-queue load in Redis; once load exceeds kitchen capacity, automatically inflate displayed ETA or temporarily throttle/snooze the restaurant in search rankings."
+        }
+      ]
+    }
+  },
+  {
+    "id": "hld-ex-ecommerce",
+    "problemId": "hld-ecommerce-platform",
+    "slug": "ecommerce-platform",
+    "title": "E-Commerce Platform (Amazon / Flipkart)",
+    "subtitle": "CQRS catalog search, flash-sale atomic inventory reservation without overselling, checkout Saga & order fulfillment ledger",
+    "difficulty": "Hard",
+    "estimatedMinutes": 55,
+    "conceptsCovered": [
+      "CQRS Catalog Search",
+      "Flash-Sale Atomic Inventory",
+      "TTL Reservation Hold",
+      "Checkout Saga",
+      "Zero Overselling"
+    ],
+    "sortOrder": 7,
+    "walkthrough": {
+      "step1ProblemUnderstanding": {
+        "problemStatement": "Design a massive multi-seller e-commerce platform supporting millions of SKUs, fast faceted search, persistent shopping carts, zero-oversell flash sales (100k concurrent buyers chasing 1,000 units), and reliable payment + fulfillment orchestration.",
+        "functionalRequirements": [
+          "Browse & search millions of products by keyword, category, price, brand, and ratings.",
+          "View product detail pages (images, variants, reviews, real-time stock status).",
+          "Add/update persistent shopping cart across devices.",
+          "Checkout with atomic inventory reservation, payment capture, order confirmation, and cancellation/refunds."
+        ],
+        "nonFunctionalRequirements": [
+          "100:1 browse-to-checkout ratio; Search & PDP p99 < 150ms even during Black Friday / Big Billion Day.",
+          "Strict strong consistency on Inventory Reservation & Payment Ledger—ZERO overselling.",
+          "Eventual consistency (1–3s) acceptable for product catalog search updates and review counts."
+        ],
+        "scopeAndAssumptions": [
+          "50M DAU, 50M SKUs, 5M orders/day normal, spiking 20x during flash sales (e.g., 100k clicks/sec on 1 flagship phone SKU)."
+        ]
+      },
+      "step2CapacityEstimation": {
+        "assumptions": [
+          "50M DAU × 20 browse/search requests = 1B reads/day; 5M orders/day.",
+          "50M SKUs × 4 KB rich document = 200 GB catalog data."
+        ],
+        "metrics": [
+          {
+            "metric": "Browse / Search RPS (Avg / Sale Peak)",
+            "calculation": "1B / 86,400 ≈ 11,500 avg → 10x sale peak",
+            "value": "11.5k avg / ~115k peak RPS"
+          },
+          {
+            "metric": "Checkout RPS (Avg / Flash Sale Peak)",
+            "calculation": "5M / 86,400 ≈ 58 avg → 50x flash spike",
+            "value": "58 avg / ~3,000+ peak checkout/s"
+          },
+          {
+            "metric": "Product Catalog Storage",
+            "calculation": "50M SKUs × 4 KB",
+            "value": "~200 GB structured (+ ~100 TB images in S3/CDN)"
+          },
+          {
+            "metric": "5-Year Order Ledger",
+            "calculation": "5M/day × 1,825 × 2 KB",
+            "value": "~18 TB raw (~55 TB replicated)"
+          }
+        ],
+        "summary": "Catalog search is read-heavy and eventually consistent, while flash-sale checkout creates extreme single-row write contention on hot SKU inventory—demanding strict CQRS isolation plus atomic TTL inventory holds."
+      },
+      "step3ApiDesign": {
+        "authentication": "OAuth2 JWT; guest carts tracked via signed anonymous session cookie and merged upon login.",
+        "idempotency": "Checkout (`POST /v1/checkout/orders`) requires `Idempotency-Key` enforced via UNIQUE constraint in the Order DB.",
+        "endpoints": [
+          {
+            "method": "GET",
+            "path": "/api/v1/search?q=wireless+headphones&brand=sony&maxPrice=300&sort=relevance",
+            "purpose": "Faceted full-text product discovery via Elasticsearch",
+            "requestExample": "GET /api/v1/search?q=wireless+headphones&maxPrice=300",
+            "responseExample": "{\n  \"total\": 1842,\n  \"facets\": {\"brands\": [{\"Sony\": 42}, {\"Bose\": 19}]},\n  \"items\": [{\"skuId\": \"SKU-991\", \"title\": \"Sony WH-1000XM5\", \"price\": 279.00, \"inStock\": true}]\n}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/checkout/orders",
+            "purpose": "Atomically reserve inventory (10-min TTL), initiate payment Saga, and create order",
+            "requestExample": "{\n  \"cartId\": \"cart_7712\",\n  \"shippingAddressId\": \"addr_02\",\n  \"paymentMethodId\": \"pm_card_4242\"\n}",
+            "responseExample": "{\n  \"orderId\": \"ORD-2026-884120\",\n  \"status\": \"RESERVED_AWAITING_PAYMENT\",\n  \"reservationExpiresAt\": \"2026-12-08T18:55:00Z\",\n  \"paymentClientSecret\": \"pi_secret_xyz\"\n}"
+          }
+        ]
+      },
+      "step4DatabaseDesign": {
+        "selectionRationale": "Polyglot CQRS architecture: Document DB (MongoDB) owns polymorphic SKU attributes (shoes vs laptops have totally different specs); Elasticsearch powers faceted search; PostgreSQL owns strongly consistent Inventory, Reservations, Orders, and Payments; Redis caches hot PDPs, shopping carts, and handles atomic Lua flash-sale stock decrements.",
+        "engines": [
+          {
+            "engine": "MongoDB + Elasticsearch (CDC)",
+            "role": "Polymorphic Product Catalog & Faceted Search",
+            "why": "Flexible per-category attributes synced asynchronously to Elasticsearch for sub-50ms search."
+          },
+          {
+            "engine": "PostgreSQL (ACID) + Redis Lua (Flash Sales)",
+            "role": "Inventory Reservations, Orders, Payment Ledger",
+            "why": "Zero-oversell atomic stock checks (`WHERE available >= qty`) and durable order/reservation records."
+          },
+          {
+            "engine": "Redis Cluster / DynamoDB",
+            "role": "Shopping Carts & Hot PDP Cache",
+            "why": "High-availability AP cart writes and sub-millisecond product page reads."
+          }
+        ],
+        "schemaSql": "CREATE TABLE sku_inventory (\n  sku_id          VARCHAR(40) PRIMARY KEY,\n  warehouse_id    INT NOT NULL,\n  available_qty   INT NOT NULL CHECK (available_qty >= 0),\n  reserved_qty    INT NOT NULL DEFAULT 0 CHECK (reserved_qty >= 0),\n  version         BIGINT NOT NULL DEFAULT 0\n);\n\nCREATE TABLE inventory_reservations (\n  reservation_id  UUID PRIMARY KEY,\n  order_id        UUID NOT NULL UNIQUE,\n  sku_id          VARCHAR(40) NOT NULL,\n  qty             INT NOT NULL,\n  status          VARCHAR(20) NOT NULL, -- HELD, CONFIRMED, EXPIRED, RELEASED\n  expires_at      TIMESTAMPTZ NOT NULL\n);\nCREATE INDEX idx_res_expiry ON inventory_reservations (expires_at) WHERE status = 'HELD';",
+        "indexes": [
+          "Database `CHECK (available_qty >= 0)` acts as an unbreakable last line of defense against negative inventory.",
+          "Partial index on `expires_at WHERE status = 'HELD'` lets the Expiry Reaper release abandoned checkout holds in milliseconds."
+        ],
+        "partitioningStrategy": "Shard Orders by `customer_id` (or `order_id`), Inventory by `sku_id`; for mega flash-sale SKUs, split stock into N sub-buckets (`sku_1#0..#15`) or Redis Lua pre-gating.",
+        "replicationStrategy": "Multi-AZ synchronous standby on Inventory & Order PostgreSQL; multi-replica Elasticsearch clusters for browse/search."
+      },
+      "step5HighLevelArchitecture": {
+        "overview": "Browse traffic stays 100% isolated on CDN + Redis + Elasticsearch so a search spike can never slow Checkout. Checkout runs a durable Orchestrated Saga (Reserve Inventory with 10-min TTL -> Capture Payment -> Confirm Order & Deduct Stock -> Emit Fulfillment Event), with compensating release if payment fails or expires.",
+        "components": [
+          {
+            "name": "Catalog & Search Tier (CQRS)",
+            "responsibility": "Serves 115k/s browse & search reads from CDN, Redis, and Elasticsearch with zero touch on Checkout DB.",
+            "communication": "REST -> Redis / ES"
+          },
+          {
+            "name": "Inventory Service (TTL Holds + Flash Gate)",
+            "responsibility": "Executes atomic `available -= qty, reserved += qty` holds; uses Redis Lua atomic decrement for flash-sale SKUs.",
+            "communication": "gRPC + Postgres / Redis Lua"
+          },
+          {
+            "name": "Checkout Saga Orchestrator",
+            "responsibility": "Coordinates Inventory Hold -> Payment Gateway -> Order Confirmation + Compensation on decline/timeout.",
+            "communication": "Temporal / Kafka Outbox"
+          },
+          {
+            "name": "Reservation Reaper & Fulfillment Workers",
+            "responsibility": "Releases expired `HELD` reservations after 10 minutes and notifies warehouse WMS on confirmed orders.",
+            "communication": "Scheduled Sweeper + Kafka"
+          }
+        ],
+        "architectureDiagramMermaid": "flowchart TD\n  BROWSE[Browse / Search Traffic] --> CDN[CDN + Redis PDP Cache + Elasticsearch]\n  BUY[Checkout Traffic] --> ORCH[Checkout Saga Orchestrator]\n  ORCH -->|1. Atomic 10m Hold| INV[Inventory Service<br/>Redis Flash Gate + Postgres ACID]\n  ORCH -->|2. Idempotent Charge| PAY[Payment Service]\n  ORCH -->|3. Outbox Event| KAFKA[Kafka: OrderConfirmed]\n  KAFKA --> WMS[Warehouse Fulfillment]\n  KAFKA --> NOTIF[Email / SMS Confirmation]"
+      },
+      "step6DataFlow": {
+        "description": "Zero-oversell checkout flow using short-lived inventory reservations and Saga compensation.",
+        "steps": [
+          "1. Customer clicks 'Place Order'; Checkout Orchestrator validates idempotency key and re-verifies live price from Catalog Service.",
+          "2. Inventory Service runs an atomic SQL update (`UPDATE sku_inventory SET available_qty = available_qty - :q, reserved_qty = reserved_qty + :q WHERE sku_id = :id AND available_qty >= :q`) and inserts a 10-minute `HELD` reservation.",
+          "3. For flash-sale SKUs (100k clicks/s on 1,000 units), a Redis Lua script atomically decrements a pre-loaded stock counter in <0.2ms, rejecting the 99,000 losing clicks instantly before they ever touch PostgreSQL!",
+          "4. Checkout invokes Payment Service with the order's `Idempotency-Key`; if payment succeeds, reservation transitions `HELD -> CONFIRMED`, `reserved_qty` decrements, and `OrderConfirmed` publishes via Outbox to Fulfillment.",
+          "5. If payment declines or the user abandons 3DS verification for 10 minutes, Saga compensation / Expiry Reaper atomically restores `available_qty`."
+        ],
+        "sequenceDiagramMermaid": "sequenceDiagram\n  participant User\n  participant Orch as Checkout Saga\n  participant Inv as Inventory (Redis/PG)\n  participant Pay as Payment Gateway\n  User->>Orch: POST /checkout/orders (Idempotency-Key)\n  Orch->>Inv: Reserve SKU qty=1 (10m TTL)\n  Inv-->>Orch: HELD (available >= 0 guaranteed)\n  Orch->>Pay: Charge $279 (Idempotency-Key)\n  alt Payment Succeeds\n    Pay-->>Orch: CAPTURED\n    Orch->>Inv: Confirm Reservation\n    Orch-->>User: 201 Order Confirmed\n  else Payment Declined\n    Pay-->>Orch: FAILED\n    Orch->>Inv: Compensate: Release Hold\n    Orch-->>User: 402 Payment Failed (Stock Restored)\n  end"
+      },
+      "step7Scalability": {
+        "strategies": [
+          {
+            "dimension": "Flash Sale Hot-Row Contention",
+            "approach": "Redis Lua Atomic Gate + Virtual Waiting Room",
+            "detail": "One PostgreSQL row tops out at ~1,000 updates/sec under lock contention; Redis Lua handles 100k+ atomic decrements/sec in RAM, passing only the 1,000 winners through to PostgreSQL checkout."
+          },
+          {
+            "dimension": "Browse vs Checkout Isolation",
+            "approach": "Physical Bulkhead & CQRS",
+            "detail": "Separate clusters and databases guarantee a viral homepage traffic spike cannot degrade Checkout conversion."
+          },
+          {
+            "dimension": "Multi-Warehouse Stock",
+            "approach": "Geo-Aware Warehouse Routing",
+            "detail": "Allocate inventory from the nearest warehouse with stock to minimize shipping cost and delivery days."
+          }
+        ]
+      },
+      "step8Reliability": {
+        "failureScenarios": [
+          {
+            "failure": "User closes browser mid-3DS payment leaving stock locked",
+            "detection": "10-minute reservation TTL expires",
+            "mitigation": "Expiry Reaper atomically transitions `HELD -> EXPIRED` and restores `available_qty`.",
+            "recovery": "Stock never leaks permanently; if late payment webhook arrives after expiry, auto-refund or trigger backorder workflow."
+          },
+          {
+            "failure": "Elasticsearch search cluster degrades during Big Sale",
+            "detection": "Circuit breaker trips",
+            "mitigation": "Serve pre-cached category/bestseller pages from CDN & Redis; Checkout remains 100% healthy.",
+            "recovery": "Rebuild ES indices asynchronously from MongoDB CDC."
+          },
+          {
+            "failure": "Payment webhook arrives twice",
+            "detection": "Duplicate webhook event ID",
+            "mitigation": "Idempotent order state machine ignores already-`CONFIRMED` transition.",
+            "recovery": "Zero duplicate shipments."
+          }
+        ]
+      },
+      "step9Tradeoffs": [
+        {
+          "decision": "Reserve on Add-to-Cart vs Reserve on Checkout",
+          "chosen": "Reserve on Checkout (with 10-minute TTL)",
+          "alternative": "Reserve immediately when user clicks Add-to-Cart",
+          "rationale": "Reserving on Add-to-Cart allows bots or window-shoppers to lock out 100% of inventory without buying; reserving at Checkout protects real buyers during payment without hoarding."
+        },
+        {
+          "decision": "Pessimistic DB Lock vs Redis Lua Pre-Gate for Flash Sales",
+          "chosen": "PostgreSQL atomic conditional update normally + Redis Lua gate for flash-sale SKUs",
+          "alternative": "PostgreSQL row locks for everything",
+          "rationale": "PostgreSQL is simpler and strongly durable for normal SKUs, while Redis Lua absorbs 100x flash-sale contention without DB lock pileups."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        {
+          "question": "What happens if a late payment-captured webhook arrives 10 seconds AFTER the reservation reaper expired the hold and sold the last unit to someone else?",
+          "strongAnswer": "Never silently drop the user's money! Check reservation status inside an ACID transaction when processing the webhook: if `EXPIRED` and no replacement stock exists, automatically initiate a full idempotent refund and notify the customer with an apology voucher."
+        },
+        {
+          "question": "Why should product reviews and 'Also Bought' recommendations be loaded via independent non-blocking calls?",
+          "strongAnswer": "Bulkhead isolation ensures that if Reviews or Recommendations slow down, the core Product Page and 'Buy Now' button still render in <150ms."
+        }
+      ]
+    }
+  },
+  {
+    "id": "hld-ex-notification",
+    "problemId": "hld-notification-platform",
+    "slug": "notification-system",
+    "title": "Multi-Channel Notification System",
+    "subtitle": "Priority-isolated OTP/transactional vs bulk marketing queues across Email, SMS & Push with deduplication, user preferences & DLQ",
+    "difficulty": "Medium",
+    "estimatedMinutes": 45,
+    "conceptsCovered": [
+      "Priority Queue Isolation",
+      "Multi-Channel Routing (Email/SMS/Push)",
+      "Deduplication Guard",
+      "Rate Throttling & Quiet Hours",
+      "Provider Failover & DLQ"
+    ],
+    "sortOrder": 8,
+    "walkthrough": {
+      "step1ProblemUnderstanding": {
+        "problemStatement": "Design a reliable, multi-channel enterprise notification platform delivering billions of Email, SMS, Mobile Push (APNs/FCM), and In-App alerts while guaranteeing sub-2-second delivery for critical OTPs even during massive promotional blasts.",
+        "functionalRequirements": [
+          "Multi-channel delivery: Email (SES/SendGrid), SMS (Twilio/Vonage), Push (APNs/FCM), and In-App feed.",
+          "Priority tiers: P0 Critical (OTP, fraud alerts, payment receipts), P1 Transactional (order updates), P2 Bulk Marketing.",
+          "User preferences (opt-out per channel/category), Quiet Hours (DND), and frequency capping (max 3 promos/day).",
+          "Template management with localization, delivery status tracking, and automatic vendor failover."
+        ],
+        "nonFunctionalRequirements": [
+          "P0 OTP end-to-end delivery < 2–3 seconds p99—strictly isolated from P2 marketing queue backlogs.",
+          "At-least-once delivery with strict deduplication so retries never spam a user 5 times.",
+          "Graceful rate limiting respecting third-party provider quotas (e.g., Twilio/SES TPS caps)."
+        ],
+        "scopeAndAssumptions": [
+          "50M users, 500M notifications/day (50M P0 OTP/Security, 150M P1 Transactional, 300M P2 Marketing bursts)."
+        ]
+      },
+      "step2CapacityEstimation": {
+        "assumptions": [
+          "500M notifications/day; marketing blasts can enqueue 10M messages in 60 seconds!",
+          "Average notification log record = 500 bytes (retained 90 days hot)."
+        ],
+        "metrics": [
+          {
+            "metric": "Average Dispatch Rate",
+            "calculation": "500M / 86,400",
+            "value": "~5,800 notifications/sec"
+          },
+          {
+            "metric": "Peak Burst Ingestion (Promo Blast)",
+            "calculation": "10M campaign queued in 60s + P0/P1 traffic",
+            "value": "~170,000 events/sec burst into Kafka"
+          },
+          {
+            "metric": "90-Day Audit Log Storage",
+            "calculation": "500M/day × 90d × 500 B",
+            "value": "~22.5 TB raw (partitioned by day)"
+          },
+          {
+            "metric": "Dedup + Preference Cache RAM",
+            "calculation": "50M users × 200 B prefs + 24h dedup keys",
+            "value": "~30 GB Redis Cluster"
+          }
+        ],
+        "summary": "A 10M-user marketing blast can flood queues with 170k events/sec; strict topic/worker isolation between P0 Critical and P2 Bulk is mandatory so OTPs never sit behind promotional emails."
+      },
+      "step3ApiDesign": {
+        "authentication": "Internal mTLS + Service API Token with per-caller tenant rate limits.",
+        "idempotency": "Mandatory `idempotency_key` (e.g., `order_9918_shipped_sms`) prevents upstream service retries from spamming users.",
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/api/v1/notifications/send",
+            "purpose": "Enqueue a single or multi-channel notification with priority and template variables",
+            "requestExample": "{\n  \"idempotencyKey\": \"otp-login-u42-8812\",\n  \"userId\": \"u42\",\n  \"priority\": \"P0_CRITICAL\",\n  \"channels\": [\"SMS\", \"EMAIL\"],\n  \"templateId\": \"login_otp_v2\",\n  \"params\": {\"otp\": \"482910\", \"expiresMin\": 5}\n}",
+            "responseExample": "{\n  \"notificationId\": \"ntf_991823\",\n  \"status\": \"ACCEPTED\",\n  \"channelsAccepted\": [\"SMS\", \"EMAIL\"]\n}"
+          },
+          {
+            "method": "PUT",
+            "path": "/api/v1/users/{userId}/notification-preferences",
+            "purpose": "Update opt-in/out channels, quiet hours, and timezone",
+            "requestExample": "{\n  \"marketingEmail\": false,\n  \"quietHours\": {\"start\": \"22:00\", \"end\": \"08:00\", \"tz\": \"Asia/Kolkata\"}\n}",
+            "responseExample": "{\n  \"updated\": true\n}"
+          }
+        ]
+      },
+      "step4DatabaseDesign": {
+        "selectionRationale": "PostgreSQL stores user preferences and versioned templates (cached heavily in Redis); Redis handles sub-millisecond deduplication (`SET NX EX 86400`) and per-user frequency caps; Cassandra/ClickHouse (or time-partitioned PostgreSQL) stores append-only delivery audit logs.",
+        "engines": [
+          {
+            "engine": "Redis Cluster",
+            "role": "Deduplication keys, preference cache, per-user rate caps, vendor circuit state",
+            "why": "Sub-ms atomic `SET NX` dedup and sliding-window frequency capping before hitting external providers."
+          },
+          {
+            "engine": "PostgreSQL",
+            "role": "User notification preferences, device push tokens, versioned templates",
+            "why": "ACID updates for opt-outs (regulatory CAN-SPAM / GDPR compliance)."
+          },
+          {
+            "engine": "Cassandra / Time-Partitioned Logs",
+            "role": "Delivery status history (`QUEUED -> SENT -> DELIVERED / BOUNCED`)",
+            "why": "High-throughput append writes with cheap 90-day TTL partition drops."
+          }
+        ],
+        "schemaSql": "CREATE TABLE notification_preferences (\n  user_id          UUID PRIMARY KEY,\n  email_opt_in     BOOLEAN NOT NULL DEFAULT TRUE,\n  sms_opt_in       BOOLEAN NOT NULL DEFAULT TRUE,\n  push_opt_in      BOOLEAN NOT NULL DEFAULT TRUE,\n  marketing_opt_in BOOLEAN NOT NULL DEFAULT TRUE,\n  quiet_start      TIME,\n  quiet_end        TIME,\n  timezone         VARCHAR(64) NOT NULL DEFAULT 'UTC',\n  updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()\n);\n\nCREATE TABLE device_tokens (\n  token_id    UUID PRIMARY KEY,\n  user_id     UUID NOT NULL,\n  platform    VARCHAR(10) NOT NULL, -- IOS, ANDROID, WEB\n  push_token  TEXT NOT NULL UNIQUE,\n  active      BOOLEAN NOT NULL DEFAULT TRUE\n);",
+        "indexes": [
+          "Index on `device_tokens(user_id) WHERE active = TRUE` for fast push fan-out.",
+          "Redis key `dedup:{idempotencyKey}` with 24h TTL prevents duplicate sends across retries."
+        ],
+        "partitioningStrategy": "Kafka topics strictly separated by `(priority, channel)`: `notif.p0.sms`, `notif.p0.email`, `notif.p2.email`, `notif.p2.push`.",
+        "replicationStrategy": "Kafka RF=3 (`min.insync.replicas=2`) so no accepted OTP/receipt is dropped on broker crash."
+      },
+      "step5HighLevelArchitecture": {
+        "overview": "Notification API validates schema, checks Redis deduplication, enforces user opt-outs/quiet hours (bypassing quiet hours for P0 OTPs), renders templates, and routes into strictly isolated **Priority × Channel Kafka Topics**. Dedicated worker pools consume each channel topic with provider rate limiters, multi-vendor failover (e.g., Twilio -> Vonage), tiered retry topics, and DLQ.",
+        "components": [
+          {
+            "name": "Notification Ingestion & Policy Guard",
+            "responsibility": "Validates idempotency, checks preferences/quiet hours/frequency caps, resolves localized templates.",
+            "communication": "REST / gRPC + Redis"
+          },
+          {
+            "name": "Priority-Isolated Kafka Topics",
+            "responsibility": "Physically separates `p0.sms` (OTPs) from `p2.email` (10M marketing promos) so queues never starve P0.",
+            "communication": "Kafka"
+          },
+          {
+            "name": "Channel Dispatcher Fleets (SMS / Email / Push)",
+            "responsibility": "Applies vendor TPS throttling, calls primary vendor (Twilio/SES/FCM), fails over to backup vendor on 5xx.",
+            "communication": "HTTPS + Circuit Breakers"
+          },
+          {
+            "name": "Webhook Callback & DLQ Processor",
+            "responsibility": "Ingests provider delivery/bounce webhooks, deactivates invalid push tokens, alerts on DLQ spikes.",
+            "communication": "HTTPS Webhooks -> Kafka -> Log Store"
+          }
+        ],
+        "architectureDiagramMermaid": "flowchart LR\n  CALL[Upstream Services] --> API[Notification API<br/>Dedup + Prefs + Quiet Hours]\n  API -->|P0 Critical| QP0[Kafka: P0 OTP Topics]\n  API -->|P2 Bulk| QP2[Kafka: P2 Marketing Topics]\n  QP0 --> WSMS[SMS Workers<br/>Twilio -> Fallback Vonage]\n  QP2 --> WMAIL[Email Workers<br/>SES -> Fallback SendGrid]\n  QP2 --> WPUSH[Push Workers<br/>APNs / FCM]\n  WSMS -.->|Failed| DLQ[Retry Topics & DLQ]"
+      },
+      "step6DataFlow": {
+        "description": "End-to-end delivery path of a P0 OTP versus a P2 promotional alert.",
+        "steps": [
+          "1. Auth Service sends `POST /v1/notifications/send` with `priority=P0_CRITICAL` and `idempotencyKey`.",
+          "2. Policy Guard checks `SET dedup:{key} 1 NX EX 86400` in Redis (drops duplicates), verifies user isn't suspended, bypasses quiet hours because priority is P0, and publishes to `notif.p0.sms`.",
+          "3. Dedicated P0 SMS Worker immediately pulls the message, renders the localized template, checks Twilio's circuit breaker, and calls Twilio API.",
+          "4. If Twilio returns 503 or times out (>1.5s), Worker fails over immediately to secondary vendor Vonage so the user gets their OTP within 2 seconds.",
+          "5. Provider sends async delivery callback webhook; Callback Service updates delivery status in the Audit Log store and auto-disables bounced emails or unregistered APNs tokens."
+        ],
+        "sequenceDiagramMermaid": "sequenceDiagram\n  participant Auth as Auth Service\n  participant Guard as Policy & Dedup Guard\n  participant QP0 as Kafka P0 SMS\n  participant Worker as P0 SMS Worker\n  participant Twilio as Primary SMS (Twilio)\n  participant Vonage as Backup SMS (Vonage)\n  Auth->>Guard: Send OTP (P0, Key=K1)\n  Guard->>QP0: Publish (Dedup OK)\n  QP0->>Worker: Consume Immediately\n  Worker->>Twilio: Send SMS\n  Twilio-->>Worker: 503 Timeout!\n  Worker->>Vonage: Automatic Failover Send SMS\n  Vonage-->>Worker: 200 Delivered"
+      },
+      "step7Scalability": {
+        "strategies": [
+          {
+            "dimension": "Zero Starvation for OTPs",
+            "approach": "Physical Queue & Worker Isolation",
+            "detail": "Separate Kafka topics and auto-scaling worker groups for P0 vs P1 vs P2 guarantee a 10M-email campaign never delays a single login OTP."
+          },
+          {
+            "dimension": "Provider Quota Protection",
+            "approach": "Token-Bucket Egress Rate Limiter",
+            "detail": "Throttle outgoing worker calls to match vendor TPS caps (e.g., 500 SMS/sec) so vendors don't HTTP-429-ban our account."
+          },
+          {
+            "dimension": "Quiet Hours Scheduling",
+            "approach": "Time-Bucketed Delay Queue",
+            "detail": "Non-urgent P2 notifications triggered at 2 AM local time are parked in an hourly scheduled bucket (`release_at = 08:00 local`) instead of dropped or waking users."
+          }
+        ]
+      },
+      "step8Reliability": {
+        "failureScenarios": [
+          {
+            "failure": "Primary SMS provider regional outage",
+            "detection": "Health monitor / error rate > 10% over 30s",
+            "mitigation": "Weighted multi-vendor router shifts 100% of traffic to backup vendor automatically.",
+            "recovery": "Gradual canary probe restores primary once healthy."
+          },
+          {
+            "failure": "Stale/invalid push tokens (uninstalled apps)",
+            "detection": "FCM `NotRegistered` / APNs `410 Unregistered` response",
+            "mitigation": "Immediately mark token `active=FALSE` in DB so future blasts don't waste quota.",
+            "recovery": "Clean token hygiene preserves high provider reputation."
+          },
+          {
+            "failure": "OTP retries after 10 minutes",
+            "detection": "Message age exceeds `expires_at` TTL",
+            "mitigation": "Worker checks message TTL before sending—never deliver a stale 15-minute-old OTP!",
+            "recovery": "Drops expired ephemeral alerts cleanly."
+          }
+        ]
+      },
+      "step9Tradeoffs": [
+        {
+          "decision": "Single Priority Queue vs Separate Topics per Priority×Channel",
+          "chosen": "Separate Kafka Topics per Priority × Channel",
+          "alternative": "Single Kafka topic with priority header",
+          "rationale": "Kafka partitions are strict FIFO—a single topic cannot jump P0 OTPs ahead of 5M queued P2 marketing messages. Separate topics guarantee instant P0 delivery."
+        },
+        {
+          "decision": "Render Template at Ingestion vs at Worker",
+          "chosen": "Render at Worker (passing template_id + params)",
+          "alternative": "Pre-render huge HTML bodies into Kafka",
+          "rationale": "Keeps Kafka payloads tiny (200 B vs 50 KB HTML), allows instant typo fixes in templates, and defers rendering CPU to horizontally scaled workers."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        {
+          "question": "Why must OTP notifications carry a short message TTL inside the payload?",
+          "strongAnswer": "If a downstream SMS outage resolves 30 minutes later, delivering thousands of expired 5-minute OTPs confuses users and wastes SMS spend. Workers check `now > msg.expiresAt` and discard expired P0 alerts before calling vendors."
+        },
+        {
+          "question": "How do you prevent a buggy upstream microservice loop from spamming 10,000 alerts to one user?",
+          "strongAnswer": "Combine `idempotencyKey` deduplication with a per-user sliding-window frequency cap in Redis (e.g., max 5 P1/P2 notifications per user per hour) plus per-caller service rate limits."
+        }
+      ]
+    }
+  }
+]

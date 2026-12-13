@@ -1,0 +1,5 @@
+org.springframework.boot.env.EnvironmentPostProcessor=\
+com.interviewpilot.config.DotenvEnvironmentPostProcessor
+
+org.springframework.boot.diagnostics.FailureAnalyzer=\
+com.interviewpilot.config.DatabaseStartupFailureAnalyzer

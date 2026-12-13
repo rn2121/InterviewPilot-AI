@@ -22,7 +22,7 @@ public class EntitlementController {
         this.entitlementService = entitlementService;
     }
 
-    @GetMapping
+    @GetMapping({"", "/me"})
     public ResponseEntity<ApiResponse<List<EntitlementView>>> myEntitlements() {
         return ResponseEntity.ok(ApiResponse.ok(
                 entitlementService.listUserEntitlements(SecurityUtils.currentUserId()),

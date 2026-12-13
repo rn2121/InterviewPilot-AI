@@ -46,6 +46,7 @@ public class Judge0DriverHarness {
 
     private String wrapJava(String problemId, String userCode) {
         String sanitized = userCode
+                .replaceAll("(?m)^\\s*package\\s+[\\w.]+\\s*;\\s*$", "")
                 .replaceAll("\\bpublic\\s+class\\s+Solution\\b", "class Solution")
                 .replaceAll("\\bpublic\\s+class\\s+LRUCache\\b", "class LRUCache");
 
@@ -152,7 +153,21 @@ public class Judge0DriverHarness {
                         int[] h = parseIntArray(nextNonEmpty(br), n);
                         System.out.println(new Solution().trap(h));
                     """;
-            default -> "";
+            default -> {
+                if (sanitized.contains("solve(")) {
+                    yield """
+                            StringBuilder __all = new StringBuilder();
+                            String __ln;
+                            while ((__ln = br.readLine()) != null) {
+                                if (__all.length() > 0) __all.append('\\n');
+                                __all.append(__ln);
+                            }
+                            Object __res = new Solution().solve(__all.toString());
+                            System.out.println(__res == null ? "" : String.valueOf(__res));
+                        """;
+                }
+                yield "";
+            }
         };
 
         if (mainBody.isEmpty()) return userCode;
@@ -337,7 +352,17 @@ public class Judge0DriverHarness {
                         __n = int(__lines[0]); __h = list(map(int, __lines[1].split()))[:__n]
                         print(__ip_resolve("trap")(__h))
                     """;
-            default -> "";
+            default -> {
+                if (userCode.contains("def solve(")) {
+                    yield """
+                            __raw = __ip_sys.stdin.read()
+                            __ans = __ip_resolve("solve")(__raw)
+                            if __ans is not None:
+                                print(__ans)
+                        """;
+                }
+                yield "";
+            }
         };
 
         if (body.isEmpty()) return userCode;
@@ -345,7 +370,10 @@ public class Judge0DriverHarness {
     }
 
     private String wrapJavaScript(String problemId, String userCode, boolean isTypeScript) {
-        String fsDecl = isTypeScript ? "import * as __ipFs from 'fs';\n" : "const __ipFs = require('fs');\n";
+        String fsDecl = isTypeScript ? "import * as __ipFs from 'node:fs';\n" : "const __ipFs = require('fs');\n";
+        String cleanedCode = isTypeScript
+                ? userCode.replaceAll("(?m)^\\s*export\\s+(default\\s+)?(?=function|class|const|let|var)", "")
+                : userCode;
         String body = switch (problemId) {
             case "dsa-1" -> """
                       const __n = parseInt(__lines[0], 10);
@@ -401,10 +429,18 @@ public class Judge0DriverHarness {
                       const __n = parseInt(__lines[0], 10);
                       console.log(trap(__lines[1].split(/\\s+/).slice(0, __n).map(Number)));
                     """;
-            default -> "";
+            default -> {
+                if (cleanedCode.contains("function solve(") || cleanedCode.contains("solve =")) {
+                    yield """
+                      const __ans = solve(__raw);
+                      if (__ans !== undefined && __ans !== null) console.log(String(__ans));
+                    """;
+                }
+                yield "";
+            }
         };
 
-        if (body.isEmpty()) return userCode;
+        if (body.isEmpty()) return cleanedCode;
         String wrapper = """
                 (() => {
                   const __raw = __ipFs.readFileSync(0, 'utf8');
@@ -420,6 +456,6 @@ public class Judge0DriverHarness {
                     .replace("const __iv = [];", "const __iv: number[][] = [];")
                     .replace("const __pre = [];", "const __pre: number[][] = [];");
         }
-        return fsDecl + "\n" + userCode + "\n\n" + wrapper;
+        return fsDecl + "\n" + cleanedCode + "\n\n" + wrapper;
     }
 }

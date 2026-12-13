@@ -1,0 +1,714 @@
+[
+  {
+    "id": "contest-story-01",
+    "problemNumber": 901,
+    "title": "OmniCart Warehouse Inventory Sync",
+    "slug": "omnicart-warehouse-inventory-sync",
+    "difficulty": "Easy",
+    "topics": [
+      "Arrays",
+      "Greedy Algorithms"
+    ],
+    "subtopic": "Contest Story",
+    "companies": [
+      "Amazon",
+      "Flipkart",
+      "Uber"
+    ],
+    "acceptanceRate": 62.5,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "OmniCart operates a high-velocity fulfillment warehouse that receives a stream of `N` chronological hourly inventory events. Each integer `delta[i]` is either positive (a supplier restock arriving at dock A) or negative (an outbound shipment dispatched to customers). Because dispatch tickets cannot be fulfilled if stock drops below zero, operations must pre-position the **minimum non-negative initial buffer stock `B >= 0`** before hour 1 so that the live inventory count remains `>= 0` after every single event.\n\nCompute two values: the minimum initial buffer stock `B`, and the peak inventory level reached at any point (including before hour 1 and after every hourly event) when starting with buffer `B`.\n\n**Input Format**\nLine 1: Integer `N` (number of hourly inventory events).\nLine 2: `N` space-separated integers `delta[0..N-1]`.\n\n**Output Format**\nTwo space-separated integers: `minBuffer peakStock`.",
+    "constraints": [
+      "1 <= N <= 2 * 10^5",
+      "-10^9 <= delta[i] <= 10^9",
+      "Use 64-bit integers to avoid overflow"
+    ],
+    "examples": [
+      {
+        "input": "5\n-4 6 -3 -5 8",
+        "output": "6 8",
+        "explanation": "Starting from 0, running net deltas are -4, +2, -1, -6, +2. The lowest dip is -6, so we need initial buffer B = 6. Starting with 6, stock levels are [6, 2, 8, 5, 0, 8], peaking at 8."
+      },
+      {
+        "input": "4\n3 5 -2 4",
+        "output": "0 10",
+        "explanation": "Net inventory never dips below 0 (levels: 0, 3, 8, 6, 10), so B = 0 and peakStock = 10."
+      }
+    ],
+    "hints": [
+      "Track the cumulative sum `prefix` starting from 0, along with `minPrefix` and `maxPrefix` (both initialized to 0).",
+      "The minimum buffer needed is `-minPrefix`, and shifting every stock level up by `B` means `peakStock = maxPrefix + B`.",
+      "Key insight: maintain the Contest Story invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "Maintain 64-bit `prefix = 0`, `minPrefix = 0`, and `maxPrefix = 0`. For each `d` in `delta`, set `prefix += d`, `minPrefix = min(minPrefix, prefix)`, `maxPrefix = max(maxPrefix, prefix)`. Then `minBuffer = -minPrefix` and `peakStock = maxPrefix + minBuffer`. Runs in O(N) time and O(1) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "contest-story-01-tc-1",
+        "input": "5\n-4 6 -3 -5 8",
+        "expectedOutput": "6 8",
+        "explanation": "Deep mid-shift dip followed by large restock",
+        "hidden": false
+      },
+      {
+        "id": "contest-story-01-tc-2",
+        "input": "4\n3 5 -2 4",
+        "expectedOutput": "0 10",
+        "explanation": "No initial buffer required",
+        "hidden": false
+      },
+      {
+        "id": "contest-story-01-tc-3",
+        "input": "3\n-5 -5 -5",
+        "expectedOutput": "15 15",
+        "explanation": "Strictly outgoing shipments; peak is initial buffer",
+        "hidden": true
+      },
+      {
+        "id": "contest-story-01-tc-4",
+        "input": "6\n2 -7 4 -3 10 -2",
+        "expectedOutput": "5 11",
+        "explanation": "Fluctuating restocks and shipments",
+        "hidden": true
+      },
+      {
+        "id": "contest-story-01-tc-5",
+        "input": "1\n0",
+        "expectedOutput": "0 0",
+        "explanation": "Zero-delta single event edge case",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `5`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `6 8`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for OmniCart Warehouse Inventory Sync.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 15,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — OmniCart Warehouse Inventory Sync\n\n**Core Pattern:** Arrays, Greedy Algorithms (Contest Story)\n\n#### Intuition & Algorithm\nMaintain 64-bit `prefix = 0`, `minPrefix = 0`, and `maxPrefix = 0`. For each `d` in `delta`, set `prefix += d`, `minPrefix = min(minPrefix, prefix)`, `maxPrefix = max(maxPrefix, prefix)`. Then `minBuffer = -minPrefix` and `peakStock = maxPrefix + minBuffer`. Runs in O(N) time and O(1) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Contest Story technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for OmniCart Warehouse Inventory Sync and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "contest-story-02",
+    "problemNumber": 902,
+    "title": "StreamPulse Continuous Watch Session",
+    "slug": "streampulse-continuous-watch-session",
+    "difficulty": "Medium",
+    "topics": [
+      "Sliding Window",
+      "Hashing",
+      "Arrays"
+    ],
+    "subtopic": "Contest Story",
+    "companies": [
+      "Netflix",
+      "YouTube",
+      "Hotstar"
+    ],
+    "acceptanceRate": 48.0,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(K)",
+    "description": "StreamPulse ingests minute-by-minute telemetry for a viewer's watch history as an array of `N` integers. Each positive integer `events[i] >= 1` represents the content genre ID watched during minute `i`, whereas `-1` marks an unrecoverable playback outage that breaks the viewing session.\n\nTo evaluate viewer engagement, the analytics team wants the length (in minutes) of the **longest contiguous watch segment** that contains **no `-1` outages** and at most **`K` distinct genres**.\n\n**Input Format**\nLine 1: Two integers `N` and `K`.\nLine 2: `N` space-separated integers `events[0..N-1]`.\n\n**Output Format**\nA single integer representing the maximum continuous watch session length.",
+    "constraints": [
+      "1 <= N <= 2 * 10^5",
+      "0 <= K <= N",
+      "events[i] == -1 or 1 <= events[i] <= 10^9"
+    ],
+    "examples": [
+      {
+        "input": "9 2\n1 2 1 3 -1 2 2 4 2",
+        "output": "4",
+        "explanation": "The outage at index 4 splits the stream into [1,2,1,3] (best with <=2 genres is [1,2,1], length 3) and [2,2,4,2] (genres {2,4}, length 4)."
+      },
+      {
+        "input": "6 1\n5 5 -1 5 5 5",
+        "output": "3",
+        "explanation": "With K=1 and outages excluded, the longest continuous single-genre segment is [5,5,5] of length 3."
+      }
+    ],
+    "hints": [
+      "Treat `-1` as a hard barrier: whenever `events[r] == -1`, clear your frequency map and reset `left = r + 1`.",
+      "Between barriers, maintain a standard variable sliding window tracking genre frequencies and shrinking `left` while `map.size() > K`.",
+      "Key insight: maintain the Contest Story invariant in a single pass or structured traversal to achieve O(N) time and O(K) space."
+    ],
+    "approachSummary": "If `K == 0`, return `0`. Scan `r` from `0` to `N-1`: if `events[r] == -1`, clear the frequency map and set `l = r + 1`. Otherwise increment `freq[events[r]]`, shrink `l` while `freq.size() > K`, and update `best = max(best, r - l + 1)`. O(N) time and O(K) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "contest-story-02-tc-1",
+        "input": "9 2\n1 2 1 3 -1 2 2 4 2",
+        "expectedOutput": "4",
+        "explanation": "Second segment yields length 4",
+        "hidden": false
+      },
+      {
+        "id": "contest-story-02-tc-2",
+        "input": "6 1\n5 5 -1 5 5 5",
+        "expectedOutput": "3",
+        "explanation": "Single-genre session split by outage",
+        "hidden": false
+      },
+      {
+        "id": "contest-story-02-tc-3",
+        "input": "4 2\n-1 -1 -1 -1",
+        "expectedOutput": "0",
+        "explanation": "All outages",
+        "hidden": true
+      },
+      {
+        "id": "contest-story-02-tc-4",
+        "input": "8 3\n1 2 3 4 2 3 2 1",
+        "expectedOutput": "6",
+        "explanation": "Window [2,3,4,2,3,2] has 3 distinct genres",
+        "hidden": true
+      },
+      {
+        "id": "contest-story-02-tc-5",
+        "input": "5 0\n1 2 3 4 5",
+        "expectedOutput": "0",
+        "explanation": "K = 0 allows zero genres",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `9 2`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `4`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for StreamPulse Continuous Watch Session.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(K) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(K) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — StreamPulse Continuous Watch Session\n\n**Core Pattern:** Sliding Window, Hashing, Arrays (Contest Story)\n\n#### Intuition & Algorithm\nIf `K == 0`, return `0`. Scan `r` from `0` to `N-1`: if `events[r] == -1`, clear the frequency map and set `l = r + 1`. Otherwise increment `freq[events[r]]`, shrink `l` while `freq.size() > K`, and update `best = max(best, r - l + 1)`. O(N) time and O(K) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Contest Story technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for StreamPulse Continuous Watch Session and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(K)`\n"
+  },
+  {
+    "id": "contest-story-03",
+    "problemNumber": 903,
+    "title": "CloudScale GPU Cluster Autoscaler",
+    "slug": "cloudscale-gpu-cluster-autoscaler",
+    "difficulty": "Medium",
+    "topics": [
+      "Intervals",
+      "Sorting",
+      "Heaps and Priority Queues"
+    ],
+    "subtopic": "Contest Story",
+    "companies": [
+      "Google",
+      "OpenAI",
+      "Databricks"
+    ],
+    "acceptanceRate": 41.5,
+    "timeComplexityHint": "O(N log N)",
+    "spaceComplexityHint": "O(N)",
+    "description": "CloudScale schedules `N` distributed AI training jobs on a shared GPU cluster. Each job `i` runs during the half-open time window `[start_i, end_i)` and reserves `gpus_i` accelerators. Because intervals are half-open, a job ending at minute `T` releases its GPUs strictly before a job starting at minute `T` acquires them.\n\nThe infrastructure team needs two capacity-planning numbers:\n1. `peakGpus`: the maximum number of GPUs simultaneously reserved at any instant.\n2. `totalBusyMinutes`: the total duration (in minutes) during which at least one job is running on the cluster.\n\n**Input Format**\nLine 1: Integer `N` (number of GPU jobs).\nNext `N` lines: Three integers `start end gpus` per job (`start < end`, `gpus >= 1`).\n\n**Output Format**\nTwo space-separated integers: `peakGpus totalBusyMinutes`.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "0 <= start < end <= 10^9",
+      "1 <= gpus <= 10^6"
+    ],
+    "examples": [
+      {
+        "input": "3\n1 5 4\n3 8 6\n10 14 5",
+        "output": "10 11",
+        "explanation": "Jobs 1 and 2 overlap on [3,5) requiring 4+6=10 GPUs (peak). Active spans merge into [1,8) (7 min) and [10,14) (4 min) for 11 total busy minutes."
+      },
+      {
+        "input": "2\n0 4 8\n4 9 6",
+        "output": "8 9",
+        "explanation": "Half-open intervals [0,4) and [4,9) touch without overlapping, so peakGpus = max(8,6) = 8 and totalBusyMinutes = 4 + 5 = 9."
+      }
+    ],
+    "hints": [
+      "Convert each job into two sweep-line events: `(start, +gpus)` and `(end, -gpus)`.",
+      "Sort events by time ascending, processing releases (`-gpus`) BEFORE acquisitions (`+gpus`) at identical timestamps. Whenever `activeGpus > 0`, accumulate `nextTime - prevTime` into `totalBusyMinutes`.",
+      "Key insight: maintain the Contest Story invariant in a single pass or structured traversal to achieve O(N log N) time and O(N) space."
+    ],
+    "approachSummary": "Create `2N` sweep events `(start, +gpus)` and `(end, -gpus)`, sorted by timestamp ascending (and delta ascending so releases precede acquisitions at equal timestamps). Sweep timestamps while maintaining `activeGpus`: add `(t - prevT)` to `busyMinutes` whenever `activeGpus > 0`, apply all events at timestamp `t`, and update `peakGpus`. O(N log N) time.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "contest-story-03-tc-1",
+        "input": "3\n1 5 4\n3 8 6\n10 14 5",
+        "expectedOutput": "10 11",
+        "explanation": "Overlapping + disjoint job groups",
+        "hidden": false
+      },
+      {
+        "id": "contest-story-03-tc-2",
+        "input": "2\n0 4 8\n4 9 6",
+        "expectedOutput": "8 9",
+        "explanation": "Touching boundary does not stack GPUs",
+        "hidden": false
+      },
+      {
+        "id": "contest-story-03-tc-3",
+        "input": "4\n2 6 3\n2 6 5\n4 10 2\n8 12 7",
+        "expectedOutput": "10 10",
+        "explanation": "Simultaneous starts and multi-way overlap",
+        "hidden": true
+      },
+      {
+        "id": "contest-story-03-tc-4",
+        "input": "1\n5 20 12",
+        "expectedOutput": "12 15",
+        "explanation": "Single job edge case",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (4 line(s) in Example 1, e.g. `3`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `10 11`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for CloudScale GPU Cluster Autoscaler.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N log N) time and O(N) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N log N) time and O(N) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — CloudScale GPU Cluster Autoscaler\n\n**Core Pattern:** Intervals, Sorting, Heaps and Priority Queues (Contest Story)\n\n#### Intuition & Algorithm\nCreate `2N` sweep events `(start, +gpus)` and `(end, -gpus)`, sorted by timestamp ascending (and delta ascending so releases precede acquisitions at equal timestamps). Sweep timestamps while maintaining `activeGpus`: add `(t - prevT)` to `busyMinutes` whenever `activeGpus > 0`, apply all events at timestamp `t`, and update `peakGpus`. O(N log N) time.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Contest Story technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for CloudScale GPU Cluster Autoscaler and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N log N)`\n- **Space Complexity:** `O(N)`\n"
+  },
+  {
+    "id": "contest-story-04",
+    "problemNumber": 904,
+    "title": "SwiftRoute Smart Delivery Network",
+    "slug": "swiftroute-smart-delivery-network",
+    "difficulty": "Hard",
+    "topics": [
+      "Graphs",
+      "Advanced Graph Algorithms",
+      "Heaps and Priority Queues"
+    ],
+    "subtopic": "Contest Story",
+    "companies": [
+      "Uber",
+      "DoorDash",
+      "Google",
+      "Amazon"
+    ],
+    "acceptanceRate": 32.0,
+    "timeComplexityHint": "O((N + M) log N)",
+    "spaceComplexityHint": "O(N + M)",
+    "description": "SwiftRoute operates `N` fulfillment hubs numbered `1` through `N` connected by `M` bidirectional express corridors. Each corridor `(u, v, cost, congested)` has a positive transit cost and a real-time traffic flag: `congested = 0` means the corridor is open, while `congested = 1` means the corridor is closed during peak-hour restrictions.\n\nAn urgent medical parcel must travel from Central Depot `1` to Destination Hub `N` using **only open corridors** (`congested == 0`). Compute the minimum total transit cost, or output `-1` if Hub `N` is unreachable.\n\n**Input Format**\nLine 1: Two integers `N` and `M`.\nNext `M` lines: Four integers `u v cost congested` (`1 <= u, v <= N`, `cost >= 1`, `congested in {0, 1}`).\n\n**Output Format**\nA single integer: minimum delivery cost from hub `1` to hub `N`, or `-1` if unreachable.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "0 <= M <= 2 * 10^5",
+      "1 <= cost <= 10^9",
+      "Use 64-bit distances"
+    ],
+    "examples": [
+      {
+        "input": "4 5\n1 2 4 0\n2 4 5 0\n1 3 2 0\n3 4 10 0\n1 4 3 1",
+        "output": "9",
+        "explanation": "Direct corridor 1-4 (cost 3) is congested (1), so the cheapest open route is 1 -> 2 -> 4 with cost 4 + 5 = 9."
+      },
+      {
+        "input": "3 2\n1 2 5 0\n2 3 7 1",
+        "output": "-1",
+        "explanation": "The only link to hub 3 is congested, leaving hub 3 unreachable."
+      }
+    ],
+    "hints": [
+      "Ignore any edge with `congested == 1` while constructing the undirected adjacency list.",
+      "Run Dijkstra's algorithm with a min-heap (priority queue) starting from node 1 using 64-bit distances; skip stale heap entries where `d > dist[u]`.",
+      "Key insight: maintain the Contest Story invariant in a single pass or structured traversal to achieve O((N + M) log N) time and O(N + M) space."
+    ],
+    "approachSummary": "Build an undirected weighted adjacency list containing only edges where `congested == 0`. Run Dijkstra's shortest-path algorithm from hub `1` using a min-heap and 64-bit `dist[]`. Return `dist[N]` if finite, else `-1`. Runs in O((N + M) log N) time.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "contest-story-04-tc-1",
+        "input": "4 5\n1 2 4 0\n2 4 5 0\n1 3 2 0\n3 4 10 0\n1 4 3 1",
+        "expectedOutput": "9",
+        "explanation": "Bypass congested direct highway",
+        "hidden": false
+      },
+      {
+        "id": "contest-story-04-tc-2",
+        "input": "3 2\n1 2 5 0\n2 3 7 1",
+        "expectedOutput": "-1",
+        "explanation": "Destination cut off by congestion",
+        "hidden": false
+      },
+      {
+        "id": "contest-story-04-tc-3",
+        "input": "5 6\n1 2 2 0\n2 3 3 0\n1 4 10 0\n3 5 4 0\n4 5 1 0\n2 4 2 0",
+        "expectedOutput": "5",
+        "explanation": "Multi-hop shortcut 1->2->4->5 beats direct paths",
+        "hidden": true
+      },
+      {
+        "id": "contest-story-04-tc-4",
+        "input": "1 0",
+        "expectedOutput": "0",
+        "explanation": "Source equals destination",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (6 line(s) in Example 1, e.g. `4 5`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `9`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for SwiftRoute Smart Delivery Network.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O((N + M) log N) time and O(N + M) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 40,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O((N + M) log N) time and O(N + M) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — SwiftRoute Smart Delivery Network\n\n**Core Pattern:** Graphs, Advanced Graph Algorithms, Heaps and Priority Queues (Contest Story)\n\n#### Intuition & Algorithm\nBuild an undirected weighted adjacency list containing only edges where `congested == 0`. Run Dijkstra's shortest-path algorithm from hub `1` using a min-heap and 64-bit `dist[]`. Return `dist[N]` if finite, else `-1`. Runs in O((N + M) log N) time.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Contest Story technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for SwiftRoute Smart Delivery Network and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O((N + M) log N)`\n- **Space Complexity:** `O(N + M)`\n"
+  },
+  {
+    "id": "contest-story-05",
+    "problemNumber": 905,
+    "title": "FinLedger Balanced Settlement Windows",
+    "slug": "finledger-balanced-settlement-windows",
+    "difficulty": "Easy",
+    "topics": [
+      "Arrays",
+      "Hashing"
+    ],
+    "subtopic": "Contest Story",
+    "companies": [
+      "Stripe",
+      "Razorpay",
+      "Goldman Sachs"
+    ],
+    "acceptanceRate": 58.0,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(N)",
+    "description": "FinLedger processes `N` sequential settlement batches where each batch `i` records a signed net clearing flow `flow[i]` (positive for net credit inflows, negative for debit payouts). Compliance auditors want to know how many **contiguous windows of batches** achieve a net sum equal to the exact audit threshold `K`.\n\n**Input Format**\nLine 1: Two integers `N` and `K`.\nLine 2: `N` space-separated integers `flow[0..N-1]`.\n\n**Output Format**\nA single integer: number of contiguous settlement windows summing to `K`.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "-10^6 <= flow[i] <= 10^6",
+      "-10^12 <= K <= 10^12"
+    ],
+    "examples": [
+      {
+        "input": "5 4\n1 2 1 3 -2",
+        "output": "2",
+        "explanation": "Windows [1,2,1] and [1,3] sum to 4."
+      },
+      {
+        "input": "4 0\n2 -2 2 -2",
+        "output": "4",
+        "explanation": "Four zero-sum clearing windows exist: (0..1), (1..2), (2..3), and (0..3)."
+      }
+    ],
+    "hints": [
+      "Track the running prefix sum and store how many times each prefix sum has appeared in a hash map seeded with `{0: 1}`.",
+      "Whenever `runningSum - K` exists in the map, every prior occurrence defines a valid contiguous settlement window ending here.",
+      "Key insight: maintain the Contest Story invariant in a single pass or structured traversal to achieve O(N) time and O(N) space."
+    ],
+    "approachSummary": "Use a 64-bit prefix sum and frequency map initialized with `{0: 1}`. For each flow `x`, advance `sum += x`, add `freq[sum - K]` to `ans`, and increment `freq[sum]`. O(N) time and space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "contest-story-05-tc-1",
+        "input": "5 4\n1 2 1 3 -2",
+        "expectedOutput": "2",
+        "explanation": "Two windows sum to 4",
+        "hidden": false
+      },
+      {
+        "id": "contest-story-05-tc-2",
+        "input": "4 0\n2 -2 2 -2",
+        "expectedOutput": "4",
+        "explanation": "Alternating net-zero clearing",
+        "hidden": false
+      },
+      {
+        "id": "contest-story-05-tc-3",
+        "input": "3 5\n5 0 5",
+        "expectedOutput": "4",
+        "explanation": "Zero-flow batch extends valid windows",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `5 4`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `2`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for FinLedger Balanced Settlement Windows.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(N) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 15,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(N) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — FinLedger Balanced Settlement Windows\n\n**Core Pattern:** Arrays, Hashing (Contest Story)\n\n#### Intuition & Algorithm\nUse a 64-bit prefix sum and frequency map initialized with `{0: 1}`. For each flow `x`, advance `sum += x`, add `freq[sum - K]` to `ans`, and increment `freq[sum]`. O(N) time and space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Contest Story technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for FinLedger Balanced Settlement Windows and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(N)`\n"
+  },
+  {
+    "id": "contest-story-06",
+    "problemNumber": 906,
+    "title": "FleetCharge EV Route Planner",
+    "slug": "fleetcharge-ev-route-planner",
+    "difficulty": "Medium",
+    "topics": [
+      "Binary Search",
+      "Greedy Algorithms"
+    ],
+    "subtopic": "Contest Story",
+    "companies": [
+      "Amazon",
+      "Rivian",
+      "Uber"
+    ],
+    "acceptanceRate": 49.0,
+    "timeComplexityHint": "O(N log(sum))",
+    "spaceComplexityHint": "O(1)",
+    "description": "FleetCharge dispatches an electric cargo van along `N` ordered delivery legs, where leg `i` consumes `energy[i]` kWh. The van must complete all `N` legs in order within at most `D` battery charge cycles. In each charge cycle the van starts fully charged to capacity `C` and drives consecutive legs until the next leg would exceed `C`, at which point it recharges back to `C`.\n\nFind the **minimum battery capacity `C`** required to finish all `N` legs within `D` charge cycles.\n\n**Input Format**\nLine 1: Two integers `N` and `D`.\nLine 2: `N` space-separated positive integers `energy[0..N-1]`.\n\n**Output Format**\nA single integer: minimum required battery capacity `C`.",
+    "constraints": [
+      "1 <= D <= N <= 10^5",
+      "1 <= energy[i] <= 10^6"
+    ],
+    "examples": [
+      {
+        "input": "5 3\n4 2 5 3 6",
+        "output": "8",
+        "explanation": "With C=8: cycle 1=[4,2]=6, cycle 2=[5,3]=8, cycle 3=[6]=6 (3 cycles). C=7 requires 4 cycles."
+      },
+      {
+        "input": "4 2\n10 20 30 40",
+        "output": "60",
+        "explanation": "Cycle 1=[10,20,30]=60, Cycle 2=[40]=40."
+      }
+    ],
+    "hints": [
+      "Feasibility is monotonic in capacity C: if capacity C works in <= D cycles, any larger capacity also works.",
+      "Binary search C in `[max(energy), sum(energy)]`, greedily packing as many consecutive legs per cycle as fit.",
+      "Key insight: maintain the Contest Story invariant in a single pass or structured traversal to achieve O(N log(sum)) time and O(1) space."
+    ],
+    "approachSummary": "Binary search `C` on `[max(energy), sum(energy)]`. For a candidate `mid`, greedily count cycles required by summing legs until adding the next exceeds `mid`. If `cycles <= D`, try smaller `mid`; else increase `lo = mid + 1`. O(N log(sum)) time.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "contest-story-06-tc-1",
+        "input": "5 3\n4 2 5 3 6",
+        "expectedOutput": "8",
+        "explanation": "Balanced 3-cycle split",
+        "hidden": false
+      },
+      {
+        "id": "contest-story-06-tc-2",
+        "input": "4 2\n10 20 30 40",
+        "expectedOutput": "60",
+        "explanation": "2-cycle partition",
+        "hidden": false
+      },
+      {
+        "id": "contest-story-06-tc-3",
+        "input": "3 3\n7 3 9",
+        "expectedOutput": "9",
+        "explanation": "One leg per cycle -> max element",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `5 3`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `8`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for FleetCharge EV Route Planner.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N log(sum)) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N log(sum)) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — FleetCharge EV Route Planner\n\n**Core Pattern:** Binary Search, Greedy Algorithms (Contest Story)\n\n#### Intuition & Algorithm\nBinary search `C` on `[max(energy), sum(energy)]`. For a candidate `mid`, greedily count cycles required by summing legs until adding the next exceeds `mid`. If `cycles <= D`, try smaller `mid`; else increase `lo = mid + 1`. O(N log(sum)) time.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Contest Story technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for FleetCharge EV Route Planner and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N log(sum))`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "contest-story-07",
+    "problemNumber": 907,
+    "title": "GridPower Smart Microgrid Dispatch",
+    "slug": "gridpower-smart-microgrid-dispatch",
+    "difficulty": "Medium",
+    "topics": [
+      "Dynamic Programming",
+      "Arrays"
+    ],
+    "subtopic": "Contest Story",
+    "companies": [
+      "Google",
+      "Tesla",
+      "Microsoft"
+    ],
+    "acceptanceRate": 45.0,
+    "timeComplexityHint": "O(N)",
+    "spaceComplexityHint": "O(1)",
+    "description": "GridPower manages a community battery microgrid across an `N`-hour window. Exporting stored power during hour `i` earns `tariff[i]` credits, but inverter cooling safety prevents exporting during two consecutive hours.\n\nCompute the **maximum total tariff credits** the microgrid can earn across the `N` hours.\n\n**Input Format**\nLine 1: Integer `N`.\nLine 2: `N` space-separated non-negative integers `tariff[0..N-1]`.\n\n**Output Format**\nA single integer: maximum earnable tariff credits.",
+    "constraints": [
+      "1 <= N <= 2 * 10^5",
+      "0 <= tariff[i] <= 10^9",
+      "Use 64-bit integers"
+    ],
+    "examples": [
+      {
+        "input": "5\n3 8 4 9 2",
+        "output": "17",
+        "explanation": "Export on hours 1 (8) and 3 (9) for 17 credits without violating cooldown."
+      },
+      {
+        "input": "6\n5 1 2 10 6 2",
+        "output": "17",
+        "explanation": "Export on hours 0 (5), 3 (10), and 5 (2) for 17 credits."
+      }
+    ],
+    "hints": [
+      "At hour i, either skip exporting (retaining best up to i-1) or export now (earning tariff[i] + best up to i-2).",
+      "Maintain only two 64-bit rolling variables `prev2` and `prev1` for O(1) space.",
+      "Key insight: maintain the Contest Story invariant in a single pass or structured traversal to achieve O(N) time and O(1) space."
+    ],
+    "approachSummary": "Use O(1)-space DP with 64-bit `prev2 = 0`, `prev1 = 0`. For each `t` in `tariff`, `curr = max(prev1, prev2 + t)`, shift `prev2 = prev1`, `prev1 = curr`. Runs in O(N) time and O(1) space.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "contest-story-07-tc-1",
+        "input": "5\n3 8 4 9 2",
+        "expectedOutput": "17",
+        "explanation": "8 + 9",
+        "hidden": false
+      },
+      {
+        "id": "contest-story-07-tc-2",
+        "input": "6\n5 1 2 10 6 2",
+        "expectedOutput": "17",
+        "explanation": "Skip two low-tariff hours to take 5 + 10 + 2",
+        "hidden": false
+      },
+      {
+        "id": "contest-story-07-tc-3",
+        "input": "4\n10 20 30 40",
+        "expectedOutput": "60",
+        "explanation": "20 + 40",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (2 line(s) in Example 1, e.g. `5`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `17`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for GridPower Smart Microgrid Dispatch.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N) time and O(1) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 25,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N) time and O(1) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — GridPower Smart Microgrid Dispatch\n\n**Core Pattern:** Dynamic Programming, Arrays (Contest Story)\n\n#### Intuition & Algorithm\nUse O(1)-space DP with 64-bit `prev2 = 0`, `prev1 = 0`. For each `t` in `tariff`, `curr = max(prev1, prev2 + t)`, shift `prev2 = prev1`, `prev1 = curr`. Runs in O(N) time and O(1) space.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Contest Story technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for GridPower Smart Microgrid Dispatch and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N)`\n- **Space Complexity:** `O(1)`\n"
+  },
+  {
+    "id": "contest-story-08",
+    "problemNumber": 908,
+    "title": "BuildFlow CI/CD Critical Path Scheduler",
+    "slug": "buildflow-cicd-critical-path-scheduler",
+    "difficulty": "Hard",
+    "topics": [
+      "Topological Sorting",
+      "Graphs",
+      "Dynamic Programming"
+    ],
+    "subtopic": "Contest Story",
+    "companies": [
+      "Google",
+      "Meta",
+      "Atlassian",
+      "Stripe"
+    ],
+    "acceptanceRate": 31.0,
+    "timeComplexityHint": "O(N + M)",
+    "spaceComplexityHint": "O(N + M)",
+    "description": "BuildFlow orchestrates `N` microservice build stages (`1..N`) where stage `i` takes `duration[i]` seconds to execute. There are `M` directed prerequisite edges `u -> v` indicating that stage `u` must finish before stage `v` can begin. Independent stages run concurrently on unlimited workers.\n\nCompute the **minimum total wall-clock time** required to finish all `N` stages, or output `-1` if a circular dependency prevents the pipeline from completing.\n\n**Input Format**\nLine 1: Two integers `N` and `M`.\nLine 2: `N` space-separated positive integers `duration[1..N]`.\nNext `M` lines: Two integers `u v` representing a directed dependency `u -> v`.\n\n**Output Format**\nMinimum total pipeline duration, or `-1` if a cycle exists.",
+    "constraints": [
+      "1 <= N <= 10^5",
+      "0 <= M <= 2 * 10^5",
+      "1 <= duration[i] <= 10^9"
+    ],
+    "examples": [
+      {
+        "input": "4 4\n3 4 2 5\n1 2\n1 3\n2 4\n3 4",
+        "output": "12",
+        "explanation": "Stage 1 finishes at t=3. Stages 2 and 3 run in parallel (finishing at t=7 and t=5). Stage 4 waits for both and finishes at 7+5=12."
+      },
+      {
+        "input": "3 3\n2 2 2\n1 2\n2 3\n3 1",
+        "output": "-1",
+        "explanation": "1 -> 2 -> 3 -> 1 forms a cycle, so the build deadlocks."
+      }
+    ],
+    "hints": [
+      "Use Kahn's BFS topological sort with an in-degree array; if fewer than N nodes are processed, a cycle exists.",
+      "Track `finishTime[v] = max(finishTime[v], finishTime[u] + duration[v])` as you relax each outgoing edge `u -> v`.",
+      "Key insight: maintain the Contest Story invariant in a single pass or structured traversal to achieve O(N + M) time and O(N + M) space."
+    ],
+    "approachSummary": "Initialize `finish[i] = duration[i]` for nodes with `inDegree[i] == 0` and enqueue them. In Kahn's topological BFS, for each edge `u -> v`, update `finish[v] = max(finish[v], finish[u] + duration[v])` and enqueue `v` when `inDegree[v]` reaches 0. If processed count < `N`, return `-1`; else return `max(finish)`. O(N + M) time.",
+    "isFree": true,
+    "priceInr": 0,
+    "testCases": [
+      {
+        "id": "contest-story-08-tc-1",
+        "input": "4 4\n3 4 2 5\n1 2\n1 3\n2 4\n3 4",
+        "expectedOutput": "12",
+        "explanation": "Diamond DAG critical path",
+        "hidden": false
+      },
+      {
+        "id": "contest-story-08-tc-2",
+        "input": "3 3\n2 2 2\n1 2\n2 3\n3 1",
+        "expectedOutput": "-1",
+        "explanation": "Cyclic dependency",
+        "hidden": false
+      },
+      {
+        "id": "contest-story-08-tc-3",
+        "input": "4 1\n5 10 3 7\n1 3",
+        "expectedOutput": "10",
+        "explanation": "Parallel disconnected stage dominates critical path",
+        "hidden": true
+      }
+    ],
+    "inputFormat": "Standard text input matching the problem specification (6 line(s) in Example 1, e.g. `4 4`).",
+    "outputFormat": "Return or print the exact formatted result string matching the specification (Example 1 output: `12`).",
+    "edgeCases": [
+      "Minimum valid input size defined in the constraints for BuildFlow CI/CD Critical Path Scheduler.",
+      "Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences).",
+      "Maximum constraint scale verifying O(N + M) time and O(N + M) auxiliary space without timeout."
+    ],
+    "estimatedMinutes": 40,
+    "acceptanceCriteria": [
+      "All public sample test cases and server-side hidden edge cases pass with exact output formatting.",
+      "Solution stays within expected O(N + M) time and O(N + M) memory bounds.",
+      "Handles boundary inputs cleanly without runtime exceptions or integer overflow."
+    ],
+    "editorialMarkdown": "### Optimal Approach — BuildFlow CI/CD Critical Path Scheduler\n\n**Core Pattern:** Topological Sorting, Graphs, Dynamic Programming (Contest Story)\n\n#### Intuition & Algorithm\nInitialize `finish[i] = duration[i]` for nodes with `inDegree[i] == 0` and enqueue them. In Kahn's topological BFS, for each edge `u -> v`, update `finish[v] = max(finish[v], finish[u] + duration[v])` and enqueue `v` when `inDegree[v]` reaches 0. If processed count < `N`, return `-1`; else return `max(finish)`. O(N + M) time.\n\n#### Step-by-Step Walkthrough\n1. Parse the input lines carefully and handle trivial boundary inputs first.\n2. Apply the core Contest Story technique to eliminate quadratic or redundant work.\n3. Validate edge cases (Minimum valid input size defined in the constraints for BuildFlow CI/CD Critical Path Scheduler and Boundary values (duplicates, zero/negative values where allowed, or strictly monotonic sequences)) before returning the formatted answer.\n\n#### Complexity Analysis\n- **Time Complexity:** `O(N + M)`\n- **Space Complexity:** `O(N + M)`\n"
+  }
+]

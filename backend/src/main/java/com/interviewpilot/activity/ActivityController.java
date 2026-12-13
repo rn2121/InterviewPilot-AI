@@ -21,8 +21,8 @@ public class ActivityController {
             String metric,
             int durationSec,
             String href,
-            Instant timestamp
-    ) {}
+            Instant timestamp) {
+    }
 
     private final ActivityService activityService;
 
@@ -34,11 +34,9 @@ public class ActivityController {
     public ResponseEntity<ApiResponse<PageResponse<ActivityView>>> list(
             @RequestParam(required = false) String type,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "30") int size
-    ) {
+            @RequestParam(defaultValue = "30") int size) {
         return ResponseEntity.ok(ApiResponse.ok(
                 activityService.list(SecurityUtils.currentUserId(), type, page, size),
-                CryptoAndJsonUtils.correlationId()
-        ));
+                CryptoAndJsonUtils.correlationId()));
     }
 }

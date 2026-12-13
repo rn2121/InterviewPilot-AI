@@ -1,29 +1,50 @@
-node_modules
-dist
-dist-ssr
-*.local
-.DS_Store
-
-# Environment & Secret Files (NEVER commit)
-.env
-.env.*
-!.env.example
-!.env.production.example
-backend/.env
-backend/.env.*
-!backend/.env.example
-
-# Backend Build & Local Data
+# Dependencies & Build Outputs
+node_modules/
+frontend/node_modules/
+dist/
+dist-ssr/
+frontend/dist/
+frontend/dist-ssr/
+coverage/
+frontend/coverage/
 backend/target/
 backend/data/
 data/
 
-# Deployment Certs & Database Dumps
+# Environment & Secret Files (NEVER commit)
+.env
+.env.*
+!.env.production.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Keys, Certificates & Database Dumps
+*.pem
+*.key
+*.p12
+*.jks
+*.dump
 deploy/certs/*.pem
 deploy/certs/*.key
 deploy/backups/*.dump
 deploy/backups/*.sha256
 
-# Playwright Artifacts
+# Logs & Test Artifacts
+*.log
+npm-debug.log*
 playwright-report/
 test-results/
+frontend/playwright-report/
+frontend/test-results/
+
+# OS & IDE Files
+*.local
+.DS_Store
+.vscode/
+.idea/
+*.iml
+*.swp

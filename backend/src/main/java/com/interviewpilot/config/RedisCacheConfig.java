@@ -6,6 +6,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.cache.Cache;
 import org.springframework.cache.annotation.CachingConfigurer;
@@ -31,6 +32,7 @@ public class RedisCacheConfig implements CachingConfigurer {
     @Bean
     @ConditionalOnBean(RedisConnectionFactory.class)
     @ConditionalOnProperty(name = "spring.cache.type", havingValue = "redis")
+    @ConditionalOnExpression("${app.redis.enabled:true}")
     public RedisCacheManager redisCacheManager(RedisConnectionFactory connectionFactory) {
         RedisCacheConfiguration baseConfig = RedisCacheConfiguration.defaultCacheConfig()
                 .prefixCacheNameWith("interviewpilot:cache:")
@@ -45,7 +47,6 @@ public class RedisCacheConfig implements CachingConfigurer {
         perCacheTtls.put("dsaTopics", baseConfig.entryTtl(Duration.ofMinutes(10)));
         perCacheTtls.put("subjectsCatalog", baseConfig.entryTtl(Duration.ofMinutes(10)));
         perCacheTtls.put("learningCatalog", baseConfig.entryTtl(Duration.ofMinutes(10)));
-        perCacheTtls.put("collegeCatalog", baseConfig.entryTtl(Duration.ofMinutes(10)));
         perCacheTtls.put("systemDesignCatalog", baseConfig.entryTtl(Duration.ofMinutes(10)));
 
         return RedisCacheManager.builder(connectionFactory)

@@ -1,0 +1,1965 @@
+[
+  {
+    "id": "hld-ex-chat-app",
+    "problemId": "hld-team-chat-app",
+    "slug": "chat-application",
+    "title": "Chat Application (Slack / Enterprise Team Channels)",
+    "subtitle": "Multi-tenant workspaces, 100k-member broadcast channels, threaded replies, cloud history search & channel-routed Pub/Sub",
+    "difficulty": "Hard",
+    "estimatedMinutes": 50,
+    "conceptsCovered": [
+      "Multi-Tenant Workspace Sharding",
+      "Channel Pub/Sub Fan-Out",
+      "Cloud Message Search",
+      "Unread Cursor Tracking",
+      "Threaded Conversations"
+    ],
+    "sortOrder": 9,
+    "walkthrough": {
+      "step1ProblemUnderstanding": {
+        "problemStatement": "Design an enterprise team collaboration chat application (like Slack or Microsoft Teams) supporting persistent multi-tenant workspaces, channels ranging from 5 members to 100,000-member company-wide `#announcements`, threaded replies, reactions, and instant full-text message search.",
+        "functionalRequirements": [
+          "Create workspaces, public/private channels, direct messages, and threaded replies.",
+          "Real-time message delivery, typing indicators, emoji reactions, and unread badge counters across web, desktop, and mobile.",
+          "Permanent server-side cloud message history with instant full-text search filtered by channel, author, and date.",
+          "File attachments, link unfurling, and bot/webhook integrations."
+        ],
+        "nonFunctionalRequirements": [
+          "Unlike WhatsApp (ephemeral E2EE mobile relay), Slack requires permanent server-side cloud search, multi-device sync, and huge 50k–100k member channels.",
+          "Real-time delivery < 200ms p99; workspace boot/hydration < 800ms.",
+          "Strict tenant isolation (enterprise compliance, retention policies, eDiscovery)."
+        ],
+        "scopeAndAssumptions": [
+          "30M DAU across 1M workspaces; largest enterprise workspaces have 200k employees.",
+          "Average channel has 30 members, but `#general` / `#announcements` can have 100k online subscribers simultaneously."
+        ]
+      },
+      "step2CapacityEstimation": {
+        "assumptions": [
+          "30M DAU sending 50 messages/day = 1.5B messages/day; average 500 B/message (rich Block Kit JSON + reactions).",
+          "10M peak concurrent desktop/mobile WebSocket clients across workspaces."
+        ],
+        "metrics": [
+          {
+            "metric": "Message Write RPS (Avg / Workday Peak 4x)",
+            "calculation": "1.5B / 86,400 ≈ 17.4k avg → 4x peak",
+            "value": "17k avg / ~70k peak msg/s"
+          },
+          {
+            "metric": "Channel Fan-Out Delivery Rate",
+            "calculation": "70k msg/s × avg 15 online recipients (spikes on 100k `#general`)",
+            "value": "~1M+ WS frame pushes/sec"
+          },
+          {
+            "metric": "5-Year Cloud History + Search Index",
+            "calculation": "1.5B/day × 500 B × 1,825 = 1.37 PB raw (+ ES inverted index)",
+            "value": "~1.4 PB DB + ~600 TB Search"
+          },
+          {
+            "metric": "Unread Cursor Storage",
+            "calculation": "30M users × 50 channels × 24 B",
+            "value": "~36 GB (fits cleanly in Redis + DB)"
+          }
+        ],
+        "summary": "Huge channels (100k members) make per-user inbox fan-out infeasible—instead, channel-scoped Pub/Sub routers broadcast directly to WS Gateways holding active channel subscribers, while unread counts use lightweight per-channel `last_read_ts` cursors."
+      },
+      "step3ApiDesign": {
+        "authentication": "Workspace-scoped OAuth2 / SAML SSO JWT carrying `(org_id, workspace_id, user_id, roles)`.",
+        "idempotency": "Every message send includes `client_msg_id` so retries on flaky office Wi-Fi deduplicate inside the channel shard.",
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/api/v1/workspaces/{wsId}/channels/{chId}/messages",
+            "purpose": "Post a channel message or thread reply with rich blocks",
+            "requestExample": "{\n  \"clientMsgId\": \"msg-992a\",\n  \"threadTs\": null,\n  \"text\": \"Deployment v4.12 succeeded across EU cells!\"\n}",
+            "responseExample": "{\n  \"messageTs\": \"1765198200.000421\",\n  \"channelId\": \"C04ENG\",\n  \"authorId\": \"U9921\"\n}"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/workspaces/{wsId}/search?q=deployment&in=C04ENG&cursor=abc",
+            "purpose": "Permission-aware full-text search across workspace messages",
+            "requestExample": "GET /api/v1/workspaces/W01/search?q=deployment&in=C04ENG",
+            "responseExample": "{\n  \"hits\": [{\"channelId\": \"C04ENG\", \"messageTs\": \"1765198200.000421\", \"snippet\": \"Deployment v4.12 succeeded...\"}],\n  \"nextCursor\": \"def\"\n}"
+          }
+        ]
+      },
+      "step4DatabaseDesign": {
+        "selectionRationale": "Unlike 1:1 consumer chat, Slack data exhibits strong **Workspace Locality**: 99% of queries stay inside one `workspace_id`. Sharding MySQL (via Vitess) by `workspace_id` keeps all channels, users, and permissions of a company colocated while dedicated shards isolate mega-enterprises. Elasticsearch sharded by `workspace_id` powers instant search.",
+        "engines": [
+          {
+            "engine": "Vitess / Sharded MySQL (by workspace_id)",
+            "role": "Authoritative channels, messages, threads, reactions, read cursors",
+            "why": "Workspace-colocated ACID queries, easy per-enterprise shard isolation, and enterprise retention/eDiscovery exports."
+          },
+          {
+            "engine": "Elasticsearch / OpenSearch",
+            "role": "Workspace-scoped full-text message & file search",
+            "why": "Sub-50ms inverted-index search routed strictly to the workspace's shard with channel-ACL filtering."
+          },
+          {
+            "engine": "Redis / Dedicated Channel Router (Flannel/Edge)",
+            "role": "Channel-to-Gateway subscription routing & unread counters",
+            "why": "Avoids scanning 100k members per message—routes once per WS Gateway hosting subscribers."
+          }
+        ],
+        "schemaSql": "CREATE TABLE channel_messages (\n  workspace_id    BIGINT NOT NULL,\n  channel_id      BIGINT NOT NULL,\n  message_id      BIGINT NOT NULL, -- Snowflake / monotonic ts\n  thread_root_id  BIGINT,          -- NULL for top-level, parent ID for replies\n  author_id       BIGINT NOT NULL,\n  body_json       JSON NOT NULL,\n  deleted_at      TIMESTAMP NULL,\n  PRIMARY KEY (workspace_id, channel_id, message_id)\n);\n\nCREATE TABLE channel_read_cursors (\n  workspace_id    BIGINT NOT NULL,\n  user_id         BIGINT NOT NULL,\n  channel_id      BIGINT NOT NULL,\n  last_read_id    BIGINT NOT NULL,\n  mention_count   INT NOT NULL DEFAULT 0,\n  PRIMARY KEY (workspace_id, user_id, channel_id)\n);",
+        "indexes": [
+          "Clustered PK `(workspace_id, channel_id, message_id)` makes scrolling channel history a sequential index range scan.",
+          "Secondary index `(workspace_id, channel_id, thread_root_id, message_id)` powers instant thread-pane loading."
+        ],
+        "partitioningStrategy": "Vitess sharding by `workspace_id` (mega-workspaces >100k users get dedicated physical shards or split by `(workspace_id, channel_id)`).",
+        "replicationStrategy": "Multi-AZ semi-sync MySQL replication + Kafka CDC streaming every committed message to Elasticsearch and Analytics."
+      },
+      "step5HighLevelArchitecture": {
+        "overview": "Clients connect via WebSocket to **Edge Gateway Servers** that maintain local subscription maps (`channel_id -> [local sockets]`). Instead of fanning out to 100,000 individual users centrally, the **Channel Server** owns consistent-hashed channels and publishes ONE event per Edge Gateway that has active subscribers—giving O(Gateways) fan-out instead of O(Users)!",
+        "components": [
+          {
+            "name": "Edge WebSocket Gateways",
+            "responsibility": "Maintains client sockets and local `channel_id -> sockets` table; caches bootstrap workspace metadata (Slack Flannel pattern).",
+            "communication": "WSS <-> Clients; gRPC <-> Channel Routers"
+          },
+          {
+            "name": "Channel Servers (Consistent-Hashed)",
+            "responsibility": "Owns live Pub/Sub fan-out per `channel_id`, broadcasting 1 copy per Edge Gateway instead of 100k user copies.",
+            "communication": "gRPC / Internal Pub/Sub"
+          },
+          {
+            "name": "Message Persistence & Search Pipeline",
+            "responsibility": "Writes ACID message to Vitess MySQL shard and publishes via Outbox/Kafka to Elasticsearch indexer.",
+            "communication": "Vitess + Kafka + ES"
+          },
+          {
+            "name": "Unread & Mention Service",
+            "responsibility": "Compares `channel.latest_msg_id > user.last_read_id` (O(1) per channel!) instead of incrementing 100k user counters on every `#general` message.",
+            "communication": "Redis + MySQL"
+          }
+        ],
+        "architectureDiagramMermaid": "flowchart LR\n  USER[Desktop/Mobile Clients] <-->|WSS| EDGE[Edge WS Gateways<br/>Local Channel->Socket Map]\n  EDGE --> MSG[Message API] --> VIT[(Vitess MySQL<br/>Sharded by Workspace)]\n  MSG --> CH[Channel Server<br/>Consistent Hashed by Channel]\n  CH -->|1 Copy per Edge GW| EDGE\n  VIT -.->|CDC Kafka| ES[(Elasticsearch<br/>Workspace Search)]"
+      },
+      "step6DataFlow": {
+        "description": "How posting to a 100,000-member `#announcements` channel delivers in <200ms without a write storm.",
+        "steps": [
+          "1. CEO posts in `#announcements` (100k members); Message API validates workspace/channel ACL and writes the row into the workspace's Vitess MySQL shard.",
+          "2. Message API updates `channel.latest_message_id` in Redis (1 write—NOT 100,000 per-user unread increments!) and forwards the event to the Channel Server owning `#announcements`.",
+          "3. Channel Server checks which of the ~80 Edge Gateways have active subscribers for `#announcements` and sends just 80 RPCs (one per gateway).",
+          "4. Each Edge Gateway fans the frame out in-memory over its local epoll loop to its ~1,200 connected sockets in milliseconds.",
+          "5. In parallel, Kafka CDC indexes the message into the workspace's Elasticsearch shard within ~1 second and triggers mobile push ONLY for `@here`/`@mention` recipients."
+        ],
+        "sequenceDiagramMermaid": "sequenceDiagram\n  participant Sender\n  participant API as Message API + Vitess\n  participant ChSrv as Channel Router\n  participant GW as Edge WS Gateway (x80)\n  participant Subs as 100k Online Users\n  Sender->>API: POST /channels/general/messages\n  API->>API: Persist to Workspace Shard + Update latest_msg_id\n  API->>ChSrv: Publish Event (channel=general)\n  ChSrv->>GW: Broadcast 1 Copy per Gateway (80 RPCs)\n  GW->>Subs: Local In-Memory Fan-Out to Sockets"
+      },
+      "step7Scalability": {
+        "strategies": [
+          {
+            "dimension": "100k-Member Broadcast Channels",
+            "approach": "Two-Tier Gateway Fan-Out + Pull Unread Markers",
+            "detail": "Eliminates O(N) unread DB writes by comparing `channel.latest_msg_id > user.last_read_id` on demand; Channel Server sends only 1 message per Edge Gateway."
+          },
+          {
+            "dimension": "Workspace Boot Latency (Thundering Herd at 9:00 AM)",
+            "approach": "Edge Cache (Slack Flannel Architecture)",
+            "detail": "When 50,000 employees open Slack at 9:00 AM Monday, Edge Caches serve workspace user directories and channel lists locally in <100ms instead of slamming origin DBs."
+          },
+          {
+            "dimension": "Private Channel Search ACLs",
+            "approach": "Search-Time Channel ID Filter",
+            "detail": "Pass the user's cached authorized `channel_ids` list as an Elasticsearch `terms` filter so private channels never leak in search results."
+          }
+        ]
+      },
+      "step8Reliability": {
+        "failureScenarios": [
+          {
+            "failure": "Channel Server node crashes",
+            "detection": "Consistent-hash ring health check",
+            "mitigation": "Edge Gateways immediately re-subscribe affected channels to the next ring node; any missed frames during the 1s gap are recovered via `GET /channels/{id}/history?since=last_ts`.",
+            "recovery": "Seamless gapless catch-up on reconnect."
+          },
+          {
+            "failure": "Typing indicator storms in huge channels",
+            "detection": "Active members > 50 threshold",
+            "mitigation": "Disable typing indicators automatically in channels with >50 active users and throttle to 1 event/3s.",
+            "recovery": "Preserves gateway CPU for real messages."
+          },
+          {
+            "failure": "Search cluster lag or outage",
+            "detection": "ES circuit breaker",
+            "mitigation": "Messaging and real-time delivery stay 100% unaffected because indexing is decoupled via Kafka.",
+            "recovery": "Replays Kafka offset once ES recovers."
+          }
+        ]
+      },
+      "step9Tradeoffs": [
+        {
+          "decision": "Comparing `latest_msg_id > last_read_id` vs Incrementing Per-User Unread Counts",
+          "chosen": "Pointer Comparison (`latest_msg_id > last_read_id`) + explicit count only for `@mentions`",
+          "alternative": "Increment 100k user unread rows on every `#general` message",
+          "rationale": "Pointer comparison turns 100,000 DB writes into 1 Redis write while still showing accurate unread bolding and exact `@mention` badges."
+        },
+        {
+          "decision": "Sharding by `workspace_id` vs `channel_id`",
+          "chosen": "Shard by `workspace_id` (with dedicated overflow shards for mega-enterprises)",
+          "alternative": "Shard globally by `channel_id`",
+          "rationale": "Workspace sharding makes workspace search, compliance exports, and GDPR deletion clean single-shard operations."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        {
+          "question": "What happens when a single mega-enterprise workspace (250k employees) outgrows one Vitess database shard?",
+          "strongAnswer": "Promote that enterprise to a dedicated shard cluster (single-tenant isolation) or sub-shard their `channel_messages` table by `(workspace_id, channel_id)` while keeping workspace directory metadata cached at the Edge (Flannel)."
+        },
+        {
+          "question": "Why is Slack's architecture fundamentally different from WhatsApp's?",
+          "strongAnswer": "WhatsApp prioritizes mobile battery, end-to-end encryption, ephemeral server queues, and small <=512 groups. Slack prioritizes permanent searchable cloud history, multi-tenant enterprise compliance, instant 100k-member channels, and rich multi-device state hydration."
+        }
+      ]
+    }
+  },
+  {
+    "id": "hld-ex-file-storage",
+    "problemId": "hld-distributed-file-storage",
+    "slug": "distributed-file-storage",
+    "title": "Distributed File Storage (Google Drive / Dropbox)",
+    "subtitle": "4MB content-addressable block chunking, SHA-256 deduplication, multi-device delta sync, version history & conflict resolution",
+    "difficulty": "Hard",
+    "estimatedMinutes": 55,
+    "conceptsCovered": [
+      "4MB Block Chunking",
+      "Content-Addressable Deduplication",
+      "Delta Sync",
+      "Metadata ACID DB",
+      "Conflict Versioning"
+    ],
+    "sortOrder": 10,
+    "walkthrough": {
+      "step1ProblemUnderstanding": {
+        "problemStatement": "Design a cloud file synchronization and storage service like Google Drive or Dropbox supporting multi-GB files, instant cross-device delta sync, bandwidth-saving deduplication, version history, offline edits, and folder sharing.",
+        "functionalRequirements": [
+          "Upload, download, rename, move, and delete files and nested folder hierarchies.",
+          "Automatic real-time synchronization across Desktop (macOS/Windows), Web, and Mobile devices.",
+          "Delta sync: editing 1 slide in a 200 MB presentation uploads ONLY the modified 4 MB block, not the entire 200 MB file.",
+          "File version history (restore any previous revision) and safe conflict resolution for concurrent offline edits."
+        ],
+        "nonFunctionalRequirements": [
+          "11-nines (99.999999999%) durability—never lose a user's stored document.",
+          "Minimize client upload/download bandwidth via chunk-level compression and deduplication.",
+          "Strong consistency for file metadata & revision pointers (ACID); eventual sync notifications across devices within 2–5 seconds."
+        ],
+        "scopeAndAssumptions": [
+          "100M total users, 20M DAU; average user stores 5 GB (500 PB total before dedup); max single file 50 GB.",
+          "Real-time character-by-character co-editing (Google Docs OT/CRDT) is out of scope; focus on file/block sync."
+        ]
+      },
+      "step2CapacityEstimation": {
+        "assumptions": [
+          "20M DAU performing 10 file sync operations/day = 200M sync events/day.",
+          "Fixed/CDC 4 MB chunk size; cross-user & cross-version deduplication cuts raw storage by ~50–65%."
+        ],
+        "metrics": [
+          {
+            "metric": "Metadata Sync RPS (Avg / Peak 4x)",
+            "calculation": "200M / 86,400 ≈ 2,300 avg → 4x peak",
+            "value": "2.3k avg / ~9k peak RPS"
+          },
+          {
+            "metric": "Total Block Storage (After Dedup)",
+            "calculation": "100M users × 5 GB × 0.45 dedup factor",
+            "value": "~225 PB in Erasure-Coded Object Storage"
+          },
+          {
+            "metric": "Metadata DB Size",
+            "calculation": "50B files × 300 B + 200B block-map rows × 64 B",
+            "value": "~28 TB structured metadata (sharded PostgreSQL)"
+          },
+          {
+            "metric": "Peak Block Bandwidth",
+            "calculation": "Avg 2 MB delta × 9k ops/s × 8 bits",
+            "value": "~144 Gbps across edge upload/CDN PoPs"
+          }
+        ],
+        "summary": "Splitting files into content-addressable 4 MB SHA-256 blocks solves THREE problems at once: resumable multi-GB uploads, 60–80% delta-sync bandwidth savings, and effortless version history without duplicating unchanged blocks."
+      },
+      "step3ApiDesign": {
+        "authentication": "OAuth2 JWT with device ID registration and folder-level ACL tokens.",
+        "idempotency": "Block uploads are naturally idempotent because blocks are immutable and keyed by their cryptographic SHA-256 hash (`PUT /blocks/{sha256}`). Metadata commits use optimistic concurrency (`expected_revision`).",
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/api/v1/files/{fileId}/commit-session",
+            "purpose": "Submit ordered list of 4MB chunk SHA-256 hashes; server responds with ONLY the missing chunks needing upload",
+            "requestExample": "{\n  \"parentFolderId\": \"fld_102\",\n  \"fileName\": \"Q4-Board-Deck.pptx\",\n  \"expectedRevision\": 4,\n  \"chunkHashes\": [\"a1f9...\", \"b7c2...\", \"9e41...\"]\n}",
+            "responseExample": "{\n  \"sessionId\": \"sess_7712\",\n  \"missingChunks\": [{\"hash\": \"9e41...\", \"presignedPutUrl\": \"https://blocks.s3.app/9e41...\"}]\n}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/files/{fileId}/commit",
+            "purpose": "Atomically publish new file revision once missing blocks are verified in S3",
+            "requestExample": "{\n  \"sessionId\": \"sess_7712\",\n  \"expectedRevision\": 4\n}",
+            "responseExample": "{\n  \"fileId\": \"file_8821\",\n  \"newRevision\": 5,\n  \"status\": \"COMMITTED\"\n}"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/sync/delta?cursor=seq_991820",
+            "purpose": "Fetch all metadata changes since client's last sync cursor (triggered by long-poll / SSE wakeup)",
+            "requestExample": "GET /api/v1/sync/delta?cursor=seq_991820",
+            "responseExample": "{\n  \"changes\": [{\"fileId\": \"file_8821\", \"revision\": 5, \"chunkHashes\": [\"a1f9...\", \"b7c2...\", \"9e41...\"]}],\n  \"nextCursor\": \"seq_991825\"\n}"
+          }
+        ]
+      },
+      "step4DatabaseDesign": {
+        "selectionRationale": "Strictly separate **Immutable Content-Addressable Block Storage** (S3/Object Storage keyed by SHA-256) from **Mutable Metadata Namespace** (Sharded PostgreSQL storing folders, file revisions, ordered block lists, and monotonic sync journal cursors).",
+        "engines": [
+          {
+            "engine": "S3 / Erasure-Coded Block Storage + Cold Tier",
+            "role": "Immutable compressed & encrypted 4 MB file blocks",
+            "why": "Content-addressable (`sha256 -> bytes`) gives automatic deduplication, safe retries, and zero-copy version snapshots."
+          },
+          {
+            "engine": "Sharded PostgreSQL (by namespace/user_id)",
+            "role": "Folder tree, file versions, ordered chunk manifests, ACLs, sync journal",
+            "why": "ACID optimistic concurrency (`WHERE revision = expected_revision`) guarantees safe conflict detection and atomic folder renames."
+          },
+          {
+            "engine": "Redis Pub/Sub / Notification Service",
+            "role": "Lightweight wakeup ping to online sibling devices",
+            "why": "Tells laptop/phone 'cursor advanced—call `/sync/delta` now' without pushing heavy payloads through pub/sub."
+          }
+        ],
+        "schemaSql": "CREATE TABLE file_nodes (\n  file_id           UUID PRIMARY KEY,\n  namespace_id      UUID NOT NULL, -- Personal drive or shared folder root\n  parent_id         UUID,\n  name              VARCHAR(255) NOT NULL,\n  current_revision  INT NOT NULL DEFAULT 1,\n  is_deleted        BOOLEAN NOT NULL DEFAULT FALSE,\n  updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()\n);\n\nCREATE TABLE file_revisions (\n  file_id           UUID NOT NULL REFERENCES file_nodes(file_id),\n  revision          INT NOT NULL,\n  size_bytes        BIGINT NOT NULL,\n  chunk_hashes_json JSONB NOT NULL, -- Ordered array of SHA-256 hashes\n  author_device_id  VARCHAR(64) NOT NULL,\n  created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n  PRIMARY KEY (file_id, revision)\n);",
+        "indexes": [
+          "Unique index `(namespace_id, parent_id, name) WHERE is_deleted = FALSE` prevents duplicate filenames in one folder.",
+          "Monotonic `sync_journal(namespace_id, seq_id)` enables instant O(changes) delta catch-up for returning offline devices."
+        ],
+        "partitioningStrategy": "Shard Metadata DB by `namespace_id` (a user's drive or shared team folder root) so atomic folder moves and delta-sync cursor reads stay single-shard.",
+        "replicationStrategy": "Metadata DB synchronous multi-AZ replication; Block Storage Reed-Solomon erasure coding across >=3 AZs."
+      },
+      "step5HighLevelArchitecture": {
+        "overview": "Desktop/Web clients split modified files locally into 4 MB chunks (using rolling Content-Defined Chunking like Rabin fingerprinting so insertions don't shift every downstream block), compute SHA-256 hashes, ask Metadata Service which blocks are missing, upload ONLY missing blocks directly to S3 via presigned URLs, commit the new revision atomically in PostgreSQL, and wake sibling devices via Long-Poll/SSE Notification Service.",
+        "components": [
+          {
+            "name": "Client Watcher & Chunker (Rabin CDC)",
+            "responsibility": "Detects local file edits, splits into ~4 MB blocks, hashes SHA-256, compresses & encrypts chunks.",
+            "communication": "Local FS + HTTPS"
+          },
+          {
+            "name": "Block Service & Object Storage (S3)",
+            "responsibility": "Issues presigned PUT/GET URLs for missing SHA-256 blocks; runs async garbage collection on unreferenced blocks.",
+            "communication": "Direct Client <-> S3/CDN"
+          },
+          {
+            "name": "Metadata & Sync Journal Service",
+            "responsibility": "Enforces optimistic revision checks, records file manifests in PostgreSQL, appends to `sync_journal`.",
+            "communication": "REST / gRPC + Sharded Postgres"
+          },
+          {
+            "name": "Device Notification Service (Long Poll / SSE)",
+            "responsibility": "Holds lightweight change listeners per `namespace_id` and wakes sibling devices on new commits.",
+            "communication": "SSE / Long Polling + Redis Pub/Sub"
+          }
+        ],
+        "architectureDiagramMermaid": "flowchart LR\n  DEV1[Laptop Client<br/>4MB Rabin Chunker] -->|1. Check Missing Hashes| META[Metadata Service + Sharded PG]\n  DEV1 -->|2. Upload Only Missing Chunks| S3[(Content-Addressable Block S3)]\n  DEV1 -->|3. Atomic Commit Rev 5| META\n  META -->|4. Wake Signal| NOTIF[Sync Notification SSE/Long-Poll]\n  NOTIF -->|5. Pull Delta & Missing Chunks| DEV2[Phone / Web Client]\n  DEV2 -->|Download Only Diff Chunks| S3"
+      },
+      "step6DataFlow": {
+        "description": "Delta-sync upload of a 200 MB file where only 1 chunk changed, plus optimistic conflict handling.",
+        "steps": [
+          "1. User edits slide 42 of a 200 MB deck on Laptop; client Chunker hashes 50 chunks and sends all 50 SHA-256 hashes + `expectedRevision = 4` to Metadata Service.",
+          "2. Metadata Service checks existing block registry, sees 49 chunks already exist in S3, and returns a presigned upload URL for ONLY the 1 new 4 MB chunk!",
+          "3. Laptop uploads that single 4 MB compressed chunk directly to S3 and calls `/commit` with `expectedRevision = 4`.",
+          "4. Metadata Service runs `UPDATE file_nodes SET current_revision = 5 WHERE file_id = ? AND current_revision = 4`, inserts `file_revisions(rev=5)` and appends a `sync_journal` event.",
+          "5. Notification Service wakes User's Desktop and Mobile clients; they fetch `/sync/delta`, see only chunk #42 changed, download just 4 MB from CDN/S3, and reassemble the updated 200 MB file locally."
+        ],
+        "sequenceDiagramMermaid": "sequenceDiagram\n  participant Laptop\n  participant Meta as Metadata DB\n  participant S3 as Block Storage\n  participant Notif as Sync Push\n  participant Desktop\n  Laptop->>Meta: Init Commit (50 SHA-256 hashes, rev=4)\n  Meta-->>Laptop: Only 1 chunk missing (presigned PUT)\n  Laptop->>S3: PUT 4MB changed block\n  Laptop->>Meta: Commit rev=4 -> rev=5\n  Meta-->>Notif: Namespace cursor advanced\n  Notif->>Desktop: Wakeup Ping\n  Desktop->>Meta: GET /sync/delta -> Needs 1 new chunk\n  Desktop->>S3: GET 4MB block -> Local Reassembly"
+      },
+      "step7Scalability": {
+        "strategies": [
+          {
+            "dimension": "Insert-Shift Deduplication",
+            "approach": "Content-Defined Chunking (Rabin Fingerprinting)",
+            "detail": "Fixed 4 MB boundaries break if you insert 10 bytes at byte 0 (shifting all 50 chunks!). Content-defined chunking uses a rolling hash boundary so only the edited chunk changes."
+          },
+          {
+            "dimension": "Offline Edit Conflicts",
+            "approach": "Optimistic Locking + Safe Conflicted Copy",
+            "detail": "If Laptop and Desktop both edit rev 4 offline, the first commits rev 5; the second gets `409 Conflict` and automatically saves `Deck (Desktop's conflicted copy).pptx` so ZERO user work is ever silently overwritten."
+          },
+          {
+            "dimension": "Block Garbage Collection",
+            "approach": "Deferred Mark-and-Sweep",
+            "detail": "Because multiple revisions/files share deduplicated blocks, never delete S3 blocks synchronously on file delete—run asynchronous reference-count / mark-and-sweep GC after retention expires."
+          }
+        ]
+      },
+      "step8Reliability": {
+        "failureScenarios": [
+          {
+            "failure": "Laptop loses Wi-Fi mid-upload of a 10 GB video",
+            "detection": "Chunk PUT fails",
+            "mitigation": "Previously uploaded 4 MB chunks already sit durably in S3; on reconnect, `/commit-session` skips all already-present hashes.",
+            "recovery": "Instant zero-waste resume."
+          },
+          {
+            "failure": "Two users rename/edit the same file offline",
+            "detection": "Optimistic `expectedRevision` mismatch -> 409",
+            "mitigation": "Preserve both versions cleanly via conflicted copy branching instead of Last-Write-Wins data loss.",
+            "recovery": "User merges manually with zero data loss."
+          },
+          {
+            "failure": "Accidental deletion or ransomware encryption",
+            "detection": "User opens Version History",
+            "mitigation": "Immutable revision pointers & soft-deleted blocks allow 1-click instant rollback to revision N-1 for 30–180 days.",
+            "recovery": "Zero-copy instant restore because old block hashes are still intact."
+          }
+        ]
+      },
+      "step9Tradeoffs": [
+        {
+          "decision": "Global Cross-User Deduplication vs Per-Tenant/Per-User Deduplication",
+          "chosen": "Per-User/Per-Tenant Deduplication with per-tenant KMS keys",
+          "alternative": "Global cross-user dedup by plaintext hash",
+          "rationale": "Global cross-user dedup saves more storage but leaks side-channel information ('does someone else own this exact confidential PDF?') and conflicts with per-tenant KMS encryption."
+        },
+        {
+          "decision": "4 MB Chunk Size vs 64 KB Chunk Size",
+          "chosen": "4 MB chunks",
+          "alternative": "64 KB tiny chunks",
+          "rationale": "64 KB gives finer delta granularity but explodes metadata DB row count by 64x and hurts S3 PUT/GET latency and per-request cost."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        {
+          "question": "Why does fixed-size 4 MB chunking fail when a user inserts one sentence at the start of a 100 MB document?",
+          "strongAnswer": "Inserting 50 bytes at the beginning shifts every subsequent 4 MB byte boundary by 50 bytes, changing the SHA-256 hash of all 25 chunks! Content-Defined Chunking (Rabin rolling hash) cuts chunks at content-derived boundaries so only chunk #1 changes while chunks #2–#25 keep identical hashes."
+        },
+        {
+          "question": "How do you sync a huge 100,000-file shared folder to a newly logged-in device without timing out?",
+          "strongAnswer": "Paginate `/sync/delta` in cursor batches of 500 entries, prioritize metadata tree hydration first (placeholder cloud-only files / Smart Sync), and download actual 4 MB file blocks lazily on open or via background throttled workers."
+        }
+      ]
+    }
+  },
+  {
+    "id": "hld-ex-payment-system",
+    "problemId": "hld-payment-processing",
+    "slug": "payment-processing-system",
+    "title": "Payment Processing System (Stripe / UPI Ledger)",
+    "subtitle": "Zero double-charge idempotency, immutable double-entry accounting ledger, PSP orchestration, webhook state machine & T+1 reconciliation",
+    "difficulty": "Hard",
+    "estimatedMinutes": 55,
+    "conceptsCovered": [
+      "Double-Entry Immutable Ledger",
+      "Strict Idempotency",
+      "PSP Orchestration",
+      "PCI-DSS Token Vault",
+      "Automated Reconciliation"
+    ],
+    "sortOrder": 11,
+    "walkthrough": {
+      "step1ProblemUnderstanding": {
+        "problemStatement": "Design a mission-critical payment processing platform (like Stripe, Razorpay, or a UPI switch) handling merchant pay-ins, card/UPI PSP routing, refunds, merchant payouts, and an auditable financial ledger where zero pennies may ever be lost or double-charged.",
+        "functionalRequirements": [
+          "Pay-in execution: accept payment intent, tokenize/vault card (PCI-DSS), authorize & capture via external PSPs (Visa/Mastercard/UPI banks).",
+          "Immutable Double-Entry Accounting Ledger tracking every cent across Buyer, Escrow, Platform Fee, and Merchant Payable accounts.",
+          "Full/partial refunds, chargebacks, and scheduled merchant settlement payouts.",
+          "Automated T+1 Reconciliation comparing our internal ledger against external bank/PSP settlement files."
+        ],
+        "nonFunctionalRequirements": [
+          "Absolute correctness and zero double-charges (CP / strict ACID serializability on ledger & idempotency).",
+          "Zero silent data loss (RPO = 0 via synchronous multi-AZ replication + WAL archiving).",
+          "High availability (99.995%) with intelligent multi-PSP failover when one acquiring bank degrades.",
+          "PCI-DSS Level 1 isolation: raw PAN/CVV numbers NEVER enter normal application databases or logs."
+        ],
+        "scopeAndAssumptions": [
+          "10M payment transactions/day (~115 avg TPS, ~3,000 peak TPS during festival/Black Friday sales).",
+          "Every monetary amount is stored strictly as integer minor units (`BIGINT amount_cents` + `currency` ISO code)—NEVER floating point (`float`/`double`)."
+        ]
+      },
+      "step2CapacityEstimation": {
+        "assumptions": [
+          "10M payments/day; each payment generates ~4 immutable double-entry ledger rows (Buyer Debit, Merchant Credit, Fee Credit, Tax Credit) = 40M ledger rows/day.",
+          "Average ledger + payment event footprint = 1 KB/tx."
+        ],
+        "metrics": [
+          {
+            "metric": "Payment TPS (Avg / Festival Peak)",
+            "calculation": "10M / 86,400 ≈ 115 TPS → 25x peak",
+            "value": "115 avg / ~3,000 peak TPS"
+          },
+          {
+            "metric": "Ledger Writes/Sec (Peak)",
+            "calculation": "3,000 TPS × 4 journal lines",
+            "value": "~12,000 append-only ACID rows/sec"
+          },
+          {
+            "metric": "7-Year Regulatory Ledger Storage",
+            "calculation": "10M/day × 2,555 days × 1 KB × 3x rep",
+            "value": "~25 TB raw (~75 TB replicated)"
+          },
+          {
+            "metric": "PSP Latency Budget",
+            "calculation": "Internal processing < 80ms; external bank/3DS 300ms–3,000ms",
+            "value": "Async state machine required"
+          }
+        ],
+        "summary": "Unlike YouTube or Twitter, TPS is modest (~3,000 peak TPS), so the engineering challenge is NOT raw traffic volume—it is **zero double-charging, strict double-entry conservation of money, PCI vault isolation, and surviving ambiguous external bank timeouts**."
+      },
+      "step3ApiDesign": {
+        "authentication": "Merchant API Key / OAuth2 + HMAC-SHA256 webhook signature verification (`X-Signature` + timestamp replay window).",
+        "idempotency": "MANDATORY `Idempotency-Key` header on every POST (`/payment-intents`, `/refunds`, `/payouts`) persisted in the same ACID transaction as the payment state.",
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/api/v1/payment-intents",
+            "purpose": "Create and optionally confirm a payment using a vaulted payment method token",
+            "requestExample": "Headers: Idempotency-Key: ord-9921-attempt-1\n{\n  \"amountMinor\": 49900,\n  \"currency\": \"INR\",\n  \"merchantId\": \"mch_42\",\n  \"paymentToken\": \"tok_vault_881a\",\n  \"captureMethod\": \"AUTOMATIC\"\n}",
+            "responseExample": "{\n  \"paymentIntentId\": \"pi_991823\",\n  \"status\": \"PROCESSING\",\n  \"amountMinor\": 49900,\n  \"currency\": \"INR\",\n  \"nextActionUrl\": \"https://acs.bank.com/3ds/verify\"\n}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/refunds",
+            "purpose": "Issue an idempotent full or partial refund referencing a captured payment",
+            "requestExample": "Headers: Idempotency-Key: ref-ord-9921\n{\n  \"paymentIntentId\": \"pi_991823\",\n  \"amountMinor\": 49900,\n  \"reason\": \"CUSTOMER_CANCELLED\"\n}",
+            "responseExample": "{\n  \"refundId\": \"re_77210\",\n  \"status\": \"SUCCEEDED\",\n  \"amountMinor\": 49900\n}"
+          }
+        ]
+      },
+      "step4DatabaseDesign": {
+        "selectionRationale": "Strict ACID relational database (PostgreSQL / Google Spanner) with **Immutable Double-Entry Accounting**—balances are NEVER overwritten destructively; every money movement creates balanced debit + credit journal lines summing strictly to zero (`SUM(debits) == SUM(credits)`), providing instant mathematical auditability.",
+        "engines": [
+          {
+            "engine": "PostgreSQL (Synchronous Multi-AZ / Spanner)",
+            "role": "Payment State Machine, Idempotency Table, Immutable Double-Entry Ledger",
+            "why": "Serializable/ACID guarantees, `UNIQUE(merchant_id, idempotency_key)`, and zero-loss RPO=0 durability."
+          },
+          {
+            "engine": "Isolated PCI-DSS Token Vault",
+            "role": "Encrypted PAN/CVV storage returning opaque `tok_*` tokens",
+            "why": "Keeps 99% of microservices completely out of PCI compliance scope."
+          },
+          {
+            "engine": "Kafka (Transactional Outbox) + Data Warehouse",
+            "role": "Merchant webhooks, fraud scoring, and T+1 bank settlement reconciliation",
+            "why": "Guarantees every committed ledger entry emits a signed merchant webhook and feeds daily reconciliation."
+          }
+        ],
+        "schemaSql": "CREATE TABLE payment_intents (\n  id               UUID PRIMARY KEY,\n  merchant_id      UUID NOT NULL,\n  idempotency_key  VARCHAR(128) NOT NULL,\n  request_hash     CHAR(64) NOT NULL,\n  amount_minor     BIGINT NOT NULL CHECK (amount_minor > 0),\n  currency         CHAR(3) NOT NULL,\n  status           VARCHAR(24) NOT NULL, -- CREATED, PROCESSING, SUCCEEDED, FAILED, REFUNDED\n  psp_provider     VARCHAR(32),\n  psp_ref_id       VARCHAR(128),\n  version          INT NOT NULL DEFAULT 1,\n  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n  CONSTRAINT uq_merchant_idem UNIQUE (merchant_id, idempotency_key)\n);\n\n-- Immutable Double-Entry Accounting Ledger (APPEND ONLY: NO UPDATE/DELETE)\nCREATE TABLE ledger_entries (\n  entry_id         UUID PRIMARY KEY,\n  tx_group_id      UUID NOT NULL,     -- Links balanced debit & credit rows\n  account_id       UUID NOT NULL,\n  direction        VARCHAR(6) NOT NULL CHECK (direction IN ('DEBIT','CREDIT')),\n  amount_minor     BIGINT NOT NULL CHECK (amount_minor > 0),\n  currency         CHAR(3) NOT NULL,\n  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()\n);",
+        "indexes": [
+          "Unique index `uq_merchant_idem (merchant_id, idempotency_key)` guarantees atomic idempotency.",
+          "Index `ledger_entries(account_id, created_at DESC)` and `tx_group_id` for fast statement & reconciliation audits."
+        ],
+        "partitioningStrategy": "Range-partition `ledger_entries` by month for archival; shard `payment_intents` by `merchant_id` if TPS scales beyond single-cluster capacity.",
+        "replicationStrategy": "Synchronous replication across >=2 AZs (`synchronous_commit = on`) for RPO=0 + continuous encrypted WAL archiving."
+      },
+      "step5HighLevelArchitecture": {
+        "overview": "Card/UPI details enter the isolated **PCI Token Vault** directly from the browser SDK, returning a safe `tok_*` token. **Payment Service** persists the intent with strict idempotency, runs synchronous Risk/Fraud checks, routes through a **Smart PSP Orchestrator** (selecting highest success-rate acquiring bank), commits balanced rows to the **Double-Entry Ledger** upon capture, delivers HMAC-signed merchant webhooks via Outbox/Kafka, and runs nightly **Reconciliation Jobs** against bank settlement CSVs.",
+        "components": [
+          {
+            "name": "PCI-DSS Token Vault",
+            "responsibility": "Isolates raw card PAN/CVV inside hardened HSM-encrypted network enclave; issues opaque tokens.",
+            "communication": "Direct Browser TLS -> Vault"
+          },
+          {
+            "name": "Payment Executor & Smart PSP Router",
+            "responsibility": "Manages strict state machine (`CREATED->PROCESSING->SUCCEEDED/FAILED`), forwards `psp_idempotency_key`, routes around failing banks.",
+            "communication": "HTTPS / ISO-8583 to Acquirers"
+          },
+          {
+            "name": "Double-Entry Ledger Service",
+            "responsibility": "Appends balanced DEBIT/CREDIT journal entries atomically (never UPDATEs historical rows); maintains cached wallet/payable balances.",
+            "communication": "gRPC + ACID Postgres"
+          },
+          {
+            "name": "Reconciliation & Webhook Engine",
+            "responsibility": "Compares internal ledger vs T+1 bank settlement reports to catch silent mismatches; delivers signed merchant webhooks with exponential backoff.",
+            "communication": "Batch Spark/SQL + Kafka"
+          }
+        ],
+        "architectureDiagramMermaid": "flowchart LR\n  BUYER[Checkout SDK] -->|Raw Card PAN| VAULT[PCI-DSS Token Vault]\n  VAULT -->|Opaque tok_*| BUYER\n  BUYER -->|POST /payment-intents + IdemKey| PAY[Payment Service<br/>State Machine + Fraud Check]\n  PAY --> PG[(ACID Postgres + Double-Entry Ledger)]\n  PAY -->|Smart Failover Routing| PSP[Acquiring Banks / Visa / UPI]\n  PSP -.->|Async Webhook| PAY\n  PG -->|Outbox| HOOK[Signed Merchant Webhooks]\n  PSP -.->|T+1 Settlement File| RECON[Automated Reconciliation Engine] --> PG"
+      },
+      "step6DataFlow": {
+        "description": "How ambiguous PSP timeouts are resolved safely without ever double-charging a customer.",
+        "steps": [
+          "1. Browser SDK tokenizes card in PCI Vault -> receives `tok_vault_881a` and calls `POST /payment-intents` with `Idempotency-Key`.",
+          "2. Payment Service inserts `payment_intents(status=PROCESSING)` with `UNIQUE(merchant_id, idempotency_key)` in PostgreSQL BEFORE calling the external bank.",
+          "3. Smart Router selects the healthiest acquiring PSP and sends the charge request carrying our deterministic `payment_intent_id` as the PSP's idempotency reference.",
+          "4. When the bank confirms capture (synchronously or via signed async webhook), Payment Service atomically transitions status to `SUCCEEDED`, writes balanced Double-Entry Ledger lines (`DEBIT Buyer_Clearing 49900`, `CREDIT Merchant_Payable 48902`, `CREDIT Platform_Fee 998`), and inserts a Merchant Webhook Outbox event.",
+          "5. If the bank call times out (ambiguous state!), Payment Service leaves status `PROCESSING`—NEVER auto-retrying on a DIFFERENT bank!—and an async **Status Poller** queries the exact same PSP until final `SUCCEEDED` or `FAILED` settlement."
+        ],
+        "sequenceDiagramMermaid": "sequenceDiagram\n  participant Client\n  participant Pay as Payment Service\n  participant DB as Ledger Postgres\n  participant PSP as External Bank / PSP\n  Client->>Pay: POST /payment-intents (IdemKey=K1)\n  Pay->>DB: INSERT intent(K1, PROCESSING) [UNIQUE]\n  Pay->>PSP: Charge 49900 (ref=pi_991)\n  PSP-->>Pay: Network Timeout (Ambiguous!)\n  Note over Pay: NEVER switch banks mid-flight!\n  Pay->>PSP: Async Poll GET /charges/pi_991\n  PSP-->>Pay: Status = CAPTURED\n  Pay->>DB: Atomic Tx: Status=SUCCEEDED + Balanced Ledger Entries\n  Pay-->>Client: Signed Webhook: payment.succeeded"
+      },
+      "step7Scalability": {
+        "strategies": [
+          {
+            "dimension": "Hot Merchant Account Contention",
+            "approach": "Split Ledger Sub-Accounts / Deferred Balance Rollup",
+            "detail": "If Amazon or a mega-merchant receives 2,000 payments/sec, updating a single `merchant_balance` row causes lock contention—instead, append to `ledger_entries` lock-free and shard hot clearing accounts into N sub-buckets rolled up asynchronously."
+          },
+          {
+            "dimension": "Acquiring Bank Degradation",
+            "approach": "Real-Time Success-Rate Smart Routing",
+            "detail": "Track rolling 60-second bank authorization success rates; route NEW payment intents away from a degraded bank automatically while polling in-flight ones safely."
+          },
+          {
+            "dimension": "Merchant Webhook Storms",
+            "approach": "Per-Merchant Outbox Queues + Circuit Breaker",
+            "detail": "Slow merchant webhook endpoints must never block fast merchants; isolate retries with exponential backoff up to 72 hours."
+          }
+        ]
+      },
+      "step8Reliability": {
+        "failureScenarios": [
+          {
+            "failure": "External bank times out after debiting user's card",
+            "detection": "HTTP read timeout from PSP",
+            "mitigation": "State remains `PROCESSING`; Status Poller queries PSP with original `psp_ref_id` until resolved. NEVER silently fail and tell user to pay again without reconciling!",
+            "recovery": "Zero double-charges; late capture automatically reconciles or triggers auto-refund if order expired."
+          },
+          {
+            "failure": "Silent penny discrepancy between our ledger and bank settlement",
+            "detection": "Nightly T+1 Reconciliation Job detects diff",
+            "mitigation": "Flags exact `tx_group_id` into Finance Ops exception queue before merchant payout releases.",
+            "recovery": "Guarantees 100% financial audit integrity."
+          },
+          {
+            "failure": "Replay attack on incoming PSP webhook",
+            "detection": "HMAC verification + timestamp > 5 min old",
+            "mitigation": "Reject unsigned/expired webhooks; deduplicate valid webhook IDs in DB.",
+            "recovery": "Prevents forged payment confirmations."
+          }
+        ]
+      },
+      "step9Tradeoffs": [
+        {
+          "decision": "Immutable Double-Entry Ledger vs Updating a `balance` Column",
+          "chosen": "Immutable Append-Only Double-Entry Ledger",
+          "alternative": "Single mutable `UPDATE accounts SET balance = balance + 100`",
+          "rationale": "Mutable balance columns hide bugs, lose audit history, and fail regulatory audits. Double-entry makes money creation mathematically impossible (`SUM = 0`) and simplifies reconciliation."
+        },
+        {
+          "decision": "Retrying Timed-Out Payment on Backup PSP vs Polling Original PSP",
+          "chosen": "Poll Original PSP until terminal state",
+          "alternative": "Immediately retry on Backup PSP after timeout",
+          "rationale": "Retrying an ambiguous timeout on a second bank causes real-world double-charges on the customer's card!"
+        }
+      ],
+      "step10InterviewDiscussion": [
+        {
+          "question": "Why should monetary values NEVER be stored as `FLOAT` or `DOUBLE` in databases or JSON APIs?",
+          "strongAnswer": "IEEE-754 binary floating point cannot represent base-10 fractions accurately (`0.1 + 0.2 = 0.30000000000000004`), causing rounding drift across millions of transactions. Always store integer minor units (`BIGINT amount_cents` or `paise`) plus explicit ISO-4217 currency code."
+        },
+        {
+          "question": "How do you prevent a hot merchant account (e.g., Uber or Platform Fee Account) from becoming a PostgreSQL row-lock bottleneck?",
+          "strongAnswer": "Append immutable rows to `ledger_entries` (no row lock!) and shard the hot platform-fee/merchant summary account across K virtual sub-accounts (`platform_fee#0..#31`), summing all 32 buckets when computing total settlement balance."
+        }
+      ]
+    }
+  },
+  {
+    "id": "hld-ex-rate-limiter",
+    "problemId": "hld-distributed-rate-limiter",
+    "slug": "distributed-rate-limiter",
+    "title": "Distributed API Rate Limiter",
+    "subtitle": "Sub-millisecond edge enforcement at 1M+ RPS, Token Bucket & Sliding Window algorithms, atomic Redis Lua scripts & fail-open fallback",
+    "difficulty": "Hard",
+    "estimatedMinutes": 45,
+    "conceptsCovered": [
+      "Token Bucket / Sliding Window",
+      "Atomic Redis Lua Scripts",
+      "Multi-Dimension Rules",
+      "Fail-Open Local Fallback",
+      "HTTP 429 & Retry-After"
+    ],
+    "sortOrder": 12,
+    "walkthrough": {
+      "step1ProblemUnderstanding": {
+        "problemStatement": "Design a globally distributed API Rate Limiter protecting an enterprise API Gateway from abusive bots, DDoS spikes, and noisy-neighbor tenants while adding < 2ms p99 latency to every request.",
+        "functionalRequirements": [
+          "Enforce configurable multi-dimensional limits: per API Key, per User ID, per IP, per Endpoint (e.g., 100 req/min on `/v1/orders`, 5 req/min on `/v1/auth/login`).",
+          "Return standard HTTP `429 Too Many Requests` with `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `Retry-After` headers.",
+          "Support dynamic rule updates (enterprise tier upgrades or emergency IP blocks) propagating across all gateways within seconds without restarts."
+        ],
+        "nonFunctionalRequirements": [
+          "Ultra-low latency overhead: < 2ms p99 (sits on the hot path of EVERY single API request!).",
+          "High throughput: 1,000,000+ rate-limit evaluations/sec horizontally scaled.",
+          "High availability & graceful degradation: a Redis outage MUST NOT knock offline the entire API Gateway (configurable fail-open with local in-memory fallback).",
+          "Reasonable accuracy across distributed gateways—preventing race-condition double-counting."
+        ],
+        "scopeAndAssumptions": [
+          "Runs as middleware/filter inside the L7 API Gateway / Envoy fleet (not as a separate slow microservice hop unless gRPC sidecar).",
+          "Focus on application-layer L7 rate limiting (L3/L4 volumetric SYN floods are scrubbed upstream by Anycast DDoS shields)."
+        ]
+      },
+      "step2CapacityEstimation": {
+        "assumptions": [
+          "1M peak API RPS across 200 stateless API Gateway pods.",
+          "50M active rate-limit keys (IPs + Users + API Keys) in a sliding 1-hour window; each Redis key uses ~64 bytes."
+        ],
+        "metrics": [
+          {
+            "metric": "Rate Limit Checks/Sec",
+            "calculation": "1 check per incoming API request (up to 2 checks if IP + User rules)",
+            "value": "1,000,000 – 2,000,000 ops/sec"
+          },
+          {
+            "metric": "Redis Cluster Sizing (Throughput-Bound)",
+            "calculation": "2M Lua ops/s / ~80k ops/s per Redis shard",
+            "value": "~25–30 Redis Cluster Shards"
+          },
+          {
+            "metric": "Redis Memory Footprint",
+            "calculation": "50M active keys × 64 B × 1.5x overhead",
+            "value": "~4.8 GB total RAM (tiny!)"
+          },
+          {
+            "metric": "Latency Budget",
+            "calculation": "Local rule lookup (0.05ms) + single Redis Lua RTT (0.8ms)",
+            "value": "< 1.5ms p99 overhead"
+          }
+        ],
+        "summary": "Memory is tiny (<5 GB), so sizing is 100% **throughput-bound (2M ops/s) and latency-bound (<2ms)**—requiring atomic single-RTT Redis Lua scripts (or batch local token leasing at extreme scale)."
+      },
+      "step3ApiDesign": {
+        "authentication": "Rate-limit identity extracted from verified JWT `sub`, `X-API-Key`, or edge-sanitized `X-Forwarded-For` client IP.",
+        "idempotency": "Rate limit decrements are non-idempotent intentionally—retries count against quota (unless exempted on 5xx server faults).",
+        "endpoints": [
+          {
+            "method": "HTTP",
+            "path": "Any Protected Endpoint (Response Headers on Allow / Reject)",
+            "purpose": "Transparently enforce limits and communicate quota state to callers",
+            "requestExample": "GET /api/v1/search?q=redis\nAuthorization: Bearer <jwt>",
+            "responseExample": "HTTP/2 429 Too Many Requests\nX-RateLimit-Limit: 100\nX-RateLimit-Remaining: 0\nX-RateLimit-Reset: 1765198260\nRetry-After: 18"
+          },
+          {
+            "method": "PUT",
+            "path": "/internal/v1/ratelimit/rules",
+            "purpose": "Admin Control Plane API to publish updated rate-limit rules to gateways",
+            "requestExample": "{\n  \"ruleId\": \"login-brute-force\",\n  \"route\": \"/api/v1/auth/login\",\n  \"keyBy\": \"CLIENT_IP\",\n  \"algorithm\": \"TOKEN_BUCKET\",\n  \"capacity\": 10,\n  \"refillPerSec\": 0.16\n}",
+            "responseExample": "{\n  \"version\": 42,\n  \"propagatedAt\": \"2026-12-08T18:40:00Z\"\n}"
+          }
+        ]
+      },
+      "step4DatabaseDesign": {
+        "selectionRationale": "Rate-limit counters are ephemeral, high-write, sub-millisecond state—making **Redis Cluster** (with atomic single-threaded Lua scripts) the undisputed primary engine, while durable rule definitions live in PostgreSQL/etcd and sync asynchronously into each Gateway's local RAM.",
+        "engines": [
+          {
+            "engine": "Redis Cluster (Atomic Lua)",
+            "role": "Distributed Token Bucket / Sliding Window Counter state",
+            "why": "Single-threaded Lua execution eliminates `GET -> check -> SET` race conditions in 1 single network round-trip."
+          },
+          {
+            "engine": "PostgreSQL / etcd Control Plane",
+            "role": "Durable rate-limit rule configurations per tier/endpoint",
+            "why": "Gateways watch etcd/poll rules every 10s into local memory so rule lookup takes 0 network hops."
+          }
+        ],
+        "schemaSql": "-- Atomic Redis Lua Script: Token Bucket (1 RTT, Zero Race Conditions)\n-- KEYS[1] = rl:{rule}:{user}, ARGV[1]=capacity, ARGV[2]=refill_rate, ARGV[3]=now_ms, ARGV[4]=cost\nlocal data = redis.call('HMGET', KEYS[1], 'tokens', 'ts')\nlocal tokens = tonumber(data[1]) or tonumber(ARGV[1])\nlocal last_ts = tonumber(data[2]) or tonumber(ARGV[3])\nlocal elapsed = math.max(0, tonumber(ARGV[3]) - last_ts) / 1000.0\ntokens = math.min(tonumber(ARGV[1]), tokens + elapsed * tonumber(ARGV[2]))\nlocal allowed = 0\nif tokens >= tonumber(ARGV[4]) then\n  tokens = tokens - tonumber(ARGV[4])\n  allowed = 1\nend\nredis.call('HMSET', KEYS[1], 'tokens', tokens, 'ts', ARGV[3])\nredis.call('PEXPIRE', KEYS[1], math.ceil((tonumber(ARGV[1]) / tonumber(ARGV[2])) * 2000))\nreturn {allowed, math.floor(tokens)}",
+        "indexes": [
+          "Automatic Redis `PEXPIRE` TTL evicts idle user buckets automatically—zero manual garbage collection.",
+          "Hash key `{rule}:{identity}` spreads evenly across Redis Cluster's 16,384 hash slots."
+        ],
+        "partitioningStrategy": "Consistent hash slot sharding across 25+ Redis Cluster nodes by `{rule}:{identity}`.",
+        "replicationStrategy": "Async Redis replicas per shard (losing 50ms of counter precision during a rare failover is completely acceptable)."
+      },
+      "step5HighLevelArchitecture": {
+        "overview": "Each stateless L7 API Gateway pod runs an embedded Rate Limiter middleware holding cached rules from etcd. On each request, it runs a 1-RTT atomic Token Bucket or Sliding Window Counter Lua script against Redis Cluster. For ultra-high-QPS global tenants (>10k RPS on 1 key), Gateways lease small local token batches (e.g., 50 tokens at a time) to avoid hot-key Redis saturation; if Redis times out (>15ms), Gateways switch cleanly to a local in-memory fallback bucket.",
+        "components": [
+          {
+            "name": "Rate Limit Middleware (In-Gateway)",
+            "responsibility": "Matches route rules locally in <50µs, invokes Redis Lua script, sets `429` + `Retry-After` headers.",
+            "communication": "In-Process -> Redis Cluster"
+          },
+          {
+            "name": "Redis Cluster (Lua Engine)",
+            "responsibility": "Atomically refills and decrements distributed Token Bucket or Sliding Window Counter keys.",
+            "communication": "RESP3 / TCP Connection Pool"
+          },
+          {
+            "name": "Rule Control Plane (PostgreSQL + etcd)",
+            "responsibility": "Allows SREs/product teams to update quotas live without redeploying gateways.",
+            "communication": "Watch / Push every 5–10s"
+          },
+          {
+            "name": "Local Fallback Limiter & Telemetry",
+            "responsibility": "Fail-open local token bucket during Redis blips + emits 429 metrics to Prometheus/Kafka.",
+            "communication": "In-Memory + Async Metrics"
+          }
+        ],
+        "architectureDiagramMermaid": "flowchart LR\n  CLIENT[API Clients] --> GW[API Gateway + Embedded Rate Limiter]\n  CP[Rule Control Plane<br/>Postgres + etcd] -.->|Live Rule Sync| GW\n  GW -->|1-RTT Atomic Lua| REDIS[(Redis Cluster<br/>Token Bucket / Sliding Counter)]\n  GW -.->|Redis Timeout Fallback| LOCAL[In-Memory Local Limiter]\n  GW -->|Allowed| SVC[Backend Microservices]\n  GW -->|Exceeded| R429[HTTP 429 + Retry-After]"
+      },
+      "step6DataFlow": {
+        "description": "Sub-2ms hot-path evaluation comparing Token Bucket (burst-friendly) and Sliding Window Counter (boundary-smooth).",
+        "steps": [
+          "1. Incoming request hits API Gateway; Auth filter extracts `user_id` and matches the cached endpoint rule (`100 req/min, burst 20`).",
+          "2. Gateway calls `EVALSHA <token_bucket_sha> 1 rl:search:u42 20 1.66 <now_ms> 1` on the owning Redis Cluster shard.",
+          "3. Inside Redis's single thread, Lua computes refilled tokens since `last_ts`, checks `tokens >= 1`, decrements atomically, refreshes `PEXPIRE`, and returns `{allowed=1, remaining=14}` in <0.8ms.",
+          "4. If `allowed == 1`, Gateway attaches `X-RateLimit-Remaining: 14` and forwards the request upstream.",
+          "5. If `allowed == 0`, Gateway immediately short-circuits with `HTTP 429 Too Many Requests` and `Retry-After` without touching backend services."
+        ],
+        "sequenceDiagramMermaid": "sequenceDiagram\n  participant Client\n  participant GW as API Gateway\n  participant Redis as Redis Cluster (Lua)\n  participant API as Backend Service\n  Client->>GW: GET /api/v1/orders\n  GW->>Redis: EVALSHA token_bucket (1 RTT Atomic)\n  alt Tokens Available\n    Redis-->>GW: {allowed=1, remaining=19}\n    GW->>API: Forward Request\n    API-->>Client: 200 OK (+ X-RateLimit headers)\n  else Bucket Empty\n    Redis-->>GW: {allowed=0, remaining=0}\n    GW-->>Client: 429 Too Many Requests (Retry-After: 4s)\n  end"
+      },
+      "step7Scalability": {
+        "strategies": [
+          {
+            "dimension": "Algorithm Comparison",
+            "approach": "Token Bucket & Sliding Window Counter",
+            "detail": "Fixed Window suffers 2x boundary bursts (100 req at 00:59 + 100 at 01:00 = 200 in 2s); Sliding Window Log stores every timestamp (huge RAM); **Token Bucket** (2 numbers/key, allows smooth bursts) and **Sliding Window Counter** (weighted avg of current + prev window, 2 ints/key) achieve ~99.7% accuracy with O(1) memory."
+          },
+          {
+            "dimension": "Hot-Key Tenant Protection",
+            "approach": "Local Batch Token Leasing",
+            "detail": "If an enterprise customer has a 100k RPS quota, leasing 100 tokens per Redis call cuts Redis ops by 100x while keeping per-pod burst error bounded."
+          },
+          {
+            "dimension": "Multi-Region Enforcement",
+            "approach": "Regional Quota Split or Gossip Sync",
+            "detail": "Never synchronously call cross-ocean Redis (150ms RTT!). Run regional Redis clusters with either regional sub-quotas or lightweight async counter gossip every 500ms."
+          }
+        ]
+      },
+      "step8Reliability": {
+        "failureScenarios": [
+          {
+            "failure": "Redis Cluster shard stalls or fails over",
+            "detection": "Strict 15ms client socket timeout",
+            "mitigation": "Fail-open to a conservative per-pod local in-memory limiter (`global_limit / active_pods`) for normal APIs; fail-closed ONLY for high-risk endpoints like `/auth/login` or `/otp/send`.",
+            "recovery": "Zero platform outage during Redis maintenance."
+          },
+          {
+            "failure": "Race condition in naive `GET` then `INCR`",
+            "detection": "Concurrent requests bypass quota",
+            "mitigation": "Atomic Redis Lua script executes check-and-decrement without interleaving.",
+            "recovery": "Exact enforcement even under 50k concurrent hits."
+          },
+          {
+            "failure": "Clock drift between Gateway servers",
+            "detection": "Two gateways pass differing `now_ms`",
+            "mitigation": "Use Redis server's `TIME` command inside Lua (or accept minor millisecond skew) so all gateways share one clock per shard.",
+            "recovery": "Consistent refill math."
+          }
+        ]
+      },
+      "step9Tradeoffs": [
+        {
+          "decision": "Fail-Open vs Fail-Closed on Rate-Limiter Outage",
+          "chosen": "Fail-Open + Local Fallback for general APIs; Fail-Closed for Auth/OTP/Payments",
+          "alternative": "Fail-Closed globally",
+          "rationale": "Global fail-closed turns any Redis blip into a 100% customer outage; hybrid protects availability for core business APIs while keeping brute-force endpoints locked down."
+        },
+        {
+          "decision": "Exact Global Multi-Region Quota vs Approximate Regional Sync",
+          "chosen": "Regional Redis + Async Gossip (eventual 500ms accuracy)",
+          "alternative": "Cross-continent synchronous Redis call",
+          "rationale": "Adding 120ms cross-ocean latency to every API call destroys UX; 2–5% transient multi-region overage is vastly preferable."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        {
+          "question": "Why does Fixed Window Counter fail in interviews, and how does Sliding Window Counter fix it with just two integers?",
+          "strongAnswer": "Fixed Window allows 2x the limit right across a minute boundary (e.g., 100 requests at 12:00:59 and 100 at 12:01:01). Sliding Window Counter keeps only two counters (`prev_min` and `curr_min`) and estimates `count = curr_min + prev_min × (1 - elapsed_fraction_of_curr_min)`—eliminating boundary bursts in O(1) memory."
+        },
+        {
+          "question": "What is Leaky Bucket best used for compared to Token Bucket?",
+          "strongAnswer": "Token Bucket permits controlled short bursts up to bucket capacity (great for API gateways), whereas Leaky Bucket enforces a strictly constant smooth output rate (great for protecting fragile downstream databases or third-party vendor TPS limits)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "hld-ex-search-engine",
+    "problemId": "hld-search-engine",
+    "slug": "search-engine",
+    "title": "Web-Scale Search Engine (Google / Bing)",
+    "subtitle": "Polite distributed web crawler, MapReduce inverted index sharding, PageRank + BM25 + semantic ranking & sub-200ms scatter-gather",
+    "difficulty": "Hard",
+    "estimatedMinutes": 55,
+    "conceptsCovered": [
+      "Distributed Web Crawler",
+      "URL Frontier Politeness",
+      "Inverted Index Sharding",
+      "BM25 + PageRank",
+      "Scatter-Gather & Tiered Caching"
+    ],
+    "sortOrder": 13,
+    "walkthrough": {
+      "step1ProblemUnderstanding": {
+        "problemStatement": "Design a web-scale search engine capable of continuously crawling billions of web pages politely, building a distributed inverted index, ranking results by textual relevance and authority, and serving sub-200ms search queries to hundreds of millions of users.",
+        "functionalRequirements": [
+          "Continuously crawl and re-crawl billions of web pages respecting `robots.txt` and per-host politeness limits.",
+          "Parse HTML, deduplicate identical/near-duplicate content (SimHash), extract outbound links, and build a sharded Inverted Index.",
+          "Serve ranked top-10 search results with query-matched text snippets for multi-term queries.",
+          "Auto-complete / query spell correction and freshness updates for breaking news."
+        ],
+        "nonFunctionalRequirements": [
+          "Sub-200ms p99 search query latency across 10+ billion indexed documents.",
+          "Crawler politeness (never DDoS small websites) and trap avoidance (infinite calendar URLs).",
+          "High availability on query serving; eventual indexing freshness (seconds for news sites, days for static blogs)."
+        ],
+        "scopeAndAssumptions": [
+          "10 billion web pages indexed (~100 KB avg HTML = 1 PB raw text), 5 billion search queries/day (~58k avg QPS, ~150k peak QPS)."
+        ]
+      },
+      "step2CapacityEstimation": {
+        "assumptions": [
+          "10B pages re-crawled on average once/month = ~330M pages/day crawled (~3,800 pages/sec).",
+          "5B searches/day (~58k avg QPS, ~150k peak QPS); ~40% of queries repeat top trending/head queries."
+        ],
+        "metrics": [
+          {
+            "metric": "Crawl Throughput",
+            "calculation": "10B pages / (30 × 86,400)",
+            "value": "~3,850 pages/sec (~385 MB/s ingress)"
+          },
+          {
+            "metric": "Search Query RPS (Avg / Peak)",
+            "calculation": "5B / 86,400 ≈ 58k avg → 2.5x peak",
+            "value": "58k avg / ~150k peak QPS"
+          },
+          {
+            "metric": "Raw Document Store",
+            "calculation": "10B pages × 100 KB × 0.3 gzip compression",
+            "value": "~300 TB compressed document store"
+          },
+          {
+            "metric": "Distributed Inverted Index Size",
+            "calculation": "~20% of raw text (~200 TB) across SSD/RAM shards",
+            "value": "~200 TB across ~1,000 index shards"
+          }
+        ],
+        "summary": "A search engine is TWO radically different distributed systems bridged by an offline/near-real-time Indexing Pipeline: (1) a polite, high-throughput **Crawl & Index Batch/Stream System**, and (2) a sub-200ms **Read-Only Scatter-Gather Query Serving System**."
+      },
+      "step3ApiDesign": {
+        "authentication": "Public edge API protected by bot-abuse scoring & per-IP rate limiting; internal gRPC between Query Aggregator and Index Shards.",
+        "idempotency": "All search queries are pure read-only idempotent `GET` requests, ideal for aggressive result caching.",
+        "endpoints": [
+          {
+            "method": "GET",
+            "path": "/api/v1/search?q=consistent+hashing+virtual+nodes&page=1&lang=en",
+            "purpose": "Execute distributed ranked search and return top-10 snippets",
+            "requestExample": "GET /api/v1/search?q=consistent+hashing+virtual+nodes",
+            "responseExample": "{\n  \"query\": \"consistent hashing virtual nodes\",\n  \"correctedQuery\": null,\n  \"latencyMs\": 74,\n  \"results\": [{\"url\": \"https://...\", \"title\": \"Consistent Hashing Explained\", \"snippet\": \"...virtual nodes eliminate ring skew...\"}]\n}"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/suggest?prefix=consis",
+            "purpose": "Sub-30ms Trie/FST prefix typeahead autocomplete",
+            "requestExample": "GET /api/v1/suggest?prefix=consis",
+            "responseExample": "{\n  \"suggestions\": [\"consistent hashing\", \"consistency models\", \"consistent hashing ring\"]\n}"
+          }
+        ]
+      },
+      "step4DatabaseDesign": {
+        "selectionRationale": "Standard B+Tree SQL databases cannot execute multi-keyword ranked full-text search across 10 billion pages. Search engines rely on a **Document-Partitioned Inverted Index** (`term -> sorted posting list of [doc_id, tf, positions]`) stored in immutable memory-mapped segments (Lucene/custom SSD format), paired with a Link Graph store for PageRank and a Key-Value Doc Store for snippet hydration.",
+        "engines": [
+          {
+            "engine": "Custom Sharded Inverted Index (Lucene/LSM Segments)",
+            "role": "Term-to-DocID posting lists + BM25 statistics",
+            "why": "Posting-list intersection (`skip pointers` + WAND early termination) finds top-K matching docs in <30ms per shard."
+          },
+          {
+            "engine": "Distributed KV Store (Bigtable / HBase / S3)",
+            "role": "Crawled document store, URL seen-set, and Link Graph",
+            "why": "Stores 300 TB compressed page text for snippet generation and offline PageRank computation."
+          },
+          {
+            "engine": "Redis / Distributed Query Cache",
+            "role": "Caches rendered top-10 SERPs for top 30–40% head queries",
+            "why": "Eliminates scatter-gather fan-out completely for repeating popular searches."
+          }
+        ],
+        "schemaSql": "-- Conceptual Inverted Index Posting Structure (Immutable Segment Files)\n-- Dictionary (FST in RAM): term -> (doc_freq, disk_offset)\n-- Posting List (Delta + VarInt Compressed on SSD):\n--   \"hashing\" -> [(doc=102, tf=4, pos=[3,19,44,81]), (doc=109, tf=2, pos=[12,55]), ...]\n--   \"virtual\" -> [(doc=102, tf=3, pos=[5,20,82]), (doc=451, tf=1, pos=[9]), ...]\n\n-- URL Frontier Metadata (Bigtable / RocksDB)\nCREATE TABLE url_frontier_state (\n  url_hash         CHAR(32) PRIMARY KEY,\n  canonical_url    TEXT NOT NULL,\n  host_domain      VARCHAR(255) NOT NULL,\n  simhash_64       BIGINT,         -- Near-duplicate content fingerprint\n  pagerank_score   DOUBLE PRECISION,\n  next_crawl_at    TIMESTAMPTZ NOT NULL\n);",
+        "indexes": [
+          "Finite State Transducer (FST) term dictionary kept in RAM maps keywords to compressed disk posting offsets in O(term length).",
+          "64-bit SimHash index (Hamming distance <= 3) deduplicates scraped/mirrored web pages before indexing."
+        ],
+        "partitioningStrategy": "**Document-Based Sharding** (partition by `doc_id` hash across ~1,000 shards) rather than Term-Based Sharding—so every shard holds a slice of all documents and computes local top-K independently with zero cross-shard posting-list transfers.",
+        "replicationStrategy": "Each of the ~1,000 read-only index shards has N replicas across global datacenters to absorb 150k QPS and allow hedged requests for tail latency."
+      },
+      "step5HighLevelArchitecture": {
+        "overview": "Two decoupled pipelines: (1) **Offline/Near-Real-Time Crawl & Indexer** uses a Politeness-Aware URL Frontier (Priority queues + per-host back-queues) -> Fetchers -> HTML Parser & SimHash Dedup -> MapReduce/Spark Inverted Index & PageRank Builders -> pushes immutable index segments to Serving Shards. (2) **Online Query Serving** checks Query Cache -> rewrites/normalizes query -> **Scatter-Gather** across Document Shards (tiered: Hot Tier first!) -> merges top-100 -> ML Neural Re-Ranker -> Snippet Hydrator -> User.",
+        "components": [
+          {
+            "name": "URL Frontier & Polite Fetchers",
+            "responsibility": "Balances crawl priority (high PageRank / news freshness) with strict per-domain politeness delays and `robots.txt` rules.",
+            "communication": "Mercator Front/Back Queues + Local DNS Cache"
+          },
+          {
+            "name": "Parser, SimHash Dedup & Indexer",
+            "responsibility": "Strips boilerplate, detects near-duplicates, computes PageRank graph, builds compressed inverted-index segments.",
+            "communication": "Kafka + Spark/MapReduce"
+          },
+          {
+            "name": "Query Coordinator (Scatter-Gather)",
+            "responsibility": "Checks SERP cache, parses/expands query, fans out to Index Shards (Tier-1 high-authority shards first), merges top-K.",
+            "communication": "gRPC + Hedged Reads"
+          },
+          {
+            "name": "Re-Ranker & Snippet Service",
+            "responsibility": "Combines BM25 + PageRank + Semantic Neural Reranker on top-100 candidates and builds highlighted text snippets.",
+            "communication": "gRPC + Doc KV Store"
+          }
+        ],
+        "architectureDiagramMermaid": "flowchart TD\n  SEED[URL Frontier<br/>Priority + Host Politeness] --> FETCH[Distributed Fetchers + DNS Cache]\n  FETCH --> PARSE[HTML Parser + SimHash Dedup]\n  PARSE --> DOCS[(Document & Link Store)]\n  DOCS --> IDX[Spark Index & PageRank Builder] --> SHARDS[(Document-Sharded Inverted Index)]\n  USER[Search User] --> QC[Query Cache & Coordinator]\n  QC -->|Scatter-Gather Top-K| SHARDS\n  SHARDS --> RANK[BM25 + PageRank + ML Re-Ranker] --> USER"
+      },
+      "step6DataFlow": {
+        "description": "Sub-200ms online scatter-gather query execution using Tiered Index Early Termination and Hedged Reads.",
+        "steps": [
+          "1. User searches `consistent hashing virtual nodes`; Edge checks Query Cache (Redis)—if cache hit (~35% head queries), returns SERP in <15ms.",
+          "2. On miss, Query Coordinator tokenizes, stems, checks spelling, and scatters the query in parallel to **Tier-1 Index Shards** (top ~15% highest-PageRank authoritative web pages).",
+          "3. Each shard intersects compressed posting lists using skip pointers and Block-Max WAND early termination, returning its local top-20 `(doc_id, bm25_score, pagerank)` within ~35ms.",
+          "4. If Tier-1 yields strong matches, Coordinator skips slow Tier-2 long-tail shards entirely! If any single shard stalls >40ms, Coordinator fires a hedged read to a replica (or drops the straggler after 80ms budget).",
+          "5. Coordinator merges top-100 global candidates, runs a neural/LTR (Learning-to-Rank) model to pick the top-10, fetches highlighted snippets from the Doc Store in parallel, caches the SERP, and responds in <150ms."
+        ],
+        "sequenceDiagramMermaid": "sequenceDiagram\n  participant User\n  participant Coord as Query Coordinator\n  participant Cache as SERP Cache\n  participant Shards as Tier-1 Index Shards (Parallel)\n  participant Rank as ML Re-Ranker + Doc Store\n  User->>Coord: GET /search?q=consistent+hashing\n  Coord->>Cache: Lookup Normalized Query\n  Cache-->>Coord: Miss\n  Coord->>Shards: Scatter Query (40ms Hedged Budget)\n  Shards-->>Coord: Local Top-20 DocIDs + Scores\n  Coord->>Rank: Rerank Top-100 & Fetch Top-10 Snippets\n  Rank-->>Coord: Final Top-10 SERP\n  Coord-->>User: 200 OK (74ms)"
+      },
+      "step7Scalability": {
+        "strategies": [
+          {
+            "dimension": "Tail Latency Across 1,000 Shards",
+            "approach": "Tiered Index + Hedged Reads + Partial Results",
+            "detail": "Searching Tier-1 (high-authority subset) satisfies >85% of queries without touching Tier-2; hedged reads + 95%-shard cutoff prevent 1 slow shard from stalling p99."
+          },
+          {
+            "dimension": "Crawler Politeness & Traps",
+            "approach": "Mercator Front/Back Queues + Bloom Seen-Set",
+            "detail": "Front queues prioritize high-PageRank/news URLs; Back queues map 1 queue per host domain with strict crawl delay so 1,000 crawlers never hit one site simultaneously. Cap max URL depth to escape infinite calendar traps."
+          },
+          {
+            "dimension": "News Freshness",
+            "approach": "Real-Time Delta Index Layer",
+            "detail": "In addition to daily bulk index rebuilds, maintain a small in-memory Real-Time Index fed directly from RSS/news crawlers and merged into every query."
+          }
+        ]
+      },
+      "step8Reliability": {
+        "failureScenarios": [
+          {
+            "failure": "10 of 1,000 index shards temporarily unreachable",
+            "detection": "gRPC deadline exceeded (60ms)",
+            "mitigation": "Retry replica via hedged read; if still unavailable, return ranked results from the surviving 990 shards (graceful partial recall).",
+            "recovery": "User gets high-quality top-10 results with zero error page."
+          },
+          {
+            "failure": "DNS lookup bottleneck stalls crawler fleet",
+            "detection": "Crawler fetch queue stalls",
+            "mitigation": "Run dedicated local caching DNS resolvers inside the crawler cluster.",
+            "recovery": "Eliminates external DNS latency and rate limits."
+          },
+          {
+            "failure": "Spam/SEO farm creates 10M near-identical pages",
+            "detection": "64-bit SimHash Hamming distance <= 3",
+            "mitigation": "Deduplicator drops near-duplicate pages before indexing.",
+            "recovery": "Protects index size and ranking quality."
+          }
+        ]
+      },
+      "step9Tradeoffs": [
+        {
+          "decision": "Document-Based Sharding vs Term-Based Sharding",
+          "chosen": "Document-Based Sharding",
+          "alternative": "Term-Based Sharding (shard A holds 'apple'..'cat')",
+          "rationale": "Term-based sharding causes extreme hot-term skew (common words like 'news' melt one shard) and requires transferring giant multi-MB posting lists over the network to intersect multi-word queries. Document sharding intersects locally and scales linearly."
+        },
+        {
+          "decision": "Two-Stage Retrieval (BM25 -> Neural Rerank) vs Pure Vector/Semantic Search",
+          "chosen": "Fast BM25 + Sparse/Dense Hybrid Recall -> Neural Rerank on Top-100",
+          "alternative": "Run heavy transformer model across all 10B docs",
+          "rationale": "Exact lexical BM25 + WAND prunes 10B docs down to 100 in 35ms, letting expensive neural models polish only the final top-100."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        {
+          "question": "Why must a distributed web crawler separate 'Priority' from 'Politeness' in its URL Frontier?",
+          "strongAnswer": "High-priority domains (like Wikipedia or BBC) have millions of URLs; if you pull strictly by priority, 500 workers hammer Wikipedia simultaneously and get IP-banned. The Mercator Frontier uses Front Queues for priority and Back Queues (1 per hostname + min-heap of next-allowed timestamp) to guarantee politeness."
+        },
+        {
+          "question": "How does a Search Engine handle real-time breaking news when rebuilding a 200 TB inverted index takes hours?",
+          "strongAnswer": "Run a dual-index architecture: the massive immutable Base Index refreshes on a rolling cycle, while a small, fast in-memory Real-Time Index ingests breaking news/RSS crawls within seconds, and the Query Coordinator merges both at query time."
+        }
+      ]
+    }
+  },
+  {
+    "id": "hld-ex-news-feed",
+    "problemId": "hld-news-feed-system",
+    "slug": "news-feed-system",
+    "title": "News Feed System (Facebook / LinkedIn Ranked Feed)",
+    "subtitle": "Multi-source candidate generation (friends, groups, pages), real-time affinity & ML ranking pipeline, privacy ACL filtering & feed pagination",
+    "difficulty": "Hard",
+    "estimatedMinutes": 50,
+    "conceptsCovered": [
+      "Multi-Source Candidate Generation",
+      "Two-Stage ML Ranking",
+      "Feature Store",
+      "Privacy ACL Filtering",
+      "Hybrid Fan-Out + Edge Diversity"
+    ],
+    "sortOrder": 14,
+    "walkthrough": {
+      "step1ProblemUnderstanding": {
+        "problemStatement": "Design a personalized, ML-ranked News Feed system (like Facebook or LinkedIn) that blends posts, shares, group discussions, and recommended content from connections and followed creators with strict privacy visibility controls and sub-250ms load time.",
+        "functionalRequirements": [
+          "Publish multi-format feed posts (text, links, polls, articles, reshares) with visibility ACLs (`PUBLIC`, `CONNECTIONS_ONLY`, `GROUP_MEMBERS`).",
+          "Aggregate heterogeneous candidate sources: 1st-degree connections, followed creators/companies, joined groups, and out-of-network discovery.",
+          "Rank candidates dynamically using user affinity, engagement velocity, content type preference, and diversity rules (no 3 consecutive posts from the same author).",
+          "Infinite scroll pagination with seen-post deduplication and real-time impression/click feedback loops."
+        ],
+        "nonFunctionalRequirements": [
+          "Feed generation p99 < 250ms; 99.99% availability with graceful fallback if ML rankers degrade.",
+          "Strict privacy enforcement: a private/group post MUST NEVER leak to an unauthorized viewer even via caching.",
+          "Support continuous online learning via real-time click/dwell-time telemetry."
+        ],
+        "scopeAndAssumptions": [
+          "300M DAU, avg user has 500 connections + 20 groups + 50 followed pages; 3B feed page requests/day."
+        ]
+      },
+      "step2CapacityEstimation": {
+        "assumptions": [
+          "3B feed loads/day (~35k avg RPS, ~120k peak RPS); each feed load evaluates ~500 candidate posts and returns top 20.",
+          "30M new posts/day + 200M engagement events (likes/comments/shares)/day."
+        ],
+        "metrics": [
+          {
+            "metric": "Feed Read RPS (Avg / Peak 3.5x)",
+            "calculation": "3B / 86,400 ≈ 35k avg → 3.5x peak",
+            "value": "35k avg / ~120k peak RPS"
+          },
+          {
+            "metric": "Candidate Scoring Volume",
+            "calculation": "120k RPS × 500 candidates/req",
+            "value": "~60M candidate scorings/sec!"
+          },
+          {
+            "metric": "Feature Store Read Throughput",
+            "calculation": "Batch user + author affinity + post engagement counters",
+            "value": "~2M+ feature lookups/sec (Redis/RocksDB)"
+          },
+          {
+            "metric": "Engagement Telemetry Stream",
+            "calculation": "Impressions + clicks + dwell time (~30B events/day)",
+            "value": "~350k–1M Kafka events/sec"
+          }
+        ],
+        "summary": "Scoring 60M candidates/sec in <250ms is impossible with a single heavy neural network—mandating a **Multi-Stage Funnel (Candidate Retrieval -> Privacy/Seen Filter -> Lightweight First-Pass Ranker -> Heavy Second-Pass ML Ranker -> Diversity Re-Ranker)**."
+      },
+      "step3ApiDesign": {
+        "authentication": "OAuth2 Bearer JWT carrying viewer identity and session context; privacy ACLs verified server-side on every candidate.",
+        "idempotency": "Post creation & reactions carry `client_mutation_id`; feed pagination uses signed session snapshot cursors so scrolling doesn't reshuffle already-rendered items.",
+        "endpoints": [
+          {
+            "method": "GET",
+            "path": "/api/v1/newsfeed?sessionId=fs_8812&cursor=20&limit=20",
+            "purpose": "Fetch next ranked page from a stable feed session snapshot",
+            "requestExample": "GET /api/v1/newsfeed?sessionId=fs_8812&cursor=0&limit=20",
+            "responseExample": "{\n  \"sessionId\": \"fs_8812\",\n  \"items\": [{\"postId\": \"p_991\", \"reason\": \"Sarah commented on this\", \"score\": 0.91, \"content\": \"...\"}],\n  \"nextCursor\": \"20\"\n}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/telemetry/impressions",
+            "purpose": "Batch-report viewed post IDs and dwell time for seen-dedup and online ranking features",
+            "requestExample": "{\n  \"impressions\": [{\"postId\": \"p_991\", \"dwellMs\": 6400, \"clicked\": true}]\n}",
+            "responseExample": "{\n  \"accepted\": 1\n}"
+          }
+        ]
+      },
+      "step4DatabaseDesign": {
+        "selectionRationale": "Unlike a chronological photo timeline, a Ranked News Feed relies heavily on a **Low-Latency Online Feature Store** (author-viewer affinity scores, live post engagement velocity) plus multi-source candidate caches (Hybrid Fan-Out Redis inbox + Group/Out-of-Network Vector/Search retrieval) and an ACID Social Graph/Post Store.",
+        "engines": [
+          {
+            "engine": "Sharded Graph & Post Store (TAO-style Cache + MySQL/Postgres)",
+            "role": "Authoritative posts, visibility ACLs, connection & group membership edges",
+            "why": "Fast graph edge checks (`isConnected`, `isGroupMember`) for strict privacy filtering."
+          },
+          {
+            "engine": "Redis Cluster (Candidate Inboxes + Session Snapshots)",
+            "role": "Pre-pushed connection post IDs, seen-post Bloom/Sets, and 10-min ranked session pages",
+            "why": "Caches top-200 ranked IDs per user session so scrolling pages 2, 3, 4 doesn't re-run expensive ML inference!"
+          },
+          {
+            "engine": "Online Feature Store (Redis / Feast / RocksDB) + Flink",
+            "role": "Real-time engagement counters (1m/1h likes, comments) and user-author affinity vectors",
+            "why": "Provides sub-5ms batch feature hydration for the ML Ranker."
+          }
+        ],
+        "schemaSql": "CREATE TABLE feed_posts (\n  post_id          BIGINT PRIMARY KEY,\n  author_id        BIGINT NOT NULL,\n  visibility       VARCHAR(24) NOT NULL, -- PUBLIC, CONNECTIONS, GROUP\n  group_id         BIGINT,\n  content_type     VARCHAR(20) NOT NULL, -- TEXT, ARTICLE, VIDEO, RESHARE\n  payload_json     JSONB NOT NULL,\n  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()\n);\n\n-- Online Feature Store Conceptual Key Layout (Redis Hash)\n-- Key: feat:post:{post_id}     -> {likes_1h, comments_1h, shares_1h, ctr_1h}\n-- Key: feat:aff:{viewer}:{author} -> {interaction_score_30d, last_dm_days}\n-- Key: feed_sess:{viewer}:{sess_id} -> [post_1, post_2, ..., post_200] (TTL 15m)",
+        "indexes": [
+          "Index `(author_id, post_id DESC)` and `(group_id, post_id DESC)` for pull-based candidate retrieval.",
+          "Per-user `seen_posts:{viewer_id}` rolling 7-day Bloom Filter / Redis Set prevents repetitive feeds."
+        ],
+        "partitioningStrategy": "Shard user inboxes and session caches by `viewer_id`; shard post stores and feature counters by `post_id`.",
+        "replicationStrategy": "Multi-AZ read replicas for graph/post stores; streaming Flink jobs update real-time engagement features in Redis every 1–5 seconds."
+      },
+      "step5HighLevelArchitecture": {
+        "overview": "Feed Aggregator fans out in parallel to 3 Candidate Generators (In-Network Hybrid Inbox, Group/Page Pull, Out-of-Network Vector Retrieval) -> enforces strict **Privacy ACL & Seen-Post Filtering** -> fetches real-time features from the **Feature Store** -> executes a **Two-Stage ML Ranking Funnel** (fast linear/GBDT pass cuts 1,500 -> 200; deep neural model scores top 200) -> applies **Business & Diversity Re-Ranking** -> caches the ranked 200-ID session snapshot in Redis so subsequent scroll pages load in 10ms.",
+        "components": [
+          {
+            "name": "Multi-Source Candidate Generators",
+            "responsibility": "Retrieves ~1,500 candidate IDs from In-Network Redis Inbox, Followed Pages/Groups, and Out-of-Network ANN Vector Index.",
+            "communication": "Parallel gRPC (40ms timeout)"
+          },
+          {
+            "name": "Privacy ACL & Seen Filter",
+            "responsibility": "Verifies viewer still has permission for `CONNECTIONS`/`GROUP` posts and strips blocked authors & already-seen posts.",
+            "communication": "gRPC + Graph Cache + Seen Bloom"
+          },
+          {
+            "name": "Two-Stage ML Ranking & Feature Store",
+            "responsibility": "Hydrates user/author affinity + live viral velocity from Redis Feature Store; scores P(click), P(comment), P(dwell).",
+            "communication": "gRPC -> GPU/CPU Inference Fleet"
+          },
+          {
+            "name": "Diversity Blender & Session Snapshot Cache",
+            "responsibility": "Enforces author/type diversity (no 3 videos or same author back-to-back) and caches ranked IDs for stable pagination.",
+            "communication": "Redis (15-min TTL)"
+          }
+        ],
+        "architectureDiagramMermaid": "flowchart LR\n  VIEWER[Viewer Opens Feed] --> AGG[Feed Aggregator]\n  AGG --> CG1[In-Network Inbox]\n  AGG --> CG2[Groups & Celebrities]\n  AGG --> CG3[Discovery ANN Vector]\n  CG1 --> FILT[Privacy ACL + Seen Filter]\n  CG2 --> FILT\n  CG3 --> FILT\n  FILT --> FEAT[(Real-Time Feature Store)] --> ML[2-Stage ML Ranker + Diversity]\n  ML --> SESS[(Redis 15m Session Cache)] --> VIEWER"
+      },
+      "step6DataFlow": {
+        "description": "How Page 1 runs the full multi-stage ranking funnel while Pages 2–5 serve in <20ms from the session snapshot.",
+        "steps": [
+          "1. Viewer opens app (`cursor=0`); Aggregator checks if an active fresh `feed_sess` exists—on cold open, it runs candidate retrieval in parallel across In-Network, Groups, and Out-of-Network sources (~1,500 post IDs).",
+          "2. Privacy Filter verifies visibility ACLs against the viewer's cached connection/group sets and filters out muted users and recently seen post IDs (~600 candidates remain).",
+          "3. Batch lookup to Online Feature Store hydrates live engagement counts and viewer-author affinity in ~8ms.",
+          "4. Lightweight First-Pass Ranker trims 600 -> 150; Heavy Neural Ranker predicts engagement probabilities on 150 candidates in ~45ms; Diversity Blender spaces out authors, media formats, and sponsored cards.",
+          "5. Server saves the ordered 150-ID list into Redis `feed_sess:{viewer}:{sessId}` (15-min TTL), hydrates full JSON for items 0..19, and returns Page 1. Scrolling to Page 2 simply slices items 20..39 from Redis!"
+        ],
+        "sequenceDiagramMermaid": "sequenceDiagram\n  participant App\n  participant Agg as Feed Aggregator\n  participant Ret as Candidate Gen + ACL Filter\n  participant ML as Feature Store + 2-Stage ML\n  participant Redis as Session Cache\n  App->>Agg: GET /newsfeed (Page 1)\n  Agg->>Ret: Retrieve & Filter (~1500 -> 600)\n  Ret-->>Agg: Authorized Unseen Candidates\n  Agg->>ML: Score & Apply Diversity Rules\n  ML-->>Agg: Ranked Top-150 Post IDs\n  Agg->>Redis: Cache Session Snapshot (15m TTL)\n  Agg-->>App: Hydrated Page 1 (Items 0..19)\n  App->>Agg: Scroll -> GET /newsfeed (Page 2)\n  Agg->>Redis: Slice Items 20..39 (No ML Re-Run!)\n  Agg-->>App: Hydrated Page 2 (18ms)"
+      },
+      "step7Scalability": {
+        "strategies": [
+          {
+            "dimension": "ML Inference Compute Cost",
+            "approach": "Session Snapshot Caching + Two-Stage Funnel",
+            "detail": "Caching the top-150 ranked IDs per session cuts ML GPU inference load by 4x–5x across infinite scroll pages while preventing jarring item reshuffling mid-scroll."
+          },
+          {
+            "dimension": "Real-Time Viral Detection",
+            "approach": "Flink Sliding-Window Feature Pipeline",
+            "detail": "Kafka impression/like streams compute 5-minute engagement velocity in Apache Flink and update the Redis Feature Store continuously so trending posts surface within minutes."
+          },
+          {
+            "dimension": "Strict Latency Deadlines",
+            "approach": "Optional-Source Circuit Breakers",
+            "detail": "If Out-of-Network Vector Search takes >50ms, drop it and proceed cleanly with In-Network candidates."
+          }
+        ]
+      },
+      "step8Reliability": {
+        "failureScenarios": [
+          {
+            "failure": "GPU ML Ranking cluster overloaded or down",
+            "detection": "Circuit breaker / 90ms timeout",
+            "mitigation": "Degrade seamlessly to lightweight heuristic/chronological affinity scoring inside the Feed Aggregator.",
+            "recovery": "Users never see a blank feed."
+          },
+          {
+            "failure": "Post privacy changed from `PUBLIC` to `PRIVATE` after caching",
+            "detection": "ACL check during hydration",
+            "mitigation": "Re-verify visibility metadata during post hydration (not only during fan-out!) so revoking privacy takes effect immediately.",
+            "recovery": "Zero unauthorized data leaks."
+          },
+          {
+            "failure": "Click-feedback Kafka lags",
+            "detection": "Consumer lag alert",
+            "mitigation": "Seen-post filter falls back to client-sent `recentSeenIds` header for current session.",
+            "recovery": "Prevents repetitive feed loops."
+          }
+        ]
+      },
+      "step9Tradeoffs": [
+        {
+          "decision": "Re-Ranking on Every Scroll Page vs Session Snapshot Pagination",
+          "chosen": "15-Minute Session Snapshot Pagination",
+          "alternative": "Re-run ML ranking from scratch on every scroll",
+          "rationale": "Re-running ML on every scroll wastes 5x GPU cost and causes duplicate/skipped posts as dynamic scores shift while the user scrolls; pull-to-refresh explicitly mints a fresh session."
+        },
+        {
+          "decision": "Privacy Check at Fan-Out vs Privacy Check at Read/Hydration",
+          "chosen": "Read/Hydration-Time ACL Verification (Defense-in-Depth)",
+          "alternative": "Check privacy only at write fan-out",
+          "rationale": "If a user leaves a private group or blocks an author, fan-out-only checks leak cached private posts; read-time verification guarantees immediate revocation."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        {
+          "question": "How is a Ranked News Feed (LinkedIn/Facebook) architecturally harder than a Chronological Feed?",
+          "strongAnswer": "A chronological feed only needs to merge sorted timestamps. A ranked feed must combine heterogeneous sources (connections, groups, out-of-network discovery), hydrate real-time ML features at millions of lookups/sec, run multi-stage neural inference under 100ms, enforce author/format diversity, and handle pagination without score-drift duplicates."
+        },
+        {
+          "question": "Why must impression telemetry feed back into both a Seen-Post filter AND negative training samples?",
+          "strongAnswer": "Without a Seen-Post filter, high-scoring viral posts stay pinned at slot #1 every refresh. In ML training, impressions scrolled past without engagement provide crucial negative examples so the model doesn't overfit to clickbait."
+        }
+      ]
+    }
+  },
+  {
+    "id": "hld-ex-video-conferencing",
+    "problemId": "hld-video-conferencing",
+    "slug": "video-conferencing-platform",
+    "title": "Video Conferencing Platform (Zoom / Google Meet)",
+    "subtitle": "WebRTC / UDP real-time media transport, Selective Forwarding Units (SFU) with Simulcast, NAT traversal (STUN/TURN) & active-speaker routing",
+    "difficulty": "Hard",
+    "estimatedMinutes": 55,
+    "conceptsCovered": [
+      "WebRTC / UDP Media",
+      "SFU vs Mesh vs MCU",
+      "Simulcast / SVC",
+      "STUN / TURN / ICE",
+      "Signaling Control Plane"
+    ],
+    "sortOrder": 15,
+    "walkthrough": {
+      "step1ProblemUnderstanding": {
+        "problemStatement": "Design a low-latency global video conferencing platform (like Zoom or Google Meet) supporting 1:1 calls, 100-participant team meetings, screen sharing, real-time audio/video quality adaptation, and optional cloud recording.",
+        "functionalRequirements": [
+          "Create/join meetings with lobby/waiting room, passcode/ACL controls, and host mute/kick.",
+          "Real-time low-latency bidirectional audio, HD video, and crisp screen sharing for 2 to 100+ participants.",
+          "Dynamic gallery layout (active speaker detection + pagination so clients don't decode 100 simultaneous video streams).",
+          "Optional cloud recording, live captions, and in-meeting chat."
+        ],
+        "nonFunctionalRequirements": [
+          "Ultra-low glass-to-glass latency (< 150ms–200ms)—favor **dropping late packets (UDP/RTP)** over TCP head-of-line retransmissions!",
+          "Smooth quality degradation on poor Wi-Fi/4G (prioritize crystal-clear audio over video).",
+          "Global multi-region media routing so two users in India don't bounce packets through Virginia."
+        ],
+        "scopeAndAssumptions": [
+          "50M daily meeting participants, 5M peak concurrent participants (~500k concurrent rooms).",
+          "Strictly separate the **Signaling / Control Plane** (TCP/WebSockets: join, mute, SDP/ICE exchange) from the **Media Data Plane** (UDP/SRTP via WebRTC SFU servers)."
+        ]
+      },
+      "step2CapacityEstimation": {
+        "assumptions": [
+          "5M peak concurrent participants; avg bitrate per active video stream ~1.5 Mbps (audio ~64 Kbps; Simulcast layers: 180p/360p/720p).",
+          "One tuned SFU media server (10–25 Gbps NIC) handles ~2,000–4,000 concurrent participant streams."
+        ],
+        "metrics": [
+          {
+            "metric": "Concurrent Media Streams",
+            "calculation": "5M peak concurrent users across 500k rooms",
+            "value": "5M concurrent UDP/SRTP streams"
+          },
+          {
+            "metric": "Global SFU Media Bandwidth",
+            "calculation": "5M users × ~2 Mbps avg egress (active speaker + thumbnails)",
+            "value": "~10 Tbps aggregate media bandwidth"
+          },
+          {
+            "metric": "SFU Media Server Fleet",
+            "calculation": "10 Tbps / ~10 Gbps usable per SFU node",
+            "value": "~1,000–1,500 Global Regional SFU Nodes"
+          },
+          {
+            "metric": "Signaling Plane RPS",
+            "calculation": "500k rooms × ~10 join/mute/presence events/min",
+            "value": "~85k lightweight WS events/min (tiny!)"
+          }
+        ],
+        "summary": "Video conferencing is **real-time UDP packet-forwarding and bandwidth-bound**—requiring geo-distributed **Selective Forwarding Units (SFUs)** with **Simulcast** so each client uploads once and receives bitrate-tailored streams without server-side video decoding."
+      },
+      "step3ApiDesign": {
+        "authentication": "Meeting JWT issued upon room join authorizing role (`HOST`, `PARTICIPANT`, `VIEWER`) plus short-lived HMAC credentials for TURN relays.",
+        "idempotency": "Meeting creation uses `client_request_id`; WebRTC signaling uses monotonic SDP/ICE offer-answer generation IDs to resolve glare.",
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/api/v1/meetings/{meetingId}/join",
+            "purpose": "Authorize participant, allocate nearest healthy SFU region, and return ICE/STUN/TURN credentials",
+            "requestExample": "{\n  \"displayName\": \"Ritesh\",\n  \"regionHint\": \"ap-south-1\"\n}",
+            "responseExample": "{\n  \"participantToken\": \"eyJhbGciOi...\",\n  \"signalingWsUrl\": \"wss://sig-bom.meet.app/ws\",\n  \"sfuNode\": \"sfu-bom-14.meet.app\",\n  \"iceServers\": [{\"urls\": \"stun:stun-bom.meet.app:3478\"}, {\"urls\": \"turn:turn-bom.meet.app:443\", \"credential\": \"...\"}]\n}"
+          },
+          {
+            "method": "WS",
+            "path": "wss://sig-bom.meet.app/ws (Signaling Protocol)",
+            "purpose": "Exchange WebRTC SDP Offer/Answer, ICE candidates, Simulcast layer selection, and host controls",
+            "requestExample": "{\n  \"type\": \"SUBSCRIBE_LAYERS\",\n  \"streams\": [{\"trackId\": \"trk_spk\", \"layer\": \"HIGH_720P\"}, {\"trackId\": \"trk_grid2\", \"layer\": \"LOW_180P\"}]\n}",
+            "responseExample": "{\n  \"type\": \"ACTIVE_SPEAKER_CHANGED\",\n  \"speakerId\": \"p_882\",\n  \"audioLevelDb\": -18\n}"
+          }
+        ]
+      },
+      "step4DatabaseDesign": {
+        "selectionRationale": "Media packets NEVER touch any database! Databases serve only the lightweight Control Plane: PostgreSQL stores scheduled meetings, ACLs, and recording metadata; Redis stores ephemeral live room state (`meeting_id -> sfu_node_id`, active participant roster, mute states); Object Storage (S3) stores completed MP4 cloud recordings.",
+        "engines": [
+          {
+            "engine": "Redis Cluster",
+            "role": "Live Meeting Roster, SFU Node Assignment & Heartbeat Health",
+            "why": "Sub-ms room-to-SFU mapping and instant room cleanup on meeting end."
+          },
+          {
+            "engine": "PostgreSQL",
+            "role": "Scheduled meetings, passcodes, enterprise billing, cloud recording manifests",
+            "why": "ACID persistence for calendar invites and access policies."
+          },
+          {
+            "engine": "S3 + CDN",
+            "role": "Cloud meeting recordings & AI transcripts",
+            "why": "Durable post-meeting VOD playback."
+          }
+        ],
+        "schemaSql": "CREATE TABLE meetings (\n  meeting_id        VARCHAR(16) PRIMARY KEY,\n  host_user_id      UUID NOT NULL,\n  title             VARCHAR(200) NOT NULL,\n  waiting_room      BOOLEAN NOT NULL DEFAULT TRUE,\n  recording_enabled BOOLEAN NOT NULL DEFAULT FALSE,\n  scheduled_start   TIMESTAMPTZ,\n  status            VARCHAR(20) NOT NULL DEFAULT 'SCHEDULED'\n);\n\n-- Live Ephemeral State in Redis\n-- Key: room:{meeting_id}:meta   -> {sfu_nodes: [\"sfu-bom-14\", \"sfu-iad-09\"], host_id, locked}\n-- Key: room:{meeting_id}:roster -> Hash(participant_id -> {muted, hand_raised, sfu_node})",
+        "indexes": [
+          "Index on `meetings(host_user_id, scheduled_start DESC)` for user schedule views.",
+          "Redis TTL safety net cleans abandoned room keys if all participants disconnect abruptly."
+        ],
+        "partitioningStrategy": "Geo-assign rooms to the SFU cluster closest to the first participants; mega-global meetings cascade SFUs across regions over private cloud backbone!",
+        "replicationStrategy": "Signaling state multi-AZ Redis; SFU media nodes are stateless relays with warm standby nodes ready for sub-second ICE restart failover."
+      },
+      "step5HighLevelArchitecture": {
+        "overview": "Clients establish two connections: (1) TCP/WSS to **Signaling Servers** for room roster, mute controls, and SDP/ICE negotiation, and (2) **UDP/SRTP (WebRTC)** to the nearest **SFU (Selective Forwarding Unit)**. Each participant sends ONE Simulcast uplink (3 resolution layers: 180p, 360p, 720p) to the SFU. The SFU inspects RTP headers (audio level, keyframe, layer) WITHOUT decoding video and selectively forwards 720p for the Active Speaker + 180p thumbnails for visible grid tiles. For global meetings spanning US + India, regional SFUs **cascade** a single shared stream across a private backbone link.",
+        "components": [
+          {
+            "name": "Signaling & Room Control Plane",
+            "responsibility": "Handles meeting join, lobby approvals, SDP/ICE exchange, mute/kick, and active-speaker metadata.",
+            "communication": "WebSockets (TLS) + Redis"
+          },
+          {
+            "name": "SFU Media Routers (Global Edge)",
+            "responsibility": "Receives UDP/SRTP Simulcast uplinks, runs jitter/congestion control (TWCC/GCC), forwards tailored bitrates without CPU-heavy transcoding.",
+            "communication": "UDP / SRTP / DTLS"
+          },
+          {
+            "name": "STUN & TURN Relay Fleet",
+            "responsibility": "STUN discovers public NAT IP/port; TURN relays UDP/TLS-443 media when strict corporate firewalls block direct UDP.",
+            "communication": "UDP / TCP 443 Fallback"
+          },
+          {
+            "name": "Recording & Transcription Bot",
+            "responsibility": "Joins the SFU as a hidden subscriber to composite MP4 recordings to S3 and stream audio to live STT captions.",
+            "communication": "Internal SRTP -> S3"
+          }
+        ],
+        "architectureDiagramMermaid": "flowchart LR\n  U1[Participant 1 India] <-->|UDP SRTP Simulcast| SFU1[SFU Mumbai]\n  U2[Participant 2 India] <-->|UDP SRTP| SFU1\n  SFU1 <-->|Cascaded Backbone Relay| SFU2[SFU US-East]\n  U3[Participant 3 NYC] <-->|UDP SRTP| SFU2\n  U1 -.->|WSS Signaling + SDP/ICE| SIG[Signaling Control Plane + Redis]\n  U3 -.->|WSS Signaling| SIG\n  SFU1 -.->|Hidden Subscriber| REC[Cloud Recorder -> S3]"
+      },
+      "step6DataFlow": {
+        "description": "How WebRTC ICE negotiation, Simulcast bitrate adaptation, and Active-Speaker selection keep a 50-person call smooth.",
+        "steps": [
+          "1. Participant joins meeting via REST `/join`; Control Plane selects optimal regional SFU (`sfu-bom-14`) and returns ICE/STUN/TURN config.",
+          "2. Client connects over WSS to Signaling Server, exchanges SDP Offer/Answer and ICE candidates, performs DTLS-SRTP key handshake, and opens a direct encrypted UDP tunnel to `sfu-bom-14` (falling back to TURN over TLS-443 if behind a restrictive corporate proxy).",
+          "3. Client encodes camera video using **Simulcast** (sending 180p, 360p, and 720p layers concurrently) plus Opus audio with Forward Error Correction (FEC).",
+          "4. SFU reads tiny unencrypted RTP header audio-level extensions to detect the Active Speaker in <50ms without decrypting/decoding video!",
+          "5. SFU forwards the Active Speaker's 720p layer to viewers on fast fiber, dynamically drops to 360p/180p (or audio-only) for a viewer on congested 4G, and pauses forwarding completely for off-screen participants in a 100-person meeting."
+        ],
+        "sequenceDiagramMermaid": "sequenceDiagram\n  participant Client\n  participant Sig as Signaling Server\n  participant SFU as Regional SFU\n  participant Peer as Other Participants\n  Client->>Sig: WSS Join Room + SDP Offer\n  Sig->>SFU: Allocate Media Transport\n  SFU-->>Client: SDP Answer + ICE Candidates\n  Client->>SFU: DTLS Handshake + UDP SRTP (Simulcast 180p/360p/720p)\n  SFU->>Peer: Forward Active Speaker 720p + Grid 180p\n  Peer-->>SFU: Bandwidth Drop Feedback (RTCP TWCC)\n  SFU->>Peer: Instant Layer Switch 720p -> 360p (Zero Rebuffer)"
+      },
+      "step7Scalability": {
+        "strategies": [
+          {
+            "dimension": "SFU vs Mesh vs MCU",
+            "approach": "SFU + Simulcast (SVC)",
+            "detail": "P2P Mesh collapses past 4 users (N-1 uplinks per client). MCU decodes and re-encodes every video on servers (insane GPU/CPU cost & latency). SFU forwards encrypted packets directly (10x cheaper than MCU) while Simulcast lets each receiver pick its ideal resolution."
+          },
+          {
+            "dimension": "Large 100+ Participant Calls",
+            "approach": "Active-Speaker + Viewport Subscription",
+            "detail": "A client only displays 9–25 tiles per gallery page; Signaling tells the SFU to forward ONLY visible tiles + top-3 active audio streams, capping downlink bandwidth regardless of room size."
+          },
+          {
+            "dimension": "Cross-Continent Meetings",
+            "approach": "Cascaded Regional SFUs",
+            "detail": "10 users in Mumbai and 10 in NYC connect to their local SFU; only 1 multiplexed stream crosses the private backbone between Mumbai and NYC instead of 100 streams over public internet."
+          }
+        ]
+      },
+      "step8Reliability": {
+        "failureScenarios": [
+          {
+            "failure": "Regional SFU crashes mid-meeting",
+            "detection": "Signaling heartbeat misses 3s / DTLS timeout",
+            "mitigation": "Signaling immediately allocates a warm backup SFU in the same region and triggers automated WebRTC ICE Restart on clients.",
+            "recovery": "Meeting resumes automatically within ~2–3 seconds without kicking participants."
+          },
+          {
+            "failure": "User switches from office Wi-Fi to 5G cellular",
+            "detection": "Network interface change / ICE path failure",
+            "mitigation": "WebRTC triggers ICE restart, negotiates new UDP candidate seamlessly, and temporarily drops video to audio-only during handover.",
+            "recovery": "Call stays alive with minimal audio glitch."
+          },
+          {
+            "failure": "Corporate firewall blocks all UDP traffic",
+            "detection": "Direct UDP ICE probes fail",
+            "mitigation": "Client automatically falls back to TURN relay over TCP/TLS port 443 (looks like HTTPS).",
+            "recovery": "100% enterprise connectivity."
+          }
+        ]
+      },
+      "step9Tradeoffs": [
+        {
+          "decision": "UDP (RTP/SRTP) vs TCP for Live Video/Audio",
+          "chosen": "UDP (with Opus FEC + selective NACK)",
+          "alternative": "TCP",
+          "rationale": "TCP's strict ordered delivery stalls the entire stream waiting for a lost packet from 500ms ago (head-of-line blocking). In live conversation, a 1-second-old audio packet is useless—drop it and play the current frame!"
+        },
+        {
+          "decision": "SFU + Simulcast vs MCU Server Mixing",
+          "chosen": "SFU + Simulcast (with optional MCU only for cloud recording/PSTN dial-in)",
+          "alternative": "MCU transcoding for all calls",
+          "rationale": "SFU cuts server compute by ~10x, reduces glass-to-glass latency, supports flexible client-side layouts, and even enables true E2EE (Insertable Streams)."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        {
+          "question": "Why does Zoom/WebRTC prioritize Audio over Video when a user's network bandwidth drops?",
+          "strongAnswer": "Human conversation breaks immediately on choppy audio, whereas freezing video for 2 seconds is tolerable. Opus audio uses just ~32–64 Kbps (less than 5% of HD video), so the SFU's congestion controller sheds video Simulcast layers down to 180p or pauses video completely before ever dropping audio packets."
+        },
+        {
+          "question": "Can an SFU work with End-to-End Encryption (E2EE) so even the video platform cannot view the call?",
+          "strongAnswer": "Yes! Using WebRTC Encoded Transform (SFrame/Insertable Streams), clients encrypt the media payload end-to-end with a room key while leaving the tiny RTP/Simulcast routing headers readable so the SFU still forwards layers and detects active speakers without ever seeing plaintext frames."
+        }
+      ]
+    }
+  },
+  {
+    "id": "hld-ex-ticket-booking",
+    "problemId": "hld-ticket-booking-system",
+    "slug": "ticket-booking-system",
+    "title": "Ticket Booking System (Ticketmaster / BookMyShow)",
+    "subtitle": "Virtual waiting room for 1M-user concert flash drops, zero double-booking seat locks (TTL holds), ACID checkout & live seat maps",
+    "difficulty": "Hard",
+    "estimatedMinutes": 55,
+    "conceptsCovered": [
+      "Virtual Waiting Room",
+      "Zero Double-Booking Seat Locks",
+      "TTL Hold Expiration",
+      "PostgreSQL ACID + Redis Lua",
+      "Live Seat-Map SSE"
+    ],
+    "sortOrder": 16,
+    "walkthrough": {
+      "step1ProblemUnderstanding": {
+        "problemStatement": "Design a high-concurrency event ticket booking platform (like Ticketmaster or BookMyShow) where normal movie bookings run smoothly every day AND massive flash-sale drops (1,000,000 fans fighting for 50,000 stadium seats at 10:00 AM sharp) execute fairly with ZERO double-booked seats.",
+        "functionalRequirements": [
+          "Browse events, venues, showtimes, and interactive real-time stadium/theater seat maps.",
+          "Select 1–6 specific seats and acquire an exclusive 10-minute temporary Hold while completing payment.",
+          "Confirm booking atomically upon payment success, generating a cryptographically signed QR e-ticket.",
+          "Automatically release unpaid held seats after 10 minutes so waiting fans can purchase them."
+        ],
+        "nonFunctionalRequirements": [
+          "Absolute strict consistency on seat allocation: TWO users MUST NEVER be sold the same seat (`CP` on booking).",
+          "Survive extreme 1,000x flash-sale traffic spikes (1M concurrent users hitting 1 stadium event at 10:00:00 AM) without crashing checkout or DB.",
+          "Fairness and bot protection (Virtual Waiting Room queue) during high-demand drops.",
+          "Near-real-time seat availability display (1–2s eventual consistency on seat map browsing is acceptable; exact check enforced on Hold)."
+        ],
+        "scopeAndAssumptions": [
+          "Normal traffic: 10M DAU browsing, 500k bookings/day. Flash drop: 1M fans queuing for 50,000 Taylor Swift / World Cup stadium seats.",
+          "Each booking locks 1–6 contiguous seats within one event."
+        ]
+      },
+      "step2CapacityEstimation": {
+        "assumptions": [
+          "Flash drop: 1,000,000 fans arrive at 10:00:00 AM for 50,000 seats; 100% of seats sell out in ~10 minutes.",
+          "Seat map state for a 50,000-seat stadium = 50,000 × 2 bytes (seat status bitmap) = ~100 KB compressed!"
+        ],
+        "metrics": [
+          {
+            "metric": "Flash-Sale Edge Arrival Spike",
+            "calculation": "1M fans refreshing at 10:00:00 AM",
+            "value": "~500k–1M edge RPS (absorbed by CDN + Waiting Room)"
+          },
+          {
+            "metric": "Admitted Booking RPS (Controlled)",
+            "calculation": "Waiting Room admits 2,000 fans/sec into Seat Selection",
+            "value": "Controlled ~2,000–5,000 RPS on Booking DB"
+          },
+          {
+            "metric": "Stadium Seat Map Cache Size",
+            "calculation": "50,000 seats × 16 B compact status JSON/bitmask",
+            "value": "~800 KB per event (cached in CDN/Redis!)"
+          },
+          {
+            "metric": "5-Year Booking Ledger Storage",
+            "calculation": "500k/day × 1,825 × 1.5 KB",
+            "value": "~1.4 TB raw (fits cleanly in sharded Postgres)"
+          }
+        ],
+        "summary": "Data volume is small (~1.4 TB!), so the #1 engineering problem is **extreme flash-sale contention on 50,000 hot rows**—solved by combining a **Virtual Waiting Room (admission control)** + **Atomic Seat Locking (Redis TTL / Postgres `FOR UPDATE NOWAIT`)** + **CDN-cached Seat Maps**."
+      },
+      "step3ApiDesign": {
+        "authentication": "Bearer JWT + Virtual Waiting Room signed `Queue-Admission-Token` (HMAC JWT proving the user reached the front of the queue and passed bot checks).",
+        "idempotency": "Hold (`POST /holds`) and Confirm (`POST /bookings/confirm`) enforce strict `Idempotency-Key` headers.",
+        "endpoints": [
+          {
+            "method": "GET",
+            "path": "/api/v1/shows/{showId}/seat-map",
+            "purpose": "Fetch compact cached seat availability map (cached 1–2s at Edge/Redis)",
+            "requestExample": "GET /api/v1/shows/show_9912/seat-map",
+            "responseExample": "{\n  \"showId\": \"show_9912\",\n  \"version\": 4821,\n  \"sections\": [{\"id\": \"SEC-A\", \"available\": 142, \"seats\": [{\"id\": \"A12\", \"status\": \"AVAILABLE\", \"price\": 4500}]}]\n}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/shows/{showId}/holds",
+            "purpose": "Atomically lock 1–6 selected seats for 10 minutes (all-or-nothing)",
+            "requestExample": "Headers: X-Queue-Token: <signed_token>, Idempotency-Key: hold-u42-1\n{\n  \"seatIds\": [\"A12\", \"A13\"]\n}",
+            "responseExample": "{\n  \"holdId\": \"hld_77182\",\n  \"seats\": [\"A12\", \"A13\"],\n  \"expiresAt\": \"2026-12-08T10:12:30Z\",\n  \"paymentSessionId\": \"ps_9921\"\n}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/bookings/confirm",
+            "purpose": "Finalize booking after payment capture and issue signed QR e-tickets",
+            "requestExample": "{\n  \"holdId\": \"hld_77182\",\n  \"paymentIntentId\": \"pi_88219\"\n}",
+            "responseExample": "{\n  \"bookingId\": \"bkg_55219\",\n  \"status\": \"CONFIRMED\",\n  \"qrTokens\": [\"eyJzaG93Ijo...\"]\n}"
+          }
+        ]
+      },
+      "step4DatabaseDesign": {
+        "selectionRationale": "Seat booking demands **strict ACID transactional invariants** (`A12` AND `A13` locked all-or-nothing, zero double-sales, zero deadlocks). PostgreSQL partitioned by `show_id` serves as the unbreakable source of truth, backed by a Redis TTL Lock / Waiting Room layer that shields PostgreSQL from 1M waiting fans.",
+        "engines": [
+          {
+            "engine": "PostgreSQL (Partitioned by show_id)",
+            "role": "Authoritative `show_seats` table, Bookings & Payment Ledger",
+            "why": "ACID multi-seat locking (`SELECT ... FOR UPDATE NOWAIT` ordered by `seat_id` to prevent deadlocks) + `CHECK` invariants."
+          },
+          {
+            "engine": "Redis Cluster (Sorted Sets + Lua)",
+            "role": "Virtual Waiting Room FIFO Queue, Fast Seat Hold Pre-Lock (10m TTL), Cached Seat Map",
+            "why": "Absorbs 1M waiting users at the edge and serves 50k/s seat-map refreshes in <1ms."
+          },
+          {
+            "engine": "Kafka + SSE Push",
+            "role": "Seat-status delta stream updating live interactive seat maps",
+            "why": "Broadcasts `A12 -> HELD` deltas cleanly without clients polling PostgreSQL."
+          }
+        ],
+        "schemaSql": "CREATE TABLE show_seats (\n  show_id        BIGINT NOT NULL,\n  seat_id        VARCHAR(16) NOT NULL,\n  status         VARCHAR(16) NOT NULL, -- AVAILABLE, HELD, BOOKED\n  hold_id        UUID,\n  held_by_user   UUID,\n  hold_expires_at TIMESTAMPTZ,\n  booking_id     UUID,\n  version        INT NOT NULL DEFAULT 1,\n  PRIMARY KEY (show_id, seat_id)\n);\n\n-- Locking Query (ALWAYS sort seat_ids ASC to guarantee ZERO deadlocks!)\n-- SELECT seat_id, status, hold_expires_at FROM show_seats\n-- WHERE show_id = :showId AND seat_id IN ('A12', 'A13')\n-- ORDER BY seat_id ASC FOR UPDATE NOWAIT;",
+        "indexes": [
+          "Composite PK `(show_id, seat_id)` colocates all 50,000 seats of one stadium show contiguously.",
+          "Partial index `(show_id, hold_expires_at) WHERE status = 'HELD'` lets the Expiry Sweeper reclaim timed-out seats cleanly."
+        ],
+        "partitioningStrategy": "Partition `show_seats` and Booking Services by `show_id` / `event_id` so a massive Taylor Swift concert drop sits on a dedicated DB shard completely isolated from regular cinema bookings!",
+        "replicationStrategy": "Synchronous Multi-AZ PostgreSQL replication (RPO=0 so a paid ticket is NEVER lost)."
+      },
+      "step5HighLevelArchitecture": {
+        "overview": "At 10:00 AM, 1M fans hit the **Edge Virtual Waiting Room** (Cloudflare Workers / Redis Sorted Set) instead of the Booking DB. Waiting Room meters admitted fans into Seat Selection at a smooth rate (e.g., 2,000/sec) using signed `Queue-Admission-Tokens`. Admitted users view a CDN/Redis-cached Seat Map (updated via SSE deltas). Clicking 'Lock Seats' executes an **all-or-nothing sorted `FOR UPDATE NOWAIT` transaction** (optionally gated by Redis Lua) creating a 10-minute `HELD` reservation; completing payment atomically flips `HELD -> BOOKED` and generates an offline-verifiable ECDSA-signed QR ticket.",
+        "components": [
+          {
+            "name": "Virtual Waiting Room (Edge + Redis ZSET)",
+            "responsibility": "Queues 1M flash-sale arrivals fairly, runs bot/CAPTCHA verification, meters admission with signed short-lived JWT tokens.",
+            "communication": "Edge CDN + Redis ZSET + SSE Position Updates"
+          },
+          {
+            "name": "Seat Map Read Service",
+            "responsibility": "Serves 50,000-seat availability bitmaps from Redis/CDN (1s cache + SSE delta patches) with zero load on primary DB.",
+            "communication": "REST + SSE"
+          },
+          {
+            "name": "Seat Locking & Booking Service",
+            "responsibility": "Validates admission token, sorts `seat_ids` to avoid deadlocks, locks seats atomically (`FOR UPDATE NOWAIT` + 10m TTL), coordinates Payment & QR issuance.",
+            "communication": "PostgreSQL ACID + Payment Gateway"
+          },
+          {
+            "name": "Hold Expiry Reaper",
+            "responsibility": "Releases expired `HELD` seats every 15s (plus inline lazy expiration check during `SELECT FOR UPDATE`!).",
+            "communication": "Cron + Event-driven release"
+          }
+        ],
+        "architectureDiagramMermaid": "flowchart LR\n  FANS[1M Flash-Sale Fans] --> VWR[Edge Virtual Waiting Room<br/>Redis Queue + Signed Token]\n  VWR -->|Metered 2k/s Admitted| MAP[Seat Map Service<br/>Redis + SSE Deltas]\n  VWR -->|Admitted + Token| BOOK[Booking Service]\n  BOOK -->|Sorted FOR UPDATE NOWAIT<br/>10m Hold| PG[(Dedicated Event Postgres)]\n  BOOK --> PAY[Payment Gateway]\n  PAY -->|Captured| BOOK --> QR[Signed Offline QR E-Ticket]"
+      },
+      "step6DataFlow": {
+        "description": "End-to-end zero-double-booking flow with inline lazy expiry and deadlock-free multi-seat locking.",
+        "steps": [
+          "1. Fan enters the Virtual Waiting Room at 9:55 AM; at 10:00 AM queue opens (randomized lobby order to defeat millisecond bots) and emits SSE position updates until issuing a 15-minute signed `Queue-Admission-Token`.",
+          "2. Fan browses the interactive stadium seat map served from Redis/CDN and selects seats `A13` and `A12`.",
+          "3. Booking Service verifies the Queue Token, sorts requested seats lexicographically (`['A12', 'A13']` — mathematically prevents AB/BA deadlocks!), and runs `SELECT ... FOR UPDATE NOWAIT` in PostgreSQL.",
+          "4. Booking Service checks EVERY requested seat is either `status = 'AVAILABLE'` OR (`status = 'HELD' AND hold_expires_at < NOW()` — lazy inline expiry so seats free up at the exact millisecond TTL ends!). If ANY seat is taken, roll back cleanly and return `409 Conflict`.",
+          "5. Otherwise, atomically mark both seats `HELD` with `hold_expires_at = NOW() + 10 min`, commit, and push `A12/A13 HELD` to Redis/SSE.",
+          "6. Fan completes payment within 10 minutes; Payment webhook verifies `hold_id` matches and hasn't expired, flips `HELD -> BOOKED` atomically, and issues an ECDSA-signed QR ticket verifiable offline at stadium turnstiles."
+        ],
+        "sequenceDiagramMermaid": "sequenceDiagram\n  participant Fan1 as Fan 1\n  participant Fan2 as Fan 2\n  participant Book as Booking Service\n  participant DB as Event Postgres\n  participant Pay as Payment Gateway\n  Fan1->>Book: POST /holds [A13, A12]\n  Fan2->>Book: POST /holds [A12, A13]\n  Book->>DB: Fan1: SELECT A12, A13 ORDER BY seat_id FOR UPDATE NOWAIT\n  Book->>DB: Fan2: SELECT A12, A13 FOR UPDATE NOWAIT -> Lock Busy!\n  DB-->>Fan2: 409 Seat Unavailable Immediately (No Blocking!)\n  DB-->>Fan1: Locked! Mark HELD (10m TTL)\n  Fan1->>Pay: Pay $180\n  Pay-->>Book: Payment Captured\n  Book->>DB: Verify hold_id & Flip HELD -> BOOKED\n  Book-->>Fan1: Confirmed + Signed QR Ticket"
+      },
+      "step7Scalability": {
+        "strategies": [
+          {
+            "dimension": "1,000x Flash-Sale Burst Protection",
+            "approach": "Virtual Waiting Room Admission Control",
+            "detail": "Attempting to scale PostgreSQL to 1M simultaneous checkout users is futile and wasteful—metering admitted concurrency to 2,000/sec keeps PostgreSQL CPU at 40% and p99 latency under 50ms."
+          },
+          {
+            "dimension": "Zero Deadlocks Under Multi-Seat Contention",
+            "approach": "Canonical Lock Ordering + `FOR UPDATE NOWAIT`",
+            "detail": "Sorting `seat_ids` ascending eliminates circular wait deadlocks; `NOWAIT` fails conflicting buyers in <1ms instead of piling up blocked DB connections."
+          },
+          {
+            "dimension": "Offline Stadium Entry Verification",
+            "approach": "Asymmetric ECDSA Signed QR Codes",
+            "detail": "Stadium Wi-Fi collapses with 50,000 phones—gate scanners hold the public key and local ticket-ID Bloom/sync list to scan tickets offline in 50ms."
+          }
+        ]
+      },
+      "step8Reliability": {
+        "failureScenarios": [
+          {
+            "failure": "Payment succeeds at 10:00:05 after the 10-minute hold expired",
+            "detection": "Confirmation TX checks `hold_id` & `status`",
+            "mitigation": "Give a 2-minute hidden grace buffer on the Expiry Reaper (UI shows 10m countdown; DB holds for 12m!) so slow bank webhooks almost never race expiration. If still reclaimed, auto-refund immediately.",
+            "recovery": "Eliminates 99.9% of late-webhook tragedies."
+          },
+          {
+            "failure": "Expiry Reaper job crashes for 5 minutes",
+            "detection": "Job health monitor",
+            "mitigation": "Inline lazy expiration (`status='HELD' AND hold_expires_at < NOW()`) inside `POST /holds` ensures expired seats remain bookable even if the background reaper is down!",
+            "recovery": "Zero permanently stuck seats."
+          },
+          {
+            "failure": "Mega-concert shard hits max connections",
+            "detection": "PgBouncer pool metrics",
+            "mitigation": "Dedicated DB shard per mega-event + PgBouncer transaction pooling + Waiting Room dynamic rate dial.",
+            "recovery": "Zero blast radius onto other movies/concerts."
+          }
+        ]
+      },
+      "step9Tradeoffs": [
+        {
+          "decision": "Optimistic Locking (`version`) vs Pessimistic Locking (`FOR UPDATE NOWAIT`)",
+          "chosen": "Pessimistic `FOR UPDATE NOWAIT` (with canonical seat sort) for flash sales",
+          "alternative": "Optimistic `WHERE version = ?`",
+          "rationale": "Under extreme flash-sale contention where 200 users click seat A12 in the same second, optimistic locking wastes massive CPU retrying failed transactions, whereas `NOWAIT` rejects losers instantaneously without blocking."
+        },
+        {
+          "decision": "Redis-Only Seat Lock vs PostgreSQL ACID Seat Lock",
+          "chosen": "PostgreSQL ACID Source of Truth (optionally fronted by Redis pre-filter)",
+          "alternative": "Redis-only `SET NX` holds",
+          "rationale": "An async Redis failover can lose a seat lock and allow a second buyer to pay for the exact same seat; PostgreSQL synchronous multi-AZ guarantees mathematical impossibility of double-booking."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        {
+          "question": "Why should the Hold UI display a 10-minute timer while the server enforces a 12-minute actual hold expiration?",
+          "strongAnswer": "External 3DS/bank webhooks can arrive 15–45 seconds after the user clicks Pay right at 09:58. A 2-minute server grace buffer absorbs payment network jitter so legitimate last-second buyers never lose their seats and face painful auto-refunds."
+        },
+        {
+          "question": "How do you prevent scalper bots from grabbing all 50,000 tickets in 0.5 seconds at 10:00:00 AM?",
+          "strongAnswer": "Combine four layers: (1) a pre-drop lobby that assigns randomized queue positions at 10:00:00 (neutralizing millisecond script speed), (2) device/account verification & max 4–6 tickets per verified account/card hash, (3) edge WAF + challenge at admission, and (4) Virtual Waiting Room metering."
+        }
+      ]
+    }
+  },
+  {
+    "id": "hld-ex-netflix",
+    "problemId": "hld-netflix-streaming",
+    "slug": "netflix-video-streaming-platform",
+    "title": "Netflix — Global Video-On-Demand & Adaptive Streaming",
+    "subtitle": "Design a global VOD streaming platform with Open Connect edge CDN, multi-bitrate transcoding pipeline, and personalized home feed.",
+    "difficulty": "Hard",
+    "estimatedMinutes": 55,
+    "conceptsCovered": [
+      "CDN & Edge Caching",
+      "Adaptive Bitrate Streaming (HLS/DASH)",
+      "Transcoding DAG",
+      "Microservices",
+      "Multi-Region HA"
+    ],
+    "sortOrder": 17,
+    "walkthrough": {
+      "step1ProblemUnderstanding": {
+        "problemStatement": "Design a global subscription Video-On-Demand (VOD) streaming service like Netflix serving 250M+ subscribers with instant playback startup (<1.5s), adaptive 4K/HDR streaming across variable network speeds, cross-device resume position sync, and personalized recommendations.",
+        "functionalRequirements": [
+          "Studio/content ingestion: upload master video files, transcode into multiple resolutions (480p, 720p, 1080p, 4K) and codecs (H.264, VP9, AV1) with subtitles and multi-audio tracks.",
+          "Playback: smooth adaptive bitrate (ABR) streaming over HLS/DASH with DRM licensing.",
+          "Browse & Search: personalized home rows, genre discovery, and instant title search.",
+          "Continue Watching: persist playback bookmark position every 15-30 seconds across TV, web, and mobile."
+        ],
+        "nonFunctionalRequirements": [
+          "99.99% playback availability across global regions; graceful degradation of personalization if ML services fail.",
+          "Ultra-low rebuffering ratio (<0.2%) and fast time-to-first-frame (<1.5s) via ISP-embedded edge CDN.",
+          "Read-heavy workload (10,000:1 read/write ratio for video bytes; high write throughput for playback heartbeats)."
+        ],
+        "scopeAndAssumptions": [
+          "Catalog has ~20,000 titles (movies + series episodes) — relatively small catalog, massive concurrent egress.",
+          "Live sports broadcasting is out of scope; focus on VOD ingestion, edge delivery, and control-plane personalization."
+        ]
+      },
+      "step2CapacityEstimation": {
+        "assumptions": [
+          "250M total subscribers; 50M peak concurrent viewers globally.",
+          "Average stream bitrate ~5 Mbps (blend of mobile 1.5 Mbps, HD 5 Mbps, 4K 15 Mbps).",
+          "20,000 titles × ~50 encoded renditions/chunks = ~20 GB per title average across encodings."
+        ],
+        "metrics": [
+          {
+            "metric": "Peak Video Egress Bandwidth",
+            "calculation": "50M concurrent × 5 Mbps",
+            "value": "~250 Tbps globally (served >95% from ISP edge CDN)"
+          },
+          {
+            "metric": "Origin Video Storage",
+            "calculation": "20,000 titles × 20 GB × 3 replicas",
+            "value": "~1.2 PB in Object Storage (S3)"
+          },
+          {
+            "metric": "Playback Heartbeat Write QPS",
+            "calculation": "50M viewers / 30 sec interval",
+            "value": "~1.67M writes/sec to Cassandra"
+          },
+          {
+            "metric": "API Control-Plane QPS",
+            "calculation": "Browse, manifest, DRM, search traffic",
+            "value": "~400K req/sec peak"
+          }
+        ],
+        "summary": "Video bytes CANNOT traverse central cloud datacenters at 250 Tbps — ISP-embedded edge CDN appliances (Open Connect) are mandatory to keep latency low and transit cost viable."
+      },
+      "step3ApiDesign": {
+        "authentication": "OAuth2 / JWT bearer session tokens with device attestation and DRM license validation (Widevine / FairPlay).",
+        "idempotency": "Playback bookmark updates carry client timestamp + sequence number (last-write-wins per profileId + titleId).",
+        "endpoints": [
+          {
+            "method": "GET",
+            "path": "/api/v1/home?profileId={id}",
+            "purpose": "Fetch personalized rows and Continue Watching shelf",
+            "requestExample": "Authorization: Bearer <jwt>",
+            "responseExample": "{ \"rows\": [{ \"title\": \"Continue Watching\", \"items\": [...] }] }"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/playback/manifest",
+            "purpose": "Resolve optimal CDN edge URLs + ABR manifest (HLS/DASH) + DRM token",
+            "requestExample": "{ \"titleId\": \"tt-9021\", \"deviceCaps\": [\"4K\",\"AV1\"] }",
+            "responseExample": "{ \"manifestUrl\": \"https://oca-isp12.cdn.net/tt-9021/master.m3u8\", \"drmToken\": \"...\" }"
+          },
+          {
+            "method": "PUT",
+            "path": "/api/v1/playback/bookmark",
+            "purpose": "Persist user watch progress for cross-device resume",
+            "requestExample": "{ \"profileId\": \"p1\", \"titleId\": \"tt-9021\", \"positionSec\": 1425 }",
+            "responseExample": "{ \"saved\": true, \"positionSec\": 1425 }"
+          }
+        ]
+      },
+      "step4DatabaseDesign": {
+        "selectionRationale": "Polyglot persistence: S3 for video chunks, Cassandra for high-write viewing history/bookmarks, PostgreSQL for billing/accounts, Elasticsearch for catalog search, and Redis/EVCache for hot metadata and personalized home rows.",
+        "engines": [
+          {
+            "engine": "Amazon S3 + Edge CDN (Open Connect)",
+            "role": "Master & segmented video chunks",
+            "why": "11-nines durability at origin and localized ISP edge delivery for 250 Tbps egress."
+          },
+          {
+            "engine": "Apache Cassandra",
+            "role": "Viewing history & Continue Watching bookmarks",
+            "why": "Linear horizontal write scaling for 1.67M heartbeats/sec with tunable consistency."
+          },
+          {
+            "engine": "PostgreSQL",
+            "role": "Subscriptions, billing, user accounts",
+            "why": "Strict ACID guarantees for plans, invoices, and entitlements."
+          },
+          {
+            "engine": "Redis / EVCache",
+            "role": "Precomputed home rows & title metadata",
+            "why": "Sub-5ms reads shielding downstream catalog & ML services."
+          }
+        ],
+        "schemaSql": "-- Cassandra table for high-throughput watch progress\nCREATE TABLE watch_bookmarks (\n  profile_id UUID,\n  title_id TEXT,\n  position_sec INT,\n  updated_at TIMESTAMP,\n  PRIMARY KEY ((profile_id), title_id)\n);\n\n-- PostgreSQL table for catalog metadata\nCREATE TABLE titles (\n  id VARCHAR(40) PRIMARY KEY,\n  name VARCHAR(200) NOT NULL,\n  release_year INT,\n  maturity_rating VARCHAR(16),\n  manifest_s3_prefix TEXT NOT NULL\n);",
+        "indexes": [
+          "Cassandra partition key on profile_id for O(1) per-profile lookup",
+          "Elasticsearch inverted index on title, cast, genre, and synopsis"
+        ],
+        "partitioningStrategy": "Shard viewing history by profile_id; shard video chunks across CDN appliances by consistent hashing + regional popularity.",
+        "replicationStrategy": "Multi-region active-active Cassandra replication (LOCAL_QUORUM reads/writes) and nightly proactive CDN cache warming for top/new releases."
+      },
+      "step5HighLevelArchitecture": {
+        "overview": "Decouple Control Plane (AWS microservices: API Gateway, Playback Service, Personalization, Search, Billing) from Data Plane (ISP-embedded Open Connect CDN serving >95% of video traffic directly from local ISPs).",
+        "components": [
+          {
+            "name": "API Gateway (Zuul)",
+            "responsibility": "TLS termination, auth, rate limiting, and dynamic routing to microservices.",
+            "communication": "HTTPS / HTTP2 -> gRPC internal"
+          },
+          {
+            "name": "Playback & Steering Service",
+            "responsibility": "Checks entitlements, issues DRM license, and returns ranked healthy CDN edge URLs.",
+            "communication": "gRPC + Redis"
+          },
+          {
+            "name": "Transcoding Pipeline (DAG)",
+            "responsibility": "Splits master video into 4-second GOP chunks and encodes in parallel across workers.",
+            "communication": "Kafka + S3 + Worker Fleet"
+          },
+          {
+            "name": "Open Connect Edge CDN",
+            "responsibility": "Serves HLS/DASH video chunks directly from ISP edge servers.",
+            "communication": "HTTPS / QUIC"
+          },
+          {
+            "name": "Bookmark & Viewing History Service",
+            "responsibility": "Ingests high-volume playback heartbeats into Cassandra via Kafka.",
+            "communication": "Async Kafka -> Cassandra"
+          }
+        ],
+        "architectureDiagramMermaid": "flowchart LR\n    Client[TV / Mobile / Web Player] -->|Control API| GW[API Gateway]\n    Client -->|ABR Video Chunks| CDN[Open Connect Edge CDN]\n    GW --> Playback[Playback & Steering Service]\n    GW --> Home[Personalization & Home Service]\n    GW --> Bookmarks[Bookmark Service]\n    Playback --> Redis[(EVCache / Redis)]\n    Bookmarks --> Kafka[(Kafka)] --> Cass[(Cassandra)]\n    Studio[Studio Upload] --> Ingest[Transcoding Pipeline DAG] --> S3[(S3 Origin)]\n    S3 -.->|Off-Peak Proactive Fill| CDN"
+      },
+      "step6DataFlow": {
+        "description": "Two clean paths: (1) Control plane resolves entitlement + nearest healthy CDN edge URLs in <150ms; (2) Player streams 4-second video chunks directly from edge CDN, dynamically switching bitrate based on measured throughput.",
+        "steps": [
+          "Client requests playback manifest from API Gateway -> Playback Service.",
+          "Playback Service validates subscription entitlement & DRM license, then queries Steering Service for top 3 healthy CDN edge nodes near the user's ISP.",
+          "Client downloads HLS/DASH manifest listing available bitrates (480p..4K) and fetches 4-second segments directly from edge CDN.",
+          "Player ABR algorithm monitors buffer level and bandwidth; upgrades/downgrades quality seamlessly on segment boundaries.",
+          "Every 30 seconds, player sends async heartbeat to Bookmark Service -> Kafka -> Cassandra."
+        ],
+        "sequenceDiagramMermaid": "sequenceDiagram\n    participant P as Video Player\n    participant G as API Gateway\n    participant S as Playback & Steering\n    participant C as Edge CDN\n    P->>G: POST /playback/manifest\n    G->>S: Authorize + pick edge nodes\n    S-->>P: Manifest + Edge URLs + DRM Token\n    loop Every 4s Segment\n        P->>C: GET /chunk_0042_1080p.m4s\n        C-->>P: Video Chunk Bytes\n    end\n    P->>G: PUT /playback/bookmark (positionSec)"
+      },
+      "step7Scalability": {
+        "strategies": [
+          {
+            "dimension": "Video Egress (250 Tbps)",
+            "approach": "ISP-Embedded Edge CDN + Proactive Off-Peak Pre-Positioning",
+            "detail": "Push popular & newly released titles to ISP edge boxes overnight so peak-hour traffic never hits cloud origin."
+          },
+          {
+            "dimension": "Transcoding Speed",
+            "approach": "Chunk-Level Parallel DAG Encoding",
+            "detail": "Split a 2-hour movie into 1,800 independent 4-second shots and transcode in parallel across hundreds of spot instances in minutes instead of hours."
+          },
+          {
+            "dimension": "Playback Heartbeats",
+            "approach": "Kafka Buffering + Cassandra Partitioning",
+            "detail": "Smooth traffic spikes with Kafka and scale Cassandra horizontally by profile_id."
+          }
+        ]
+      },
+      "step8Reliability": {
+        "failureScenarios": [
+          {
+            "failure": "Local Edge CDN node overload or crash",
+            "detection": "Player sees HTTP 5xx or throughput drop",
+            "mitigation": "Client automatically fails over to secondary/tertiary CDN URL included in manifest",
+            "recovery": "Steering service removes unhealthy edge box from rotation within seconds"
+          },
+          {
+            "failure": "Personalization ML service outage",
+            "detection": "Circuit breaker opens after latency threshold",
+            "mitigation": "Graceful fallback to cached per-country Top 10 / Popular rows",
+            "recovery": "User can still browse and start playback with zero downtime"
+          },
+          {
+            "failure": "Entire AWS region outage",
+            "detection": "Global DNS / health probes fail",
+            "mitigation": "Active-active multi-region traffic evacuation shifts control-plane traffic in <10 minutes",
+            "recovery": "Regional capacity pre-warmed via automated chaos drills"
+          }
+        ]
+      },
+      "step9Tradeoffs": [
+        {
+          "decision": "Proactive overnight CDN fill vs reactive pull-on-miss caching",
+          "chosen": "Proactive overnight fill for top catalog + pull-on-miss for long tail",
+          "alternative": "Pure pull-on-miss CDN",
+          "rationale": "Prevents massive origin storms when a blockbuster show launches globally at midnight."
+        },
+        {
+          "decision": "Eventual consistency for Continue Watching vs strong consistency",
+          "chosen": "Eventual consistency (Cassandra LOCAL_QUORUM)",
+          "alternative": "Globally locked SQL transactions",
+          "rationale": "Being 5 seconds off on resume position across continents is acceptable; blocking playback for global consensus is not."
+        }
+      ],
+      "step10InterviewDiscussion": [
+        {
+          "question": "Why does Adaptive Bitrate (ABR) split video into 2–6 second segments?",
+          "strongAnswer": "Short segments let the player switch resolution quickly when mobile bandwidth drops without re-downloading the entire file, while keeping CDN cache objects small and HTTP-cacheable."
+        },
+        {
+          "question": "How do you reduce CDN storage cost across dozens of devices and codecs?",
+          "strongAnswer": "Encode only the top 5% most-watched titles into every codec (AV1/HEVC/VP9/H.264) and store long-tail titles in fewer baseline profiles, transcoding on demand if a title trends."
+        }
+      ]
+    }
+  }
+]

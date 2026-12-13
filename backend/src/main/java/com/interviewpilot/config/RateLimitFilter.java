@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -42,6 +43,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Nullable
     private final StringRedisTemplate redisTemplate;
     private final ConcurrentHashMap<String, WindowCounter> localBuckets = new ConcurrentHashMap<>();
+    private final AtomicLong redisBackoffUntilMs = new AtomicLong(0L);
+    private static final long REDIS_FAILURE_COOLDOWN_MS = 30_000L;
 
     @Autowired
     public RateLimitFilter(
@@ -103,7 +106,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private CounterResult incrementCounter(String category, String clientIp, long currentMinute) {
-        if (redisTemplate != null) {
+        boolean redisActive = properties.getRedis().isEnabled() && redisTemplate != null;
+        if (redisActive && System.currentTimeMillis() >= redisBackoffUntilMs.get()) {
             String redisKey = "interviewpilot:ratelimit:" + category + ":" + clientIp + ":" + currentMinute;
             try {
                 Long val = redisTemplate.opsForValue().increment(redisKey);
@@ -114,8 +118,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
                     return new CounterResult(val.intValue(), "redis");
                 }
             } catch (Exception ex) {
-                log.warn("[RateLimitFilter] Redis unavailable ({}); falling back to bounded in-memory limiter",
-                        ex.getClass().getSimpleName());
+                redisBackoffUntilMs.set(System.currentTimeMillis() + REDIS_FAILURE_COOLDOWN_MS);
+                log.warn("[RateLimitFilter] Redis unavailable ({}); falling back to bounded in-memory limiter for {}s",
+                        ex.getClass().getSimpleName(), REDIS_FAILURE_COOLDOWN_MS / 1000);
             }
         }
 
@@ -129,24 +134,30 @@ public class RateLimitFilter extends OncePerRequestFilter {
             }
             return existing;
         });
-        return new CounterResult(counter.count.incrementAndGet(), redisTemplate != null ? "memory-fallback" : "memory");
+        return new CounterResult(counter.count.incrementAndGet(), redisActive ? "memory-fallback" : "memory");
     }
 
     private String resolveCategory(String path) {
+        if (path.startsWith("/api/v1/admin/auth") || path.startsWith("/api/admin/auth")) return "admin-auth";
         if (path.startsWith("/api/v1/auth")) return "auth";
         if (path.contains("/dsa/problems/") && (path.endsWith("/run") || path.endsWith("/submit"))) return "exec";
         if (path.startsWith("/api/v1/payments")) return "pay";
         if (path.startsWith("/api/v1/voice")) return "voice";
+        if (path.startsWith("/api/v1/assistant")) return "assistant";
         return "default";
     }
 
     private int resolveLimit(String path) {
+        if (path.startsWith("/api/v1/admin/auth") || path.startsWith("/api/admin/auth")) {
+            return properties.getRateLimit().getAdminAuthRequestsPerMinute();
+        }
         if (path.startsWith("/api/v1/auth")) return properties.getRateLimit().getAuthRequestsPerMinute();
         if (path.contains("/dsa/problems/") && (path.endsWith("/run") || path.endsWith("/submit"))) {
             return properties.getRateLimit().getCodeExecRequestsPerMinute();
         }
         if (path.startsWith("/api/v1/payments")) return properties.getRateLimit().getPaymentRequestsPerMinute();
         if (path.startsWith("/api/v1/voice")) return properties.getRateLimit().getCodeExecRequestsPerMinute();
+        if (path.startsWith("/api/v1/assistant")) return properties.getRateLimit().getCodeExecRequestsPerMinute();
         return properties.getRateLimit().getDefaultRequestsPerMinute();
     }
 

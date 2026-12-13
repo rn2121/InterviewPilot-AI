@@ -24,7 +24,10 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3ClientBuilder;
 import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 
 /**
  * File storage service supporting local disk (dev) and real AWS SDK v2 S3-compatible
@@ -101,6 +104,229 @@ public class FileStorageService {
         }
 
         return storeLocally(objectKey, contentType.toLowerCase(), contentBytes);
+    }
+
+    /**
+     * Stores a candidate resume privately under `private/resumes/{userId}/{uuid}.{ext}`.
+     * NEVER exposes a public URL (publicUrl is always null) and is NEVER served by FileController.
+     * In S3 mode, applies AES256 server-side encryption and `no-store` cache headers.
+     */
+    public StoredFileDescriptor storePrivateResume(UUID userId, String extension, String contentType, byte[] contentBytes) {
+        if (userId == null) {
+            throw ApiException.badRequest("User ID is required");
+        }
+        if (contentBytes == null || contentBytes.length == 0) {
+            throw ApiException.badRequest("Uploaded resume must not be empty");
+        }
+        if (contentBytes.length > properties.getStorage().getMaxUploadBytes()) {
+            throw ApiException.badRequest("Resume exceeds maximum allowed size of 5 MB");
+        }
+        String normalizedExt = extension != null ? extension.trim().toLowerCase() : "";
+        if (!normalizedExt.equals(".pdf") && !normalizedExt.equals(".docx")) {
+            throw ApiException.badRequest("Only PDF and DOCX resumes are supported");
+        }
+
+        String objectKey = "private/resumes/" + userId + "/" + UUID.randomUUID() + normalizedExt;
+        if ("s3".equalsIgnoreCase(properties.getStorage().getProvider())) {
+            return uploadPrivateToS3(objectKey, contentType, contentBytes);
+        }
+        return storePrivateLocally(objectKey, contentType, contentBytes);
+    }
+
+    public void deletePrivateObject(String objectKey) {
+        if (objectKey == null || objectKey.isBlank() || !objectKey.startsWith("private/resumes/")) {
+            return;
+        }
+        if ("s3".equalsIgnoreCase(properties.getStorage().getProvider())) {
+            deleteFromS3(objectKey);
+            return;
+        }
+        try {
+            Path root = Path.of(properties.getStorage().getLocalRootDir()).toAbsolutePath().normalize();
+            Path privateRoot = root.resolve("private").resolve("resumes").normalize();
+            Path target = root.resolve(objectKey).normalize();
+            if (target.startsWith(privateRoot) && Files.exists(target)) {
+                Files.deleteIfExists(target);
+            }
+        } catch (IOException ex) {
+            log.warn("[FileStorageService:LOCAL] Failed deleting private object key={}", objectKey);
+        }
+    }
+
+    public byte[] loadPrivateBytes(String objectKey) {
+        if (objectKey == null || objectKey.isBlank() || !objectKey.startsWith("private/resumes/")) {
+            throw ApiException.notFound("Stored resume file not found");
+        }
+        if ("s3".equalsIgnoreCase(properties.getStorage().getProvider())) {
+            return loadFromS3(objectKey);
+        }
+        try {
+            Path root = Path.of(properties.getStorage().getLocalRootDir()).toAbsolutePath().normalize();
+            Path privateRoot = root.resolve("private").resolve("resumes").normalize();
+            Path target = root.resolve(objectKey).normalize();
+            if (!target.startsWith(privateRoot) || !Files.exists(target)) {
+                throw ApiException.notFound("Stored resume file not found");
+            }
+            return Files.readAllBytes(target);
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (IOException ex) {
+            throw ApiException.notFound("Unable to read stored resume file");
+        }
+    }
+
+    private StoredFileDescriptor uploadPrivateToS3(String objectKey, String contentType, byte[] contentBytes) {
+        AppProperties.Storage cfg = properties.getStorage();
+        String bucket = cfg.getS3Bucket() != null ? cfg.getS3Bucket().trim() : "";
+        String accessKey = cfg.getS3AccessKey() != null ? cfg.getS3AccessKey().trim() : "";
+        String secretKey = cfg.getS3SecretKey() != null ? cfg.getS3SecretKey().trim() : "";
+        String regionStr = (cfg.getS3Region() != null && !cfg.getS3Region().isBlank())
+                ? cfg.getS3Region().trim()
+                : "ap-south-1";
+        String endpoint = cfg.getS3Endpoint() != null ? cfg.getS3Endpoint().trim() : "";
+
+        if (bucket.isBlank()) {
+            throw ApiException.serviceUnavailable(ErrorCode.INTERNAL_ERROR,
+                    "S3 storage is enabled but S3_BUCKET is not configured.");
+        }
+        if (injectedS3Client == null && (accessKey.isBlank() || secretKey.isBlank())) {
+            throw ApiException.serviceUnavailable(ErrorCode.INTERNAL_ERROR,
+                    "S3 storage is enabled but S3_ACCESS_KEY / S3_SECRET_KEY credentials are missing.");
+        }
+
+        S3Client clientToUse = injectedS3Client;
+        boolean ownsClient = false;
+        try {
+            if (clientToUse == null) {
+                clientToUse = buildS3Client(regionStr, accessKey, secretKey, endpoint, cfg.getS3PathStyleAccess());
+                ownsClient = true;
+            }
+            PutObjectRequest putReq = PutObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(objectKey)
+                    .contentType(contentType)
+                    .contentLength((long) contentBytes.length)
+                    .cacheControl("no-store, private")
+                    .serverSideEncryption(ServerSideEncryption.AES256)
+                    .build();
+            clientToUse.putObject(putReq, RequestBody.fromBytes(contentBytes));
+            log.info("[FileStorageService:S3_PRIVATE] Stored private resume key={} bytes={}", objectKey, contentBytes.length);
+            return new StoredFileDescriptor(objectKey, null, contentType, contentBytes.length, "S3");
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (SdkException | IllegalArgumentException ex) {
+            log.error("[FileStorageService:S3_PRIVATE_FAILED] Failed storing private resume reason={}",
+                    ex.getClass().getSimpleName());
+            throw ApiException.serviceUnavailable(ErrorCode.INTERNAL_ERROR,
+                    "Failed to store resume in private S3 object storage.");
+        } finally {
+            if (ownsClient && clientToUse != null) {
+                try {
+                    clientToUse.close();
+                } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private void deleteFromS3(String objectKey) {
+        AppProperties.Storage cfg = properties.getStorage();
+        String bucket = cfg.getS3Bucket() != null ? cfg.getS3Bucket().trim() : "";
+        if (bucket.isBlank()) {
+            return;
+        }
+        String accessKey = cfg.getS3AccessKey() != null ? cfg.getS3AccessKey().trim() : "";
+        String secretKey = cfg.getS3SecretKey() != null ? cfg.getS3SecretKey().trim() : "";
+        String regionStr = (cfg.getS3Region() != null && !cfg.getS3Region().isBlank()) ? cfg.getS3Region().trim() : "ap-south-1";
+        String endpoint = cfg.getS3Endpoint() != null ? cfg.getS3Endpoint().trim() : "";
+
+        S3Client clientToUse = injectedS3Client;
+        boolean ownsClient = false;
+        try {
+            if (clientToUse == null && !accessKey.isBlank() && !secretKey.isBlank()) {
+                clientToUse = buildS3Client(regionStr, accessKey, secretKey, endpoint, cfg.getS3PathStyleAccess());
+                ownsClient = true;
+            }
+            if (clientToUse != null) {
+                clientToUse.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(objectKey).build());
+            }
+        } catch (Exception ex) {
+            log.warn("[FileStorageService:S3_DELETE] Could not delete private object key={} reason={}",
+                    objectKey, ex.getClass().getSimpleName());
+        } finally {
+            if (ownsClient && clientToUse != null) {
+                try {
+                    clientToUse.close();
+                } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private byte[] loadFromS3(String objectKey) {
+        AppProperties.Storage cfg = properties.getStorage();
+        String bucket = cfg.getS3Bucket() != null ? cfg.getS3Bucket().trim() : "";
+        String accessKey = cfg.getS3AccessKey() != null ? cfg.getS3AccessKey().trim() : "";
+        String secretKey = cfg.getS3SecretKey() != null ? cfg.getS3SecretKey().trim() : "";
+        String regionStr = (cfg.getS3Region() != null && !cfg.getS3Region().isBlank()) ? cfg.getS3Region().trim() : "ap-south-1";
+        String endpoint = cfg.getS3Endpoint() != null ? cfg.getS3Endpoint().trim() : "";
+
+        S3Client clientToUse = injectedS3Client;
+        boolean ownsClient = false;
+        try {
+            if (clientToUse == null) {
+                clientToUse = buildS3Client(regionStr, accessKey, secretKey, endpoint, cfg.getS3PathStyleAccess());
+                ownsClient = true;
+            }
+            return clientToUse.getObjectAsBytes(GetObjectRequest.builder().bucket(bucket).key(objectKey).build()).asByteArray();
+        } catch (Exception ex) {
+            throw ApiException.notFound("Stored resume file not found");
+        } finally {
+            if (ownsClient && clientToUse != null) {
+                try {
+                    clientToUse.close();
+                } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private S3Client buildS3Client(
+            String regionStr,
+            String accessKey,
+            String secretKey,
+            String endpoint,
+            @Nullable Boolean s3PathStyleAccess
+    ) {
+        boolean hasCustomEndpoint = !endpoint.isBlank();
+        boolean usePathStyle = s3PathStyleAccess != null ? s3PathStyleAccess : hasCustomEndpoint;
+        S3ClientBuilder builder = S3Client.builder()
+                .region(Region.of(regionStr))
+                .credentialsProvider(StaticCredentialsProvider.create(
+                        AwsBasicCredentials.create(accessKey, secretKey)))
+                .serviceConfiguration(S3Configuration.builder()
+                        .pathStyleAccessEnabled(usePathStyle)
+                        .build())
+                .overrideConfiguration(c -> c
+                        .apiCallTimeout(Duration.ofSeconds(20))
+                        .apiCallAttemptTimeout(Duration.ofSeconds(15)));
+        if (hasCustomEndpoint) {
+            builder.endpointOverride(URI.create(endpoint));
+        }
+        return builder.build();
+    }
+
+    private StoredFileDescriptor storePrivateLocally(String objectKey, String contentType, byte[] contentBytes) {
+        try {
+            Path root = Path.of(properties.getStorage().getLocalRootDir()).toAbsolutePath().normalize();
+            Path privateRoot = root.resolve("private").resolve("resumes").normalize();
+            Path dest = root.resolve(objectKey).normalize();
+            if (!dest.startsWith(privateRoot)) {
+                throw ApiException.badRequest("Invalid private storage path");
+            }
+            Files.createDirectories(dest.getParent());
+            Files.write(dest, contentBytes);
+            return new StoredFileDescriptor(objectKey, null, contentType, contentBytes.length, "LOCAL");
+        } catch (IOException e) {
+            throw ApiException.badRequest("Unable to store uploaded resume securely");
+        }
     }
 
     private StoredFileDescriptor uploadToS3(String objectKey, String contentType, byte[] contentBytes) {

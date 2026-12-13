@@ -1,0 +1,82 @@
+[
+  {
+    "id": "topic-intro-lld",
+    "slug": "introduction-to-lld",
+    "moduleNumber": 1,
+    "title": "Introduction to Low-Level Design",
+    "subtitle": "From vague business requirements to cohesive classes, interfaces, and object interactions",
+    "description": "Understand what Low-Level Design solves, how it differs from HLD and system architecture, and how functional and non-functional requirements map to maintainable class hierarchies.",
+    "estimatedMinutes": 20,
+    "sortOrder": 1
+  },
+  {
+    "id": "topic-oop",
+    "slug": "object-oriented-programming",
+    "moduleNumber": 2,
+    "title": "Object-Oriented Programming (OOP)",
+    "subtitle": "Master Encapsulation, Abstraction, Inheritance, and Polymorphism with production Java patterns",
+    "description": "Deep dive into all four OOP pillars with invariants, access control, abstract classes vs interfaces, dynamic dispatch, UML diagrams, and real production examples.",
+    "estimatedMinutes": 60,
+    "sortOrder": 2
+  },
+  {
+    "id": "topic-solid",
+    "slug": "solid-principles",
+    "moduleNumber": 3,
+    "title": "SOLID Principles",
+    "subtitle": "The five foundational principles that keep object-oriented codebases clean as requirements evolve",
+    "description": "Dedicated lessons for SRP, OCP, LSP, ISP, and DIP with bad-vs-good code refactoring, UML before/after diagrams, and a complete comparison reference.",
+    "estimatedMinutes": 75,
+    "sortOrder": 3
+  },
+  {
+    "id": "topic-class-relationships",
+    "slug": "class-relationships",
+    "moduleNumber": 4,
+    "title": "Relationships Between Classes",
+    "subtitle": "Association, Aggregation, Composition, Dependency, and Inheritance with ownership lifecycles",
+    "description": "Learn how objects collaborate, who owns whose lifecycle, exact UML arrow notation, and how to pick Composition over Inheritance.",
+    "estimatedMinutes": 35,
+    "sortOrder": 4
+  },
+  {
+    "id": "topic-class-design",
+    "slug": "class-design-fundamentals",
+    "moduleNumber": 5,
+    "title": "Class Design Fundamentals",
+    "subtitle": "Cohesion, coupling, immutability, DTOs vs Entities, constructor design, and Dependency Injection",
+    "description": "Practical craft of turning requirements into clean classes, attributes, methods, and clean boundaries with good-vs-bad design critiques.",
+    "estimatedMinutes": 30,
+    "sortOrder": 5
+  },
+  {
+    "id": "topic-uml",
+    "slug": "uml-diagrams",
+    "moduleNumber": 6,
+    "title": "UML Diagrams",
+    "subtitle": "Class, Object, Sequence, Activity, State, and Use Case diagrams rendered visually",
+    "description": "Learn the symbols, syntax, reading rules, and interview applications of all six UML diagram types with real rendered diagrams.",
+    "estimatedMinutes": 70,
+    "sortOrder": 6
+  },
+  {
+    "id": "topic-design-patterns",
+    "slug": "design-patterns",
+    "moduleNumber": 7,
+    "title": "Design Patterns",
+    "subtitle": "All 21 GoF Creational, Structural, and Behavioral patterns plus head-to-head pattern comparisons",
+    "description": "Master every major pattern with analogies, production Java code, UML class diagrams, pros/cons, interview traps, and decision matrices.",
+    "estimatedMinutes": 240,
+    "sortOrder": 7
+  },
+  {
+    "id": "topic-advanced-lld",
+    "slug": "advanced-lld-concepts",
+    "moduleNumber": 8,
+    "title": "Advanced LLD Concepts",
+    "subtitle": "Composition, DI/IoC, DDD, Repositories, Concurrency, Thread Safety, Deadlocks & Refactoring",
+    "description": "Senior-level object design covering layered architecture, Entities vs Value Objects, race conditions, deadlocks, concurrent object design, and code smells.",
+    "estimatedMinutes": 80,
+    "sortOrder": 8
+  }
+]

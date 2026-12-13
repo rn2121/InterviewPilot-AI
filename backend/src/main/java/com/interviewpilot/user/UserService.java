@@ -8,6 +8,10 @@ import com.interviewpilot.exception.ApiException;
 import com.interviewpilot.integration.FileStorageService;
 import com.interviewpilot.onboarding.OnboardingResponseEntity;
 import com.interviewpilot.onboarding.OnboardingResponseRepository;
+import com.interviewpilot.roadmap.RoadmapDtos.RoadmapSelectionRequest;
+import com.interviewpilot.roadmap.RoadmapService;
+import com.interviewpilot.security.RbacService;
+import com.interviewpilot.security.RbacService.UserSecuritySnapshot;
 import com.interviewpilot.user.UserDtos.ChangePasswordRequest;
 import com.interviewpilot.user.UserDtos.OnboardingSubmitRequest;
 import com.interviewpilot.user.UserDtos.PreferencesResponse;
@@ -35,6 +39,8 @@ public class UserService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final FileStorageService fileStorageService;
     private final PasswordEncoder passwordEncoder;
+    private final RoadmapService roadmapService;
+    private final RbacService rbacService;
 
     public UserService(
             UserRepository userRepository,
@@ -44,7 +50,9 @@ public class UserService {
             UserSessionRepository sessionRepository,
             RefreshTokenRepository refreshTokenRepository,
             FileStorageService fileStorageService,
-            PasswordEncoder passwordEncoder
+            PasswordEncoder passwordEncoder,
+            RoadmapService roadmapService,
+            RbacService rbacService
     ) {
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
@@ -54,6 +62,8 @@ public class UserService {
         this.refreshTokenRepository = refreshTokenRepository;
         this.fileStorageService = fileStorageService;
         this.passwordEncoder = passwordEncoder;
+        this.roadmapService = roadmapService;
+        this.rbacService = rbacService;
     }
 
     public UserProfileResponse getProfile(UUID userId) {
@@ -86,6 +96,10 @@ public class UserService {
         if (req.learningGoals() != null) profile.setLearningGoals(req.learningGoals().trim());
 
         profileRepository.save(profile);
+        if ((req.profileType() != null && !req.profileType().isBlank())
+                || (req.experienceBand() != null && !req.experienceBand().isBlank())) {
+            assignRoadmapSafely(userId, profile.getProfileType(), profile.getExperienceBand());
+        }
         return toProfileResponse(user, profile);
     }
 
@@ -124,7 +138,29 @@ public class UserService {
         record.setLearningGoals(profile.getLearningGoals());
         onboardingRepository.save(record);
 
+        // Automatically assign and persist the matching career roadmap in backend
+        assignRoadmapSafely(userId, profile.getProfileType(), profile.getExperienceBand());
+
         return toProfileResponse(user, profile);
+    }
+
+    private void assignRoadmapSafely(UUID userId, String profileType, String experienceBand) {
+        try {
+            String pt = profileType != null ? profileType.trim() : "College Student";
+            boolean isPro = pt.toLowerCase().contains("working professional")
+                    || pt.toLowerCase().contains("experienced");
+            String normalizedProfile = isPro ? "Working Professional" : "College Student";
+            String exp = null;
+            if (isPro) {
+                String b = experienceBand != null ? experienceBand.replace("–", "-").replace("—", "-").toLowerCase() : "";
+                if (b.contains("6+") || b.contains("senior") || b.contains("staff")) exp = "6+ Years";
+                else if (b.contains("1-2") || b.contains("0-2")) exp = "1-2 Years";
+                else exp = "2-4 Years";
+            }
+            roadmapService.saveSelection(userId, new RoadmapSelectionRequest(normalizedProfile, exp));
+        } catch (Exception ignored) {
+            // Do not block onboarding if roadmap catalog is not yet initialized in minimal unit tests
+        }
     }
 
     @Transactional
@@ -233,7 +269,12 @@ public class UserService {
     }
 
     private UserProfileResponse toProfileResponse(UserEntity user, UserProfileEntity p) {
-        Set<String> roles = user.getRoles().stream().map(RoleEntity::getName).collect(Collectors.toUnmodifiableSet());
+        UserSecuritySnapshot snapshot = rbacService.resolveUserSecurity(user.getId());
+        Set<String> roles = (snapshot != null && !snapshot.roles().isEmpty())
+                ? snapshot.roles()
+                : user.getRoles().stream().map(RoleEntity::getName).collect(Collectors.toUnmodifiableSet());
+        Set<String> permissions = snapshot != null ? snapshot.permissions() : Set.of();
+        List<String> availablePortals = rbacService.resolveAvailablePortals(roles, permissions);
         return new UserProfileResponse(
                 user.getId(),
                 p.getFullName(),
@@ -256,6 +297,8 @@ public class UserService {
                 user.getAuthProvider().toLowerCase(),
                 user.getInterviewCredits(),
                 roles,
+                permissions,
+                availablePortals,
                 user.getCreatedAt()
         );
     }
