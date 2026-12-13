@@ -1,100 +1,188 @@
-# InterviewPilot AI — Full-Stack Interview Preparation SaaS
+# InterviewPilot AI
 
-InterviewPilot AI is a full-stack AI-powered technical interview preparation platform built with **React 18 + TypeScript + Vite** on the frontend and **Spring Boot 3 (Java 21) + PostgreSQL 16 + Flyway + Redis 7** on the backend.
-
-## Core Modules
-
-- **Authentication & Account Security**: Email/password signup & login with BCrypt, short-lived JWT access tokens + rotating SHA-256 refresh tokens with reuse detection, hardened Google OIDC ID-token verification (`iss`, `exp`, `aud`, `azp`, `email_verified`), password change (revokes active sessions), active session listing & revocation, and avatar upload (Local or AWS S3 / Cloudflare R2 / MinIO).
-- **Aptitude Engine**: Database-backed categories (Quantitative, Logical Reasoning, Verbal Ability, Analytical Puzzles, Data Interpretation), topic drills & mock tests, server-authoritative timers, answer auto-save, server-side grading, review explanations, and analytics.
-- **DSA Practice Workspace**: Database-backed problem catalog (12 seeded problems `dsa-1`..`dsa-12` + admin bulk import), Monaco code editor, isolated Judge0 execution with multi-language driver harnesses (Java, C++, Python, JavaScript, TypeScript), hidden test case protection, code snapshots, and submission history.
-- **Core Subjects, Learning Hub & College Prep**: Database-backed 9 Core CS subjects (including COA & Software Engineering), 8 Learning Hub tracks, College & Company Prep curriculum with unit completion persistence, bookmarks, activity timeline, and notifications.
-- **System Design (LLD & HLD)**: Database-backed LLD/HLD topics and problems with structured design submission persistence and an honest deterministic structural rubric checklist (`DETERMINISTIC_STRUCTURAL_CHECKLIST`).
-- **AI Mock Interviews, Voice & Avatar**: Normal and DSA AI Mock Interviews persisted in PostgreSQL with REST + STOMP WebSocket turn streaming, idempotent turn submission, code events, structured reports, configurable OpenAI/Gemini LLM + OpenAI Whisper/TTS backend voice endpoints (with transparent browser Web Speech API fallback), and Tavus CVI WebRTC avatar session management bound strictly to owned persisted interview UUIDs.
-- **Payments & Subscriptions**: Razorpay Checkout.js + server-side HMAC-SHA256 verification, idempotent webhooks (`payment.captured`, `refund.processed`, `subscription.charged`, `subscription.halted`, `subscription.cancelled`), coupons, invoices, Monthly & Annual Pro plans, subscription history, and scheduled expiry enforcement.
-- **Admin Operations Console (`/admin`)**: RBAC-protected (`ADMIN`, `CONTENT_MANAGER`) dashboard for user status/role management, real transactional JSON/CSV bulk content import with per-row error reporting and duplicate skipping, payments/subscriptions overview, and audit logs.
-- **Redis Rate Limiting & Caching**: Atomic Redis `INCR` + `EXPIRE(65s)` fixed-window rate limiting with graceful fail-open fallback, plus scoped `@Cacheable` / `@CacheEvict` Redis caching with per-cache TTLs and fail-open `CacheErrorHandler`.
+InterviewPilot AI is a full-stack interview preparation SaaS platform and Founder Control Center built with **React 18 + TypeScript + Vite** (`frontend/`) and **Spring Boot 3 (Java 21) + PostgreSQL 16 + Flyway + Redis 7** (`backend/`).
 
 ---
 
-## Quick Local Setup
+## 1. Product Capabilities
+
+### Customer Portal (`/login`, `/signup`, `/dashboard/**`)
+- **Role-Personalized Learning Workspace**: Tailored student and working professional dashboards, progress tracking, bookmarks, and activity history.
+- **Aptitude & Core Subjects**: 47 structured aptitude tracks with timed tests, explanations, and core CS subject notes/MCQs (OS, DBMS, CN, OOPs, SQL, Java, Spring Boot).
+- **DSA Practice & Compiler**: Curated coding bank with Monaco editor, Judge0 / local execution harness, complexity analysis, and submission history.
+- **System Design Studio (LLD & HLD)**: Interactive architecture canvases, Mermaid diagrams, trade-off rubrics, and design evaluations.
+- **AI Mock Interviews**: Round-isolated technical, behavioral, DSA, system design, and managerial interview loops with real-time WebSocket/voice/avatar support.
+- **Resume Studio**: PDF resume parsing, ATS scoring, JD matching, templates, and resume builder.
+- **Weekly Contests & Career Roadmaps**: Timed coding contests, leaderboards, and personalized career milestone roadmaps.
+- **Billing & Entitlements**: Server-authoritative Razorpay checkout, webhook-verified subscriptions, coupons, invoices, and refunds.
+
+### Founder & Company Admin Portal (`/portal-select`, `/admin/login`, `/admin/**`)
+- **Dual-Portal Access**: Verified `ADMIN` / `SUPER_ADMIN` accounts (with backend `ADMIN_MANAGE` permission) see a role-aware `/portal-select` screen to enter either the **Customer Portal** or **Company / Admin Portal**. Normal customers never see admin navigation and are blocked at both router and backend API layers (`401`/`403`).
+- **Admin Security & TOTP MFA**: Dedicated `/api/v1/admin/auth/**` endpoints, AES-256-GCM encrypted TOTP MFA secrets, BCrypt single-use recovery codes, rate limiting, progressive brute-force lockout, audit logging, and a permanent one-time `AdminBootstrapRunner` lock.
+- **Founder Control Center**: Real PostgreSQL-backed KPI overview (DAU/WAU/MAU, 15m active window, free vs. paid, conversion rate, gross/net revenue), user growth & product engagement analytics, payment & webhook reconciliation, authorized CSV export, user/role/content/contest/support/coupon management, audit logs, and live System Health (`/admin/system-health`).
+
+---
+
+## 2. Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| **Frontend** | React 18, TypeScript 5.7, Vite 6, Tailwind CSS, Radix UI, Zustand 5, TanStack Query 5, React Router 6, Monaco Editor, Recharts, Playwright |
+| **Backend** | Java 21, Spring Boot 3.3.4, Spring Security 6, JJWT 0.12.6, Spring Data JPA, Flyway (`V1`–`V17`), Micrometer/Actuator, OpenAPI 3 / Swagger UI |
+| **Data & Infra** | PostgreSQL 16, Redis 7 (optional local fallback), Nginx (TLS/reverse proxy), Docker Compose, Razorpay Java SDK, AWS S3 SDK v2, Apache PDFBox 3 |
+
+---
+
+## 3. Repository Architecture
+
+```text
+InterviewPilot-AI/
+├── frontend/                   # React 18 + TypeScript + Vite SPA
+│   ├── public/                 # Static public assets (avatars)
+│   ├── src/
+│   │   ├── components/         # Shared UI primitives, common components, LLD/HLD widgets
+│   │   ├── features/           # Feature modules (auth, dashboard, dsa, mock-interview, payments, resume-studio, system-design, assistant)
+│   │   ├── pages/              # Route views (customer pages + admin portal pages)
+│   │   ├── layouts/            # AppLayout, AdminLayout, AuthLayout, Sidebar, Topbar
+│   │   ├── routes/             # AppRouter + UserProtectedRoute / AdminProtectedRoute
+│   │   ├── services/           # Typed API clients and domain services
+│   │   ├── store/              # Zustand stores (auth, app, payment, interview, assistant, toast)
+│   │   ├── hooks/              # Reusable React hooks
+│   │   ├── types/              # Shared TypeScript interfaces
+│   │   ├── utils/              # Formatting, coupon engine, dual-portal auth redirect helpers
+│   │   ├── data/               # Static curriculum & question catalogs
+│   │   └── design/             # Design tokens & semantic styling helpers
+│   ├── tests/                  # Frontend unit tests (`node --test`)
+│   ├── e2e/                    # Playwright Chromium E2E test suites
+│   ├── Dockerfile              # Multi-stage Node + Nginx production build
+│   ├── .env.example            # Frontend-only `VITE_*` configuration template
+│   └── README.md               # Frontend setup & architecture guide
+│
+├── backend/                    # Java 21 + Spring Boot 3 REST & WebSocket API
+│   ├── src/main/java/com/interviewpilot/
+│   │   ├── auth/               # Customer & OAuth login, signup, refresh token rotation
+│   │   ├── user/               # User profiles, settings, account lifecycle
+│   │   ├── security/           # JWT filter, Spring Security, RBAC, TOTP MFA
+│   │   ├── admin/              # Founder Control Center, Admin auth, RBAC management, bootstrap, audit logs
+│   │   ├── analytics/          # Server-side idempotent platform_events + retention scheduler
+│   │   ├── payment/            # Authoritative pricing, Razorpay orders, HMAC webhooks, refunds, coupons
+│   │   ├── subscription/       # Subscription lifecycle
+│   │   ├── entitlement/        # Access entitlement checks & grants
+│   │   ├── aptitude/           # Aptitude tracks, attempts & scoring
+│   │   ├── subject/            # Core CS subjects & MCQs
+│   │   ├── dsa/                # DSA problem bank & code execution (Judge0 / local)
+│   │   ├── lld/ hld/ systemdesign/  # System Design studios & evaluations
+│   │   ├── interview/ avatar/  # AI mock interviews, WebSocket orchestration & voice/avatar adapters
+│   │   ├── resumestudio/       # PDF extraction, ATS analysis & resume builder
+│   │   ├── contest/ roadmap/ learning/  # Contests, roadmaps & learning hub
+│   │   ├── notification/ activity/ bookmark/ dashboard/ report/ workspace/ onboarding/
+│   │   ├── ai/ assistant/ integration/ config/ common/ exception/
+│   │   └── InterviewPilotApplication.java
+│   ├── src/main/resources/
+│   │   ├── db/migration/       # Forward-only Flyway SQL migrations (V1–V17)
+│   │   ├── application.yml
+│   │   ├── application-local.yml
+│   │   └── application-prod.yml
+│   ├── src/test/               # JUnit 5 integration & security test suite
+│   ├── Dockerfile              # Multi-stage Maven + Temurin 21 JRE image
+│   ├── .env.example            # Backend environment template
+│   └── README.md               # Backend setup & architecture guide
+│
+├── deploy/                     # Production Nginx configs & backup/validation shell scripts
+├── docs/
+│   ├── architecture/           # System architecture & frontend-to-backend mapping
+│   ├── api/                    # REST/WebSocket API & third-party integration guide
+│   ├── database/               # Flyway migration & rollback policies
+│   ├── development/            # Local macOS native PostgreSQL setup guide
+│   └── operations/             # Deployment, environment variables, security checklist, runbook
+├── .github/workflows/ci.yml    # GitHub Actions CI (frontend, backend, prod config validation)
+├── docker-compose.yml          # Local Docker PostgreSQL + Redis + Backend stack
+├── docker-compose.prod.yml     # Hardened production stack
+└── .env.production.example     # Production secrets template (placeholders only)
+```
+
+---
+
+## 4. Quick Start (Local Development)
 
 ### Prerequisites
+- **Java 21** (OpenJDK / Temurin) and **Maven 3.9+**
 - **Node.js 20+** and **npm 10+**
-- **Java 21** (OpenJDK 21) and **Maven 3.9+**
-- **PostgreSQL 16** and **Redis 7** (optional for `local-h2` quickstart; required for full production-parity mode)
+- **PostgreSQL 16** (native Homebrew/system install or Docker via `docker-compose.yml`)
 
-### 1. Environment Templates
-- Frontend: copy `.env.example` to `.env.local` (default `VITE_API_BASE_URL=http://localhost:8080`).
-- Backend: copy `backend/.env.example` to `backend/.env` and set secrets/credentials as needed.
-- **Never commit `.env`, `.env.local`, or `.env.production` to Git.**
+### Step 1 — Database & Environment Setup
+1. Ensure PostgreSQL 16 is running with database `interviewpilot` (see [docs/development/LOCAL_MACOS_SETUP_NO_DOCKER.md](docs/development/LOCAL_MACOS_SETUP_NO_DOCKER.md) or run `docker compose up -d postgres redis`).
+2. Copy environment templates (never commit real `.env` files):
+   ```bash
+   cp backend/.env.example backend/.env
+   chmod 600 backend/.env
+   cp frontend/.env.example frontend/.env.local
+   ```
+3. Generate and set persistent local `JWT_SECRET` and `ADMIN_MFA_ENCRYPTION_KEY` in `backend/.env`:
+   ```bash
+   openssl rand -base64 48   # JWT_SECRET
+   openssl rand -base64 32   # ADMIN_MFA_ENCRYPTION_KEY
+   ```
 
-### 2. Run Backend Locally
-
-**Option A — Zero-dependency local quickstart (H2 in PostgreSQL compatibility mode, Flyway V1–V4):**
+### Step 2 — Run Backend (`http://127.0.0.1:8080`)
 ```bash
-mvn -f backend/pom.xml spring-boot:run -Dspring-boot.run.profiles=local-h2
+mvn -f backend/pom.xml spring-boot:run -Dspring-boot.run.profiles=local
 ```
-Or from the packaged JAR:
-```bash
-mvn -f backend/pom.xml package -DskipTests
-java -jar backend/target/interviewpilot-backend-1.0.0.jar --spring.profiles.active=local-h2
-```
+Flyway automatically applies migrations `V1`–`V17` on startup.
 
-**Option B — Full PostgreSQL 16 + Redis 7 local mode:**
+### Step 3 — Run Frontend (`http://127.0.0.1:5173`)
 ```bash
-export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/interviewpilot
-export SPRING_DATASOURCE_USERNAME=interviewpilot
-export SPRING_DATASOURCE_PASSWORD=your_local_password
-export REDIS_HOST=localhost
-export REDIS_PORT=6379
-export APP_CACHE_TYPE=redis
-mvn -f backend/pom.xml spring-boot:run
-```
-
-Backend Swagger / OpenAPI UI is served at `http://localhost:8080/swagger-ui.html` and health check at `http://localhost:8080/actuator/health`.
-
-### 3. Run Frontend Locally
-```bash
+cd frontend
 npm install
-npm run dev
+npm run dev -- --host 127.0.0.1 --port 5173
 ```
-Open `http://localhost:5173`.
+Vite automatically proxies `/api` and `/ws` requests to `http://127.0.0.1:8080`.
 
 ---
 
-## Database Migrations (Flyway)
+## 5. Running Tests
 
-Migrations live in `backend/src/main/resources/db/migration/` and run automatically on startup with `spring.jpa.hibernate.ddl-auto=validate`:
-- `V1__identity_and_billing_schema.sql`: Users, RBAC roles, sessions, refresh tokens, payments, webhooks, refunds, subscriptions, coupons, audit logs.
-- `V2__learning_assessment_and_interview_schema.sql`: Aptitude, Core Subjects, Learning Hub, College Prep, DSA, System Design, AI Mock Interviews, Avatar sessions, bookmarks, activity, notifications.
-- `V3__seed_roles_plans_coupons_and_catalog.sql`: Baseline RBAC roles, plans, coupons, and initial catalog records.
-- `V4__seed_complete_catalog_and_schema_extensions.sql`: Schema extensions (`content_import_jobs` skip/fail/error columns, `subscriptions.gateway_subscription_id`, `system_design_submissions.evaluation_rubric_json`, performance indexes), Annual Pro plan (`plan-pro-annual`), and complete catalog expansion across all 6 learning modules.
-
----
-
-## Testing Guide
-
-### Backend Automated Suite (22 JUnit tests covering P0, P1, P2, Security, OAuth, Webhooks, Bulk Import, Voice, Redis)
+### Backend (JUnit 5 + Spring Security + RBAC + Payments + MFA + Analytics)
 ```bash
-mvn -B -f backend/pom.xml test
+mvn -B -f backend/pom.xml test -Dtest="!PostgresTestcontainersIT"
+```
+With Docker available, also run native PostgreSQL 16 Testcontainers verification:
+```bash
+mvn -B -f backend/pom.xml test -Dtest=PostgresTestcontainersIT
 ```
 
-### Native PostgreSQL 16 Testcontainers Integration Test (requires running Docker Engine)
+### Frontend (Typecheck, Unit Tests, Production Build & Playwright E2E)
 ```bash
-# On macOS with Docker Desktop:
-DOCKER_HOST=unix://$HOME/.docker/run/docker.sock mvn -B -f backend/pom.xml test -Dtest=PostgresTestcontainersIT
-```
-
-### Frontend Typecheck & Production Build
-```bash
+cd frontend
 npm run typecheck
+npm test
 npm run build
+# With local backend & frontend running:
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:5173 npm run test:e2e
 ```
 
 ---
 
-## Documentation Index
-- [Architecture & Domain Mapping](docs/BACKEND_ARCHITECTURE_AND_MAPPING.md)
-- [API Reference & Third-Party Integrations](docs/API_AND_INTEGRATIONS_GUIDE.md)
-- [DevOps Handover Notes](docs/DEVOPS_HANDOVER_NOTES.md)
-- [Deployment & Rollback Reference](docs/PRODUCTION_DEPLOYMENT_AND_ROLLBACK_GUIDE.md)
+## 6. Documentation Index
+
+| Topic | Document |
+|---|---|
+| **Frontend Guide** | [frontend/README.md](frontend/README.md) |
+| **Backend Guide** | [backend/README.md](backend/README.md) |
+| **Architecture & Domain Mapping** | [docs/architecture/BACKEND_ARCHITECTURE_AND_MAPPING.md](docs/architecture/BACKEND_ARCHITECTURE_AND_MAPPING.md) |
+| **API & Integrations Reference** | [docs/api/API_AND_INTEGRATIONS_GUIDE.md](docs/api/API_AND_INTEGRATIONS_GUIDE.md) (OpenAPI UI at `/swagger-ui.html`) |
+| **Database Migrations (V1–V17)** | [docs/database/DATABASE_MIGRATIONS.md](docs/database/DATABASE_MIGRATIONS.md) |
+| **Local macOS Setup (No Docker)** | [docs/development/LOCAL_MACOS_SETUP_NO_DOCKER.md](docs/development/LOCAL_MACOS_SETUP_NO_DOCKER.md) |
+| **Production Deployment** | [docs/operations/DEPLOYMENT.md](docs/operations/DEPLOYMENT.md) |
+| **Environment Variables** | [docs/operations/ENVIRONMENT_VARIABLES.md](docs/operations/ENVIRONMENT_VARIABLES.md) |
+| **Security Checklist** | [docs/operations/SECURITY_CHECKLIST.md](docs/operations/SECURITY_CHECKLIST.md) |
+| **Production Runbook** | [docs/operations/PRODUCTION_RUNBOOK.md](docs/operations/PRODUCTION_RUNBOOK.md) |
+
+---
+
+## 7. Security, Auth & Billing Highlights
+
+- **Authentication**: BCrypt-12 passwords, short-lived JWT access tokens (`15m`), rotating SHA-256 hashed refresh tokens with replay detection, Google OIDC ID-token verification (optional when `GOOGLE_CLIENT_ID` is configured).
+- **Authorization**: Server-side DB-backed RBAC (`USER`, `ADMIN`, `SUPER_ADMIN`, `CONTENT_MANAGER`, `SUPPORT`) enforced on every `/api/v1/admin/**` controller via `@PreAuthorize`.
+- **Admin Provisioning**: One-time environment-driven `AdminBootstrapRunner` permanently locks via `platform_settings['admin.bootstrap.completed'] = true`. Public signup never grants admin privileges.
+- **Payments**: Prices resolved strictly server-side; Razorpay checkout signatures and webhooks verified via HMAC-SHA256 with idempotent `payment_events` tracking before granting entitlements.
